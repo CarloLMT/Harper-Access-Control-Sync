@@ -1,7 +1,11 @@
 import { logger } from "./logger";
+import https from "node:https";
 
 const UNIFI_HOST = process.env.UNIFI_HOST;
 const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
+
+// UniFi controllers use self-signed TLS certs — skip verification
+const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 
 function getBaseUrl(): string {
   if (!UNIFI_HOST) throw new Error("UNIFI_HOST is not configured");
@@ -24,6 +28,8 @@ async function unifiRequest<T>(
       "X-API-KEY": UNIFI_API_TOKEN,
     },
     body: body ? JSON.stringify(body) : undefined,
+    // @ts-expect-error — Node.js fetch accepts agent for self-signed cert bypass
+    agent: tlsAgent,
   });
 
   if (!res.ok) {
