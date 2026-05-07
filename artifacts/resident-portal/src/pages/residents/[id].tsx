@@ -1,0 +1,590 @@
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
+import { 
+  useGetResident, getGetResidentQueryKey,
+  useUpdateResident,
+  useSyncResident,
+  useListResidentVehicles, getListResidentVehiclesQueryKey,
+  useCreateVehicle, useDeleteVehicle,
+  useListResidentCredentials, getListResidentCredentialsQueryKey,
+  useCreateCredential, useDeleteCredential,
+  useListResidentAccessPolicies, getListResidentAccessPoliciesQueryKey,
+  useListAccessPolicies,
+  useAssignAccessPolicy
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Layout } from "@/components/layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Link } from "wouter";
+
+export default function ResidentDetail() {
+  const { id: idStr } = useParams();
+  const id = parseInt(idStr || "0", 10);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: resident, isLoading: isResidentLoading } = useGetResident(id, { 
+    query: { enabled: !!id, queryKey: getGetResidentQueryKey(id) } 
+  });
+
+  const { data: vehicles, isLoading: isVehiclesLoading } = useListResidentVehicles(id, {
+    query: { enabled: !!id, queryKey: getListResidentVehiclesQueryKey(id) }
+  });
+
+  const { data: credentials, isLoading: isCredentialsLoading } = useListResidentCredentials(id, {
+    query: { enabled: !!id, queryKey: getListResidentCredentialsQueryKey(id) }
+  });
+
+  const { data: assignedPolicies, isLoading: isPoliciesLoading } = useListResidentAccessPolicies(id, {
+    query: { enabled: !!id, queryKey: getListResidentAccessPoliciesQueryKey(id) }
+  });
+
+  const { data: allPolicies } = useListAccessPolicies();
+
+  const updateMutation = useUpdateResident();
+  const syncMutation = useSyncResident();
+  const createVehicle = useCreateVehicle();
+  const deleteVehicle = useDeleteVehicle();
+  const createCredential = useCreateCredential();
+  const deleteCredential = useDeleteCredential();
+  const assignPolicy = useAssignAccessPolicy();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [formData, setFormData] = useState<any>({});
+  
+  // Dialog states
+  const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
+  const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
+  const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
+
+  const startEditing = () => {
+    if (resident) {
+      setFormData({
+        firstName: resident.firstName,
+        lastName: resident.lastName,
+        email: resident.email,
+        phone: resident.phone,
+        unitNumber: resident.unitNumber,
+        role: resident.role,
+        address: resident.address,
+        notes: resident.notes || "",
+      });
+      setIsEditing(true);
+    }
+  };
+
+  const handleUpdate = async () => {
+    try {
+      await updateMutation.mutateAsync({ id, data: formData });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      setIsEditing(false);
+      toast({ title: "Profile updated successfully" });
+    } catch (e) {
+      toast({ title: "Failed to update profile", variant: "destructive" });
+    }
+  };
+
+  const handleSync = async () => {
+    try {
+      await syncMutation.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      toast({ title: "Resident synced to UniFi" });
+    } catch (e) {
+      toast({ title: "Failed to sync resident", variant: "destructive" });
+    }
+  };
+
+  const handleAddVehicle = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    try {
+      await createVehicle.mutateAsync({
+        data: {
+          residentId: id,
+          licensePlate: fd.get("licensePlate") as string,
+          make: fd.get("make") as string,
+          model: fd.get("model") as string,
+          color: fd.get("color") as string,
+          state: fd.get("state") as string,
+        } as any
+      });
+      queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+      setIsAddVehicleOpen(false);
+      toast({ title: "Vehicle added" });
+    } catch (err) {
+      toast({ title: "Failed to add vehicle", variant: "destructive" });
+    }
+  };
+
+  const handleAddCredential = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const type = fd.get("type") as any;
+    try {
+      await createCredential.mutateAsync({
+        data: {
+          residentId: id,
+          type,
+          label: fd.get("label") as string,
+          pinValue: type === "pin" ? fd.get("pinValue") as string : undefined,
+          nfcToken: type === "nfc" ? fd.get("nfcToken") as string : undefined,
+        } as any
+      });
+      queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
+      setIsAddCredentialOpen(false);
+      toast({ title: "Credential added" });
+    } catch (err) {
+      toast({ title: "Failed to add credential", variant: "destructive" });
+    }
+  };
+
+  const handleDeleteVehicle = async (vehicleId: number) => {
+    try {
+      await deleteVehicle.mutateAsync({ id: vehicleId });
+      queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+      toast({ title: "Vehicle removed" });
+    } catch (err) {
+      toast({ title: "Failed to remove vehicle", variant: "destructive" });
+    }
+  };
+
+  const handleDeleteCredential = async (credId: number) => {
+    try {
+      await deleteCredential.mutateAsync({ id: credId });
+      queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
+      toast({ title: "Credential removed" });
+    } catch (err) {
+      toast({ title: "Failed to remove credential", variant: "destructive" });
+    }
+  };
+
+  const handleAssignPolicy = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const policyId = parseInt(fd.get("policyId") as string, 10);
+    if (!policyId) return;
+    try {
+      await assignPolicy.mutateAsync({ id, data: { policyId } });
+      queryClient.invalidateQueries({ queryKey: getListResidentAccessPoliciesQueryKey(id) });
+      setIsAssignPolicyOpen(false);
+      toast({ title: "Policy assigned" });
+    } catch (err) {
+      toast({ title: "Failed to assign policy", variant: "destructive" });
+    }
+  };
+
+  if (isResidentLoading) {
+    return (
+      <Layout>
+        <div className="space-y-6">
+          <Skeleton className="h-10 w-1/3" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!resident) {
+    return (
+      <Layout>
+        <div className="text-center py-12">
+          <h2 className="text-2xl font-bold">Resident not found</h2>
+          <Button className="mt-4" onClick={() => setLocation("/residents")}>Back to Residents</Button>
+        </div>
+      </Layout>
+    );
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "synced": return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300";
+      case "pending": return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300";
+      case "error": return "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300";
+      default: return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300";
+    }
+  };
+
+  const unassignedPolicies = allPolicies?.filter(p => !assignedPolicies?.some(ap => ap.policyId === p.id)) || [];
+
+  return (
+    <Layout>
+      <div className="space-y-6 max-w-5xl mx-auto">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="flex items-center gap-4">
+            <Link href="/residents">
+              <Button variant="ghost" size="icon" data-testid="btn-back">
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">{resident.firstName} {resident.lastName}</h1>
+              <div className="flex items-center gap-2 mt-1">
+                <Badge variant="secondary" className="capitalize">{resident.role}</Badge>
+                <span className="text-sm text-muted-foreground">Unit {resident.unitNumber}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none py-1.5 px-3`} data-testid="badge-sync-status">
+              {resident.syncStatus.replace('_', ' ')}
+            </Badge>
+            <Button onClick={handleSync} disabled={syncMutation.isPending} variant="outline" data-testid="btn-sync">
+              <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+              Sync to UniFi
+            </Button>
+          </div>
+        </div>
+
+        {resident.syncError && (
+          <div className="bg-destructive/10 text-destructive px-4 py-3 rounded-md text-sm flex items-start border border-destructive/20">
+            <Shield className="w-5 h-5 mr-2 shrink-0" />
+            <div>
+              <p className="font-semibold">Sync Error</p>
+              <p>{resident.syncError}</p>
+            </div>
+          </div>
+        )}
+
+        <Tabs defaultValue="profile" className="w-full">
+          <TabsList className="grid w-full grid-cols-4 mb-8">
+            <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="vehicles">Vehicles ({vehicles?.length || 0})</TabsTrigger>
+            <TabsTrigger value="credentials">Credentials ({credentials?.length || 0})</TabsTrigger>
+            <TabsTrigger value="policies">Policies ({assignedPolicies?.length || 0})</TabsTrigger>
+          </TabsList>
+          
+          <TabsContent value="profile" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Personal Details</CardTitle>
+                  <CardDescription>Basic information and contact details.</CardDescription>
+                </div>
+                {!isEditing ? (
+                  <Button variant="outline" size="sm" onClick={startEditing} data-testid="btn-edit-profile">
+                    Edit Profile
+                  </Button>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)}>Cancel</Button>
+                    <Button size="sm" onClick={handleUpdate} disabled={updateMutation.isPending} data-testid="btn-save-profile">
+                      <Save className="w-4 h-4 mr-2" /> Save
+                    </Button>
+                  </div>
+                )}
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+                  {isEditing ? (
+                    <>
+                      <div className="space-y-2">
+                        <Label>First Name</Label>
+                        <Input value={formData.firstName} onChange={e => setFormData({...formData, firstName: e.target.value})} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Last Name</Label>
+                        <Input value={formData.lastName} onChange={e => setFormData({...formData, lastName: e.target.value})} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Email</Label>
+                        <Input value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} type="email" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Phone</Label>
+                        <Input value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Unit Number</Label>
+                        <Input value={formData.unitNumber} onChange={e => setFormData({...formData, unitNumber: e.target.value})} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Role</Label>
+                        <Select value={formData.role} onValueChange={v => setFormData({...formData, role: v})}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="resident">Resident</SelectItem>
+                            <SelectItem value="staff">Staff</SelectItem>
+                            <SelectItem value="vendor">Vendor</SelectItem>
+                            <SelectItem value="guest">Guest</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2 md:col-span-2">
+                        <Label>Address</Label>
+                        <Input value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
+                      </div>
+                      <div className="space-y-2 md:col-span-2">
+                        <Label>Notes</Label>
+                        <Input value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Full Name</p>
+                        <p className="text-base">{resident.firstName} {resident.lastName}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Contact</p>
+                        <p className="text-base">{resident.email}</p>
+                        <p className="text-base">{resident.phone}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Unit & Address</p>
+                        <p className="text-base">Unit {resident.unitNumber}</p>
+                        <p className="text-base text-muted-foreground">{resident.address}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">System Details</p>
+                        <p className="text-base">Added: {new Date(resident.createdAt).toLocaleDateString()}</p>
+                        {resident.syncedAt && <p className="text-base">Last Synced: {new Date(resident.syncedAt).toLocaleString()}</p>}
+                      </div>
+                      {resident.notes && (
+                        <div className="md:col-span-2">
+                          <p className="text-sm font-medium text-muted-foreground">Notes</p>
+                          <p className="text-base bg-muted p-3 rounded-md mt-1">{resident.notes}</p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="vehicles" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Registered Vehicles</CardTitle>
+                  <CardDescription>Manage authorized vehicles for this resident.</CardDescription>
+                </div>
+                <Dialog open={isAddVehicleOpen} onOpenChange={setIsAddVehicleOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="btn-add-vehicle"><Plus className="w-4 h-4 mr-2" /> Add Vehicle</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <form onSubmit={handleAddVehicle}>
+                      <DialogHeader>
+                        <DialogTitle>Add Vehicle</DialogTitle>
+                        <DialogDescription>Register a new vehicle for {resident.firstName}.</DialogDescription>
+                      </DialogHeader>
+                      <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>License Plate</Label>
+                            <Input name="licensePlate" required placeholder="ABC-1234" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>State</Label>
+                            <Input name="state" placeholder="CA" />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>Make</Label>
+                            <Input name="make" placeholder="Toyota" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Model</Label>
+                            <Input name="model" placeholder="Camry" />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Color</Label>
+                          <Input name="color" placeholder="Silver" />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button type="submit" disabled={createVehicle.isPending}>Add Vehicle</Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </CardHeader>
+              <CardContent>
+                {isVehiclesLoading ? <Skeleton className="h-20 w-full" /> : vehicles?.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
+                    <Car className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>No vehicles registered</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {vehicles?.map(vehicle => (
+                      <div key={vehicle.id} className="flex items-center justify-between p-4 border rounded-lg bg-card" data-testid={`vehicle-${vehicle.id}`}>
+                        <div className="flex items-center gap-4">
+                          <div className="bg-muted p-2 rounded-md"><Car className="w-5 h-5" /></div>
+                          <div>
+                            <p className="font-bold text-lg tracking-wider">{vehicle.licensePlate} <span className="text-sm font-normal text-muted-foreground">{vehicle.state}</span></p>
+                            <p className="text-sm text-muted-foreground capitalize">{vehicle.color} {vehicle.make} {vehicle.model}</p>
+                          </div>
+                        </div>
+                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => handleDeleteVehicle(vehicle.id)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="credentials" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Access Credentials</CardTitle>
+                  <CardDescription>PINs, NFC cards, and mobile app access.</CardDescription>
+                </div>
+                <Dialog open={isAddCredentialOpen} onOpenChange={setIsAddCredentialOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="btn-add-credential"><Plus className="w-4 h-4 mr-2" /> Add Credential</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <form onSubmit={handleAddCredential}>
+                      <DialogHeader>
+                        <DialogTitle>Add Credential</DialogTitle>
+                        <DialogDescription>Assign a new access credential.</DialogDescription>
+                      </DialogHeader>
+                      <div className="grid gap-4 py-4">
+                        <div className="space-y-2">
+                          <Label>Type</Label>
+                          <Select name="type" defaultValue="pin">
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="pin">PIN Code</SelectItem>
+                              <SelectItem value="nfc">NFC Card/Fob</SelectItem>
+                              <SelectItem value="mobile_app">Mobile App</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Label / Description</Label>
+                          <Input name="label" placeholder="Main PIN" required />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Value (if PIN or NFC)</Label>
+                          <Input name="pinValue" placeholder="1234" />
+                          <p className="text-xs text-muted-foreground">For PINs, enter 4-8 digits. Leave blank for Mobile App.</p>
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button type="submit" disabled={createCredential.isPending}>Add Credential</Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </CardHeader>
+              <CardContent>
+                {isCredentialsLoading ? <Skeleton className="h-20 w-full" /> : credentials?.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
+                    <Key className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>No credentials assigned</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {credentials?.map(cred => (
+                      <div key={cred.id} className="flex items-center justify-between p-4 border rounded-lg bg-card" data-testid={`credential-${cred.id}`}>
+                        <div className="flex items-center gap-3">
+                          <div className="bg-muted p-2 rounded-md"><Key className="w-4 h-4" /></div>
+                          <div>
+                            <p className="font-medium capitalize">{cred.type.replace('_', ' ')} <Badge variant="secondary" className="ml-2 font-normal text-xs">{cred.label || "Unnamed"}</Badge></p>
+                            {cred.type === 'pin' && <p className="text-sm font-mono mt-1 text-muted-foreground">****</p>}
+                          </div>
+                        </div>
+                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => handleDeleteCredential(cred.id)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="policies" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Access Policies</CardTitle>
+                  <CardDescription>Locations this resident is permitted to access.</CardDescription>
+                </div>
+                <Dialog open={isAssignPolicyOpen} onOpenChange={setIsAssignPolicyOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="btn-assign-policy"><Plus className="w-4 h-4 mr-2" /> Assign Policy</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <form onSubmit={handleAssignPolicy}>
+                      <DialogHeader>
+                        <DialogTitle>Assign Policy</DialogTitle>
+                        <DialogDescription>Grant access to specific community locations.</DialogDescription>
+                      </DialogHeader>
+                      <div className="grid gap-4 py-4">
+                        <div className="space-y-2">
+                          <Label>Select Policy</Label>
+                          <Select name="policyId" required>
+                            <SelectTrigger><SelectValue placeholder="Choose policy" /></SelectTrigger>
+                            <SelectContent>
+                              {unassignedPolicies.length === 0 ? (
+                                <SelectItem value="none" disabled>All policies assigned</SelectItem>
+                              ) : (
+                                unassignedPolicies.map(p => (
+                                  <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>
+                                ))
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button type="submit" disabled={assignPolicy.isPending || unassignedPolicies.length === 0}>Assign</Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </CardHeader>
+              <CardContent>
+                {isPoliciesLoading ? <Skeleton className="h-20 w-full" /> : assignedPolicies?.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
+                    <Shield className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>No access policies assigned</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {assignedPolicies?.map(ap => (
+                      <div key={ap.id} className="flex items-center justify-between p-4 border rounded-lg bg-card" data-testid={`assigned-policy-${ap.id}`}>
+                        <div className="flex items-center gap-3">
+                          <div className="bg-primary/10 p-2 rounded-md"><Shield className="w-4 h-4 text-primary" /></div>
+                          <div>
+                            <p className="font-medium">{ap.policy?.name || `Policy #${ap.policyId}`}</p>
+                            <p className="text-xs text-muted-foreground">Assigned {new Date(ap.assignedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        {/* Note: In a real app there would be an unassign function here, but we lack the hook in this mockup */}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </Layout>
+  );
+}

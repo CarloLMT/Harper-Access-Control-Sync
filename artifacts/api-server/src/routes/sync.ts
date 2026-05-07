@@ -1,0 +1,86 @@
+import { Router, type IRouter } from "express";
+import { eq, and, or } from "drizzle-orm";
+import { db, residentsTable } from "@workspace/db";
+import { fetchUnifiPolicies, isUnifiConfigured } from "../lib/unifi";
+
+const router: IRouter = Router();
+
+router.get("/sync/status", async (_req, res): Promise<void> => {
+  const residents = await db.select({
+    syncStatus: residentsTable.syncStatus,
+    syncedAt: residentsTable.syncedAt,
+  }).from(residentsTable);
+
+  const counts = { synced: 0, pending: 0, error: 0, notSynced: 0 };
+  let lastSyncAt: Date | null = null;
+
+  for (const r of residents) {
+    if (r.syncStatus === "synced") counts.synced++;
+    else if (r.syncStatus === "pending") counts.pending++;
+    else if (r.syncStatus === "error") counts.error++;
+    else counts.notSynced++;
+
+    if (r.syncedAt && (!lastSyncAt || r.syncedAt > lastSyncAt)) {
+      lastSyncAt = r.syncedAt;
+    }
+  }
+
+  res.json({
+    ...counts,
+    unifiConnected: isUnifiConfigured(),
+    lastSyncAt,
+  });
+});
+
+router.post("/sync/residents", async (_req, res): Promise<void> => {
+  const pending = await db
+    .select()
+    .from(residentsTable)
+    .where(or(eq(residentsTable.syncStatus, "pending"), eq(residentsTable.syncStatus, "error"), eq(residentsTable.syncStatus, "not_synced")));
+
+  const results = [];
+  let succeeded = 0;
+  let failed = 0;
+
+  for (const resident of pending) {
+    try {
+      const { syncResidentToUnifi } = await import("../lib/unifi");
+      const unifiUserId = await syncResidentToUnifi(resident);
+      const syncedAt = new Date();
+      await db.update(residentsTable)
+        .set({ syncStatus: "synced", unifiUserId, syncError: null, syncedAt })
+        .where(eq(residentsTable.id, resident.id));
+
+      results.push({ success: true, residentId: resident.id, unifiUserId, message: "Synced", syncedAt });
+      succeeded++;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unknown error";
+      const syncedAt = new Date();
+      await db.update(residentsTable)
+        .set({ syncStatus: "error", syncError: message, syncedAt })
+        .where(eq(residentsTable.id, resident.id));
+
+      results.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt });
+      failed++;
+    }
+  }
+
+  res.json({ total: pending.length, succeeded, failed, results });
+});
+
+router.get("/sync/unifi-policies", async (_req, res): Promise<void> => {
+  if (!isUnifiConfigured()) {
+    res.status(503).json({ error: "UniFi credentials not configured" });
+    return;
+  }
+
+  try {
+    const policies = await fetchUnifiPolicies();
+    res.json(policies);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(503).json({ error: `Could not reach UniFi: ${message}` });
+  }
+});
+
+export default router;

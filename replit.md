@@ -1,44 +1,66 @@
-# [Project name]
+# ResiSync Ops
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Resident Access Management System for gated residential communities (4,000+ residents). Staff can manage resident profiles, vehicles, credentials (PIN/NFC/mobile), and access policies, with bidirectional sync to UniFi Access hardware.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `UNIFI_HOST` — UniFi Access controller hostname (e.g. `192.168.1.1`)
+- Required env: `UNIFI_API_TOKEN` — UniFi Access API token (developer token from UniFi dashboard)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Frontend: React 19 + Vite, TanStack Query, Wouter, Radix UI, Tailwind CSS
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
+- API codegen: Orval (from OpenAPI spec → React Query hooks + Zod schemas)
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — OpenAPI spec (source of truth for all endpoints)
+- `lib/api-spec/orval.config.ts` — Orval codegen config
+- `lib/api-zod/src/generated/api.ts` — Generated Zod schemas (do not hand-edit)
+- `lib/api-client-react/src/generated/` — Generated React Query hooks (do not hand-edit)
+- `lib/db/src/schema/` — Drizzle schema: residents, vehicles, credentials, access-policies, activity-logs
+- `artifacts/api-server/src/routes/` — Express route modules (residents, vehicles, credentials, access-policies, sync, dashboard)
+- `artifacts/api-server/src/lib/unifi.ts` — UniFi Access API client
+- `artifacts/api-server/src/lib/activity.ts` — Activity logger
+- `artifacts/resident-portal/src/pages/` — Frontend pages (dashboard, residents, access-policies, sync)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Contract-first API: OpenAPI spec drives all codegen; routes validate I/O with generated Zod schemas
+- UniFi sync is opt-in per resident (`/api/residents/:id/sync`) or bulk (`/api/sync/residents`); residents carry `sync_status` (not_synced | pending | synced | error)
+- `sync_status` is set to `pending` on any resident/vehicle/credential/policy mutation, so staff always know what needs re-syncing
+- All writes are logged to `activity_logs` for audit trail; visible in the dashboard feed
+- UniFi client gracefully degrades — if `UNIFI_HOST`/`UNIFI_API_TOKEN` are absent, sync returns a clear error instead of crashing
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Dashboard** — community stats, role distribution, sync health, and recent activity feed
+- **Residents** — searchable/filterable list; add, edit, delete residents; view per-resident vehicles, credentials, and access policies; one-click sync to UniFi
+- **Access Policies** — create/manage 8 community locations (gates, pool, amenities); link to UniFi policy IDs; assign/unassign to residents
+- **Sync Center** — bulk sync all pending residents, live sync health stats, error log per resident
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Non-technical property management staff are the primary users — keep UI clear and action-oriented
+- Sync status should always be visible at a glance (color-coded badges)
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Always run `pnpm --filter @workspace/api-spec run codegen` after editing `openapi.yaml` before editing route handlers
+- `lib/api-zod/src/index.ts` must only contain `export * from "./generated/api";` — orval used to overwrite it
+- The `UnassignAccessPolicy` route uses `and()` to combine two `.where()` conditions (Drizzle chaining doesn't merge them)
+- UniFi base URL: `https://${UNIFI_HOST}/api/v1/developer/...` with header `X-API-KEY: <token>`
 
 ## Pointers
 

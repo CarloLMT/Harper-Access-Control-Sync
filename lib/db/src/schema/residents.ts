@@ -1,0 +1,37 @@
+import { pgTable, text, serial, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export const roleEnum = pgEnum("resident_role", ["resident", "staff", "vendor", "guest"]);
+export const syncStatusEnum = pgEnum("sync_status", ["not_synced", "pending", "synced", "error"]);
+
+export const residentsTable = pgTable("residents", {
+  id: serial("id").primaryKey(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  unitNumber: text("unit_number").notNull(),
+  address: text("address").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone").notNull(),
+  role: roleEnum("role").notNull().default("resident"),
+  notes: text("notes"),
+  unifiUserId: text("unifi_user_id"),
+  syncStatus: syncStatusEnum("sync_status").notNull().default("not_synced"),
+  syncError: text("sync_error"),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+export const insertResidentSchema = createInsertSchema(residentsTable).omit({
+  id: true,
+  unifiUserId: true,
+  syncStatus: true,
+  syncError: true,
+  syncedAt: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertResident = z.infer<typeof insertResidentSchema>;
+export type Resident = typeof residentsTable.$inferSelect;

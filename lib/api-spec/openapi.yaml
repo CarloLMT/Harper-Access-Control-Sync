@@ -3,20 +3,32 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Resident Access Management System API for UniFi Access integration
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: residents
+    description: Resident management
+  - name: vehicles
+    description: Vehicle and license plate management
+  - name: credentials
+    description: Access credential management (PIN, NFC)
+  - name: access-policies
+    description: Access policy management
+  - name: sync
+    description: UniFi Access synchronization
+  - name: dashboard
+    description: Dashboard and analytics
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +36,590 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── Residents ───────────────────────────────────────────────────────────────
+  /residents:
+    get:
+      operationId: listResidents
+      tags: [residents]
+      summary: List all residents with optional search/filter
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by name, email, phone, or unit
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [resident, staff, vendor, guest]
+        - name: syncStatus
+          in: query
+          schema:
+            type: string
+            enum: [synced, pending, error, not_synced]
+      responses:
+        "200":
+          description: List of residents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Resident"
+
+    post:
+      operationId: createResident
+      tags: [residents]
+      summary: Create a new resident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateResidentBody"
+      responses:
+        "201":
+          description: Resident created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resident"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}:
+    get:
+      operationId: getResident
+      tags: [residents]
+      summary: Get a resident by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resident
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResidentDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      operationId: updateResident
+      tags: [residents]
+      summary: Update a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateResidentBody"
+      responses:
+        "200":
+          description: Updated resident
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resident"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteResident
+      tags: [residents]
+      summary: Delete a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/sync:
+    post:
+      operationId: syncResident
+      tags: [residents, sync]
+      summary: Sync a single resident to UniFi Access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/access-policies:
+    get:
+      operationId: listResidentAccessPolicies
+      tags: [residents, access-policies]
+      summary: List access policies assigned to a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of access policies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResidentAccessPolicy"
+
+    post:
+      operationId: assignAccessPolicy
+      tags: [residents, access-policies]
+      summary: Assign an access policy to a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignAccessPolicyBody"
+      responses:
+        "201":
+          description: Policy assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResidentAccessPolicy"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/access-policies/{policyId}:
+    delete:
+      operationId: unassignAccessPolicy
+      tags: [residents, access-policies]
+      summary: Remove an access policy from a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: policyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Unassigned
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Vehicles ────────────────────────────────────────────────────────────────
+  /residents/{residentId}/vehicles:
+    get:
+      operationId: listResidentVehicles
+      tags: [vehicles]
+      summary: List vehicles for a resident
+      parameters:
+        - name: residentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vehicle"
+
+    post:
+      operationId: createVehicle
+      tags: [vehicles]
+      summary: Add a vehicle to a resident
+      parameters:
+        - name: residentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVehicleBody"
+      responses:
+        "201":
+          description: Vehicle created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vehicle"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /vehicles/{id}:
+    patch:
+      operationId: updateVehicle
+      tags: [vehicles]
+      summary: Update a vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVehicleBody"
+      responses:
+        "200":
+          description: Updated vehicle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vehicle"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteVehicle
+      tags: [vehicles]
+      summary: Delete a vehicle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Credentials ─────────────────────────────────────────────────────────────
+  /residents/{residentId}/credentials:
+    get:
+      operationId: listResidentCredentials
+      tags: [credentials]
+      summary: List credentials for a resident
+      parameters:
+        - name: residentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of credentials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Credential"
+
+    post:
+      operationId: createCredential
+      tags: [credentials]
+      summary: Add a credential (PIN or NFC) to a resident
+      parameters:
+        - name: residentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCredentialBody"
+      responses:
+        "201":
+          description: Credential created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credential"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /credentials/{id}:
+    delete:
+      operationId: deleteCredential
+      tags: [credentials]
+      summary: Delete a credential
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Access Policies ─────────────────────────────────────────────────────────
+  /access-policies:
+    get:
+      operationId: listAccessPolicies
+      tags: [access-policies]
+      summary: List all local access policies
+      responses:
+        "200":
+          description: List of access policies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AccessPolicy"
+
+    post:
+      operationId: createAccessPolicy
+      tags: [access-policies]
+      summary: Create an access policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccessPolicyBody"
+      responses:
+        "201":
+          description: Policy created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessPolicy"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /access-policies/{id}:
+    patch:
+      operationId: updateAccessPolicy
+      tags: [access-policies]
+      summary: Update an access policy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccessPolicyBody"
+      responses:
+        "200":
+          description: Updated policy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessPolicy"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteAccessPolicy
+      tags: [access-policies]
+      summary: Delete an access policy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Sync ────────────────────────────────────────────────────────────────────
+  /sync/residents:
+    post:
+      operationId: syncAllResidents
+      tags: [sync]
+      summary: Bulk sync all pending/errored residents to UniFi Access
+      responses:
+        "200":
+          description: Bulk sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkSyncResult"
+
+  /sync/status:
+    get:
+      operationId: getSyncStatus
+      tags: [sync]
+      summary: Get overall sync status summary
+      responses:
+        "200":
+          description: Sync status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncStatus"
+
+  /sync/unifi-policies:
+    get:
+      operationId: fetchUnifiPolicies
+      tags: [sync]
+      summary: Fetch access policies from UniFi Access
+      responses:
+        "200":
+          description: UniFi policies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnifiPolicy"
+        "503":
+          description: UniFi not reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Dashboard ───────────────────────────────────────────────────────────────
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Get dashboard statistics and counts
+      responses:
+        "200":
+          description: Dashboard statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Get recent sync activity log
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityLog"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +630,496 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    # ─── Resident ──────────────────────────────────────────────────────────────
+    Resident:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        unitNumber:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [resident, staff, vendor, guest]
+        notes:
+          type: ["string", "null"]
+        unifiUserId:
+          type: ["string", "null"]
+        syncStatus:
+          type: string
+          enum: [not_synced, pending, synced, error]
+        syncError:
+          type: ["string", "null"]
+        syncedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - firstName
+        - lastName
+        - unitNumber
+        - address
+        - email
+        - phone
+        - role
+        - syncStatus
+        - createdAt
+        - updatedAt
+
+    ResidentDetail:
+      allOf:
+        - $ref: "#/components/schemas/Resident"
+        - type: object
+          properties:
+            vehicles:
+              type: array
+              items:
+                $ref: "#/components/schemas/Vehicle"
+            credentials:
+              type: array
+              items:
+                $ref: "#/components/schemas/Credential"
+            accessPolicies:
+              type: array
+              items:
+                $ref: "#/components/schemas/ResidentAccessPolicy"
+          required:
+            - vehicles
+            - credentials
+            - accessPolicies
+
+    CreateResidentBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        unitNumber:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [resident, staff, vendor, guest]
+          default: resident
+        notes:
+          type: string
+      required:
+        - firstName
+        - lastName
+        - unitNumber
+        - address
+        - email
+        - phone
+
+    UpdateResidentBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        unitNumber:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [resident, staff, vendor, guest]
+        notes:
+          type: string
+
+    # ─── Vehicle ───────────────────────────────────────────────────────────────
+    Vehicle:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        licensePlate:
+          type: string
+        state:
+          type: ["string", "null"]
+        make:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        isPrimary:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - residentId
+        - licensePlate
+        - isPrimary
+        - createdAt
+
+    CreateVehicleBody:
+      type: object
+      properties:
+        licensePlate:
+          type: string
+        state:
+          type: string
+        make:
+          type: string
+        model:
+          type: string
+        color:
+          type: string
+        isPrimary:
+          type: boolean
+          default: false
+      required:
+        - licensePlate
+
+    UpdateVehicleBody:
+      type: object
+      properties:
+        licensePlate:
+          type: string
+        state:
+          type: string
+        make:
+          type: string
+        model:
+          type: string
+        color:
+          type: string
+        isPrimary:
+          type: boolean
+
+    # ─── Credential ────────────────────────────────────────────────────────────
+    Credential:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        type:
+          type: string
+          enum: [pin, nfc, mobile_app]
+        label:
+          type: ["string", "null"]
+        pinValue:
+          type: ["string", "null"]
+        nfcToken:
+          type: ["string", "null"]
+        unifiCredentialId:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - residentId
+        - type
+        - createdAt
+
+    CreateCredentialBody:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [pin, nfc, mobile_app]
+        label:
+          type: string
+        pinValue:
+          type: string
+          description: Required when type is pin (4-8 digits)
+        nfcToken:
+          type: string
+          description: Required when type is nfc
+      required:
+        - type
+
+    # ─── Access Policy ─────────────────────────────────────────────────────────
+    AccessPolicy:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        location:
+          type: string
+          enum: [main_gate_1, main_gate_2, pool_gate, amenity_a, amenity_b, amenity_c, amenity_d, all_access]
+        unifiPolicyId:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - location
+        - createdAt
+
+    CreateAccessPolicyBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+          enum: [main_gate_1, main_gate_2, pool_gate, amenity_a, amenity_b, amenity_c, amenity_d, all_access]
+        unifiPolicyId:
+          type: string
+      required:
+        - name
+        - location
+
+    UpdateAccessPolicyBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+          enum: [main_gate_1, main_gate_2, pool_gate, amenity_a, amenity_b, amenity_c, amenity_d, all_access]
+        unifiPolicyId:
+          type: string
+
+    ResidentAccessPolicy:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        policyId:
+          type: integer
+        policy:
+          $ref: "#/components/schemas/AccessPolicy"
+        assignedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - residentId
+        - policyId
+        - policy
+        - assignedAt
+
+    AssignAccessPolicyBody:
+      type: object
+      properties:
+        policyId:
+          type: integer
+      required:
+        - policyId
+
+    # ─── Sync ──────────────────────────────────────────────────────────────────
+    SyncResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        residentId:
+          type: integer
+        unifiUserId:
+          type: ["string", "null"]
+        message:
+          type: string
+        syncedAt:
+          type: string
+          format: date-time
+      required:
+        - success
+        - residentId
+        - message
+        - syncedAt
+
+    BulkSyncResult:
+      type: object
+      properties:
+        total:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncResult"
+      required:
+        - total
+        - succeeded
+        - failed
+        - results
+
+    SyncStatus:
+      type: object
+      properties:
+        synced:
+          type: integer
+        pending:
+          type: integer
+        error:
+          type: integer
+        notSynced:
+          type: integer
+        unifiConnected:
+          type: boolean
+        lastSyncAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - synced
+        - pending
+        - error
+        - notSynced
+        - unifiConnected
+
+    UnifiPolicy:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+
+    # ─── Dashboard ─────────────────────────────────────────────────────────────
+    DashboardStats:
+      type: object
+      properties:
+        totalResidents:
+          type: integer
+        activeResidents:
+          type: integer
+        totalVehicles:
+          type: integer
+        totalCredentials:
+          type: integer
+        syncedCount:
+          type: integer
+        pendingSyncCount:
+          type: integer
+        errorCount:
+          type: integer
+        byRole:
+          type: object
+          properties:
+            resident:
+              type: integer
+            staff:
+              type: integer
+            vendor:
+              type: integer
+            guest:
+              type: integer
+          required:
+            - resident
+            - staff
+            - vendor
+            - guest
+        byLocation:
+          type: array
+          items:
+            $ref: "#/components/schemas/LocationCount"
+      required:
+        - totalResidents
+        - activeResidents
+        - totalVehicles
+        - totalCredentials
+        - syncedCount
+        - pendingSyncCount
+        - errorCount
+        - byRole
+        - byLocation
+
+    LocationCount:
+      type: object
+      properties:
+        location:
+          type: string
+        count:
+          type: integer
+      required:
+        - location
+        - count
+
+    ActivityLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        entityType:
+          type: string
+          enum: [resident, vehicle, credential, policy]
+        entityId:
+          type: integer
+        entityName:
+          type: string
+        action:
+          type: string
+          enum: [created, updated, deleted, synced, sync_failed, policy_assigned, policy_removed]
+        status:
+          type: string
+          enum: [success, error, info]
+        message:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - entityType
+        - entityId
+        - entityName
+        - action
+        - status
+        - createdAt
