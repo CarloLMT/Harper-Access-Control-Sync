@@ -1,11 +1,7 @@
 import { logger } from "./logger";
-import https from "node:https";
 
 const UNIFI_HOST = process.env.UNIFI_HOST;
 const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
-
-// UniFi controllers use self-signed TLS certs — skip verification
-const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 
 function getBaseUrl(): string {
   if (!UNIFI_HOST) throw new Error("UNIFI_HOST is not configured");
@@ -21,6 +17,8 @@ async function unifiRequest<T>(
   if (!UNIFI_API_TOKEN) throw new Error("UNIFI_API_TOKEN is not configured");
 
   const url = `${getBaseUrl()}${path}`;
+  logger.debug({ method, url }, "UniFi API request");
+
   const res = await fetch(url, {
     method,
     headers: {
@@ -28,8 +26,6 @@ async function unifiRequest<T>(
       "X-API-KEY": UNIFI_API_TOKEN,
     },
     body: body ? JSON.stringify(body) : undefined,
-    // @ts-expect-error — Node.js fetch accepts agent for self-signed cert bypass
-    agent: tlsAgent,
   });
 
   if (!res.ok) {
@@ -66,56 +62,118 @@ export interface UnifiPolicy {
   description?: string;
 }
 
+export interface UnifiHost {
+  id: string;
+  hardwareId: string;
+  type: string;
+  ipAddress: string;
+  isBlocked: boolean;
+  reportedState: { hostname?: string; version?: string };
+}
+
+// ─── Host discovery (cloud API) ───────────────────────────────────────────────
+
+let _cachedHostId: string | null = null;
+
+export async function getHostId(): Promise<string> {
+  if (_cachedHostId) return _cachedHostId;
+  const result = await unifiRequest<{ data: UnifiHost[] }>("GET", "/v1/hosts");
+  const hosts = result.data ?? [];
+  if (hosts.length === 0) throw new Error("No UniFi hosts found on this account");
+  // Prefer the first host; in multi-site setups the user can extend this
+  _cachedHostId = hosts[0].id;
+  logger.info({ hostId: _cachedHostId }, "Resolved UniFi host");
+  return _cachedHostId;
+}
+
 // ─── Users ───────────────────────────────────────────────────────────────────
 
 export async function createUnifiUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-  const result = await unifiRequest<{ data: UnifiUser }>("POST", "/api/v1/developer/users", payload);
+  const hostId = await getHostId();
+  const result = await unifiRequest<{ data: UnifiUser }>(
+    "POST",
+    `/v1/access/sites/${hostId}/users`,
+    payload
+  );
   return result.data;
 }
 
 export async function updateUnifiUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-  const result = await unifiRequest<{ data: UnifiUser }>("PUT", `/api/v1/developer/users/${unifiUserId}`, payload);
+  const hostId = await getHostId();
+  const result = await unifiRequest<{ data: UnifiUser }>(
+    "PUT",
+    `/v1/access/sites/${hostId}/users/${unifiUserId}`,
+    payload
+  );
   return result.data;
 }
 
 export async function deleteUnifiUser(unifiUserId: string): Promise<void> {
-  await unifiRequest<void>("DELETE", `/api/v1/developer/users/${unifiUserId}`);
+  const hostId = await getHostId();
+  await unifiRequest<void>("DELETE", `/v1/access/sites/${hostId}/users/${unifiUserId}`);
 }
 
 // ─── Access Policies ─────────────────────────────────────────────────────────
 
 export async function fetchUnifiPolicies(): Promise<UnifiPolicy[]> {
-  const result = await unifiRequest<{ data: UnifiPolicy[] }>("GET", "/api/v1/developer/access-policies");
-  return result.data ?? [];
+  const hostId = await getHostId();
+  // First try the cloud Access path, fall back to direct developer path
+  try {
+    const result = await unifiRequest<{ data: UnifiPolicy[] }>(
+      "GET",
+      `/v1/access/sites/${hostId}/policies`
+    );
+    return result.data ?? [];
+  } catch {
+    const result = await unifiRequest<{ data: UnifiPolicy[] }>(
+      "GET",
+      "/api/v1/developer/access-policies"
+    );
+    return result.data ?? [];
+  }
 }
 
 export async function assignPolicyToUnifiUser(unifiUserId: string, policyId: string): Promise<void> {
-  await unifiRequest<void>("PUT", `/api/v1/developer/users/${unifiUserId}/access-policies`, {
-    access_policy_ids: [policyId],
-  });
+  const hostId = await getHostId();
+  await unifiRequest<void>(
+    "PUT",
+    `/v1/access/sites/${hostId}/users/${unifiUserId}/access-policies`,
+    { access_policy_ids: [policyId] }
+  );
 }
 
 // ─── Credentials ─────────────────────────────────────────────────────────────
 
 export async function assignPinToUnifiUser(unifiUserId: string, pin: string): Promise<void> {
-  await unifiRequest<void>("PUT", `/api/v1/developer/users/${unifiUserId}/credentials/pin-code`, {
-    pin_code: pin,
-  });
+  const hostId = await getHostId();
+  await unifiRequest<void>(
+    "PUT",
+    `/v1/access/sites/${hostId}/users/${unifiUserId}/credentials/pin-code`,
+    { pin_code: pin }
+  );
 }
 
 export async function assignNfcToUnifiUser(unifiUserId: string, token: string): Promise<void> {
-  await unifiRequest<void>("POST", `/api/v1/developer/users/${unifiUserId}/credentials/nfc-cards`, {
-    token,
-  });
+  const hostId = await getHostId();
+  await unifiRequest<void>(
+    "POST",
+    `/v1/access/sites/${hostId}/users/${unifiUserId}/credentials/nfc-cards`,
+    { token }
+  );
 }
 
 // ─── License Plates ──────────────────────────────────────────────────────────
 
 export async function assignLicensePlatesToUnifiUser(unifiUserId: string, plates: string[]): Promise<void> {
-  await unifiRequest<void>("PUT", `/api/v1/developer/users/${unifiUserId}/credentials/license-plates`, {
-    license_plate_numbers: plates,
-  });
+  const hostId = await getHostId();
+  await unifiRequest<void>(
+    "PUT",
+    `/v1/access/sites/${hostId}/users/${unifiUserId}/credentials/license-plates`,
+    { license_plate_numbers: plates }
+  );
 }
+
+// ─── Sync helper ─────────────────────────────────────────────────────────────
 
 export async function syncResidentToUnifi(resident: {
   unifiUserId?: string | null;
