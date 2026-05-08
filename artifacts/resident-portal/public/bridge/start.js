@@ -114,7 +114,7 @@ function startNgrok() {
 
   const ng = spawn(
     "ngrok",
-    ["http", `--domain=${NGROK_DOMAIN}`, String(PORT)],
+    ["http", `--url=${NGROK_DOMAIN}`, String(PORT)],
     { shell: true }
   );
 
