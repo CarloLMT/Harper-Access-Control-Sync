@@ -17,7 +17,7 @@ const https = require("https");
 const { URL } = require("url");
 const { spawn } = require("child_process");
 
-const CONTROLLER = "https://192.168.1.1:12445";
+const CONTROLLER = "https://192.168.1.1";
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
 
@@ -32,11 +32,12 @@ const server = http.createServer((req, res) => {
     if (k.toLowerCase() !== "host") fwd[k] = v;
   }
   fwd["content-type"] = "application/json";
+  fwd["bypass-tunnel-reminder"] = "true";
 
   const proxyReq = https.request(
     {
       hostname: targetUrl.hostname,
-      port: 12445,
+      port: 443,
       path: targetUrl.pathname + targetUrl.search,
       method: req.method,
       headers: fwd,

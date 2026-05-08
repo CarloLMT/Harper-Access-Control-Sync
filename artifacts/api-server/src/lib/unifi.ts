@@ -34,6 +34,7 @@ async function unifiRequest<T>(method: string, path: string, body?: unknown): Pr
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${UNIFI_API_TOKEN}`,
+          "bypass-tunnel-reminder": "true",
           ...(bodyStr ? { "Content-Length": Buffer.byteLength(bodyStr).toString() } : {}),
         },
       },
@@ -91,31 +92,34 @@ export interface UnifiPolicy {
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
+// UDM Pro running UniFi OS routes the Access API through this proxy prefix
+const ACCESS_API = "/proxy/access/api/v1";
+
 export async function createUnifiUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-  const result = await unifiRequest<{ data: UnifiUser }>("POST", "/api/v1/users", payload);
+  const result = await unifiRequest<{ data: UnifiUser }>("POST", `${ACCESS_API}/users`, payload);
   return result.data;
 }
 
 export async function updateUnifiUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-  const result = await unifiRequest<{ data: UnifiUser }>("PUT", `/api/v1/users/${unifiUserId}`, payload);
+  const result = await unifiRequest<{ data: UnifiUser }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
   return result.data;
 }
 
 export async function deleteUnifiUser(unifiUserId: string): Promise<void> {
-  await unifiRequest<void>("DELETE", `/api/v1/users/${unifiUserId}`);
+  await unifiRequest<void>("DELETE", `${ACCESS_API}/users/${unifiUserId}`);
 }
 
 // ─── Access Policies ─────────────────────────────────────────────────────────
 
 export async function fetchUnifiPolicies(): Promise<UnifiPolicy[]> {
-  const result = await unifiRequest<{ data: UnifiPolicy[] }>("GET", "/api/v1/access_policies");
+  const result = await unifiRequest<{ data: UnifiPolicy[] }>("GET", `${ACCESS_API}/access_policies`);
   return result.data ?? [];
 }
 
 export async function assignPolicyToUnifiUser(unifiUserId: string, policyId: string): Promise<void> {
   await unifiRequest<void>(
     "PUT",
-    `/api/v1/users/${unifiUserId}/access_policies`,
+    `${ACCESS_API}/users/${unifiUserId}/access_policies`,
     { access_policy_ids: [policyId] }
   );
 }
@@ -125,7 +129,7 @@ export async function assignPolicyToUnifiUser(unifiUserId: string, policyId: str
 export async function assignPinToUnifiUser(unifiUserId: string, pin: string): Promise<void> {
   await unifiRequest<void>(
     "POST",
-    `/api/v1/users/${unifiUserId}/credentials`,
+    `${ACCESS_API}/users/${unifiUserId}/credentials`,
     { type: "PIN", pin_code: pin }
   );
 }
@@ -133,7 +137,7 @@ export async function assignPinToUnifiUser(unifiUserId: string, pin: string): Pr
 export async function assignNfcToUnifiUser(unifiUserId: string, token: string): Promise<void> {
   await unifiRequest<void>(
     "POST",
-    "/api/v1/cards",
+    `${ACCESS_API}/cards`,
     { user_id: unifiUserId, token }
   );
 }
@@ -143,7 +147,7 @@ export async function assignNfcToUnifiUser(unifiUserId: string, token: string): 
 export async function assignLicensePlatesToUnifiUser(unifiUserId: string, plates: string[]): Promise<void> {
   await unifiRequest<void>(
     "PUT",
-    `/api/v1/users/${unifiUserId}/license_plates`,
+    `${ACCESS_API}/users/${unifiUserId}/license_plates`,
     { license_plate_numbers: plates }
   );
 }
