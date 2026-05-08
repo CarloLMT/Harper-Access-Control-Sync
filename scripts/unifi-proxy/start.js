@@ -27,6 +27,13 @@ const USE_NGROK = !!NGROK_DOMAIN;
 // ─── Proxy server ────────────────────────────────────────────────────────────
 
 const server = http.createServer((req, res) => {
+  // Health check — bypasses controller, lets us test ngrok→proxy path
+  if (req.url === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+    res.end(JSON.stringify({ status: "ok", controller: CONTROLLER, ts: Date.now() }));
+    return;
+  }
+
   const targetUrl = new URL(CONTROLLER + req.url);
   process.stdout.write(`  → ${req.method} ${req.url}\n`);
 
@@ -52,6 +59,7 @@ const server = http.createServer((req, res) => {
         method: req.method,
         headers: fwd,
         agent,
+        timeout: 10000,
       },
       (proxyRes) => {
         const chunks = [];
@@ -78,6 +86,15 @@ const server = http.createServer((req, res) => {
         });
       }
     );
+
+    proxyReq.on("timeout", () => {
+      process.stderr.write(`  ✗ Controller timeout after 10s\n`);
+      proxyReq.destroy();
+      if (!res.headersSent) {
+        res.writeHead(504);
+        res.end(JSON.stringify({ error: "Controller timed out" }));
+      }
+    });
 
     proxyReq.on("error", (err) => {
       process.stderr.write(`  ✗ Proxy error: ${err.message}\n`);
