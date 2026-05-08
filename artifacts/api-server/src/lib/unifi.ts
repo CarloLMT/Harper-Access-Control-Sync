@@ -71,9 +71,12 @@ async function siteRequest<T>(
   const bodyStr = body ? JSON.stringify(body) : undefined;
   logger.debug({ siteSlug, method, path }, "UniFi site request");
 
+  const extraHeaders: Record<string, string> = siteSlug !== "default"
+    ? { "X-Site-Id": siteSlug }
+    : {};
   const res = await rawRequest(method, path, {
     "Authorization": `Bearer ${token}`,
-    "X-Site-Id": siteSlug,
+    ...extraHeaders,
   }, bodyStr);
 
   logger.info({ siteSlug, method, path, status: res.status, body: res.body.slice(0, 300) }, "UniFi site response");
@@ -198,8 +201,7 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
     },
 
     async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
-      await req<void>("POST", `${ACCESS_API}/users/${unifiUserId}/credentials`, {
-        type: "PIN",
+      await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
         pin_code: pin,
       });
     },
@@ -227,8 +229,6 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        email: resident.email,
-        user_type: "EMPLOYEE",
       };
       if (resident.unifiUserId) {
         await this.updateUser(resident.unifiUserId, payload);
@@ -289,9 +289,9 @@ export async function assignPolicyToUnifiUser(unifiUserId: string, policyId: str
 
 export async function assignPinToUnifiUser(unifiUserId: string, pin: string): Promise<void> {
   await unifiRequest<void>(
-    "POST",
-    `${ACCESS_API}/users/${unifiUserId}/credentials`,
-    { type: "PIN", pin_code: pin },
+    "PUT",
+    `${ACCESS_API}/users/${unifiUserId}`,
+    { pin_code: pin },
   );
 }
 
@@ -317,8 +317,6 @@ export async function syncResidentToUnifi(resident: {
   const payload: UnifiUserPayload = {
     first_name: resident.firstName,
     last_name: resident.lastName,
-    email: resident.email,
-    user_type: "EMPLOYEE",
   };
   if (resident.unifiUserId) {
     await updateUnifiUser(resident.unifiUserId, payload);

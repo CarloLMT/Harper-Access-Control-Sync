@@ -174,25 +174,41 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
   try {
     await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.id));
     const unifiUserId = await syncResidentToUnifi(resident);
-    const syncedAt = new Date();
 
-    // Sync license plates
+    // Save unifiUserId immediately so retries update rather than re-create
+    await db.update(residentsTable)
+      .set({ unifiUserId })
+      .where(eq(residentsTable.id, params.data.id));
+
+    const warnings: string[] = [];
+
+    // Sync license plates (non-fatal)
     const vehicles = await db.select().from(vehiclesTable).where(eq(vehiclesTable.residentId, params.data.id));
     if (vehicles.length > 0) {
-      const { assignLicensePlatesToUnifiUser } = await import("../lib/unifi");
-      await assignLicensePlatesToUnifiUser(unifiUserId, vehicles.map((v) => v.licensePlate));
-    }
-
-    // Sync PIN credentials
-    const creds = await db.select().from(credentialsTable).where(eq(credentialsTable.residentId, params.data.id));
-    for (const cred of creds) {
-      if (cred.type === "pin" && cred.pinValue) {
-        const { assignPinToUnifiUser } = await import("../lib/unifi");
-        await assignPinToUnifiUser(unifiUserId, cred.pinValue);
+      try {
+        const { assignLicensePlatesToUnifiUser } = await import("../lib/unifi");
+        await assignLicensePlatesToUnifiUser(unifiUserId, vehicles.map((v) => v.licensePlate));
+      } catch (err) {
+        warnings.push(`license plates: ${err instanceof Error ? err.message : String(err)}`);
+        req.log.warn({ unifiUserId, err }, "License plate sync failed (non-fatal)");
       }
     }
 
-    // Sync access policies
+    // Sync PIN credentials (non-fatal)
+    const creds = await db.select().from(credentialsTable).where(eq(credentialsTable.residentId, params.data.id));
+    for (const cred of creds) {
+      if (cred.type === "pin" && cred.pinValue) {
+        try {
+          const { assignPinToUnifiUser } = await import("../lib/unifi");
+          await assignPinToUnifiUser(unifiUserId, cred.pinValue);
+        } catch (err) {
+          warnings.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
+          req.log.warn({ unifiUserId, err }, "PIN sync failed (non-fatal)");
+        }
+      }
+    }
+
+    // Sync access policies (non-fatal)
     const policyRows = await db
       .select({ policy: accessPoliciesTable })
       .from(residentAccessPoliciesTable)
@@ -201,13 +217,19 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
 
     for (const { policy } of policyRows) {
       if (policy.unifiPolicyId) {
-        const { assignPolicyToUnifiUser } = await import("../lib/unifi");
-        await assignPolicyToUnifiUser(unifiUserId, policy.unifiPolicyId);
+        try {
+          const { assignPolicyToUnifiUser } = await import("../lib/unifi");
+          await assignPolicyToUnifiUser(unifiUserId, policy.unifiPolicyId);
+        } catch (err) {
+          warnings.push(`policy ${policy.name}: ${err instanceof Error ? err.message : String(err)}`);
+          req.log.warn({ unifiUserId, policyId: policy.id, err }, "Policy sync failed (non-fatal)");
+        }
       }
     }
 
+    const syncedAt = new Date();
     await db.update(residentsTable)
-      .set({ syncStatus: "synced", unifiUserId, syncError: null, syncedAt })
+      .set({ syncStatus: "synced", unifiUserId, syncError: warnings.length > 0 ? warnings.join("; ") : null, syncedAt })
       .where(eq(residentsTable.id, params.data.id));
 
     await logActivity("resident", params.data.id, `${resident.firstName} ${resident.lastName}`, "synced", "success");
@@ -216,7 +238,9 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
       success: true,
       residentId: params.data.id,
       unifiUserId,
-      message: "Resident synced to UniFi Access",
+      message: warnings.length > 0
+        ? `Resident synced to UniFi (with warnings: ${warnings.join("; ")})`
+        : "Resident synced to UniFi Access",
       syncedAt,
     });
   } catch (err) {
