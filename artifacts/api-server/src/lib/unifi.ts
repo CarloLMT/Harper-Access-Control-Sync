@@ -92,8 +92,7 @@ export interface UnifiPolicy {
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
-// UDM Pro running UniFi OS routes the Access API through this proxy prefix
-const ACCESS_API = "/proxy/access/api/v1";
+const ACCESS_API = "/api/v1";
 
 export async function createUnifiUser(payload: UnifiUserPayload): Promise<UnifiUser> {
   const result = await unifiRequest<{ data: UnifiUser }>("POST", `${ACCESS_API}/users`, payload);
