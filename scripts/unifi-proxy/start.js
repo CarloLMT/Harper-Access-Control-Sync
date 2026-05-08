@@ -8,7 +8,6 @@
  * Multiple controllers:
  *   node start.js --ngrok MY-DOMAIN.ngrok-free.app \
  *     --site palmetto:192.168.1.1:12445 \
- *     --site pool-barn:192.168.2.1:12445 \
  *     --site west-gate:10.1.10.162:443
  *
  * Each request from ResiSync includes an X-Site-Id header.
