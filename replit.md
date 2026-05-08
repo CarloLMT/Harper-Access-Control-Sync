@@ -1,6 +1,6 @@
-# ResiSync Ops
+# ResiSync Ops — Harpers HOA Access & Reporting Platform
 
-A Resident Access Management System for gated residential communities (4,000+ residents). Staff can manage resident profiles, vehicles, credentials (PIN/NFC/mobile), and access policies, with bidirectional sync to UniFi Access hardware.
+A Resident Access Management System for the **Harpers Preserve HOA** community (4,000+ residents). Staff manage resident profiles, vehicles, credentials (PIN/NFC/mobile), and access policies with bidirectional sync to UniFi Access hardware. The UniFi API integration is the data pipeline for **HOA stakeholder reporting** — pulling access events, entry/exit logs, gate usage, and activity patterns to generate reports shared with the HOA board and community stakeholders.
 
 ## Run & Operate
 
@@ -54,6 +54,21 @@ A Resident Access Management System for gated residential communities (4,000+ re
 
 - Non-technical property management staff are the primary users — keep UI clear and action-oriented
 - Sync status should always be visible at a glance (color-coded badges)
+- **The UniFi API serves two purposes**: (1) sync resident credentials/access policies TO UniFi hardware, and (2) pull access event data FROM UniFi to build stakeholder reports for the Harpers HOA board
+- Reports should be shareable with HOA stakeholders (board members, property management company)
+- Community name: **Harpers Preserve HOA**
+
+## Planned Reporting Features (next phase)
+
+Pull from UniFi Access API once connected:
+- **Gate activity reports** — entries/exits per gate per day/week/month
+- **Resident access history** — who entered, when, through which gate
+- **Vehicle LPR logs** — license plate recognition events
+- **Peak usage analysis** — busiest times at each gate/amenity
+- **Credential usage** — PIN vs NFC vs mobile app vs LPR breakdown
+- **Anomaly detection** — failed access attempts, unusual hours
+- **Exportable reports** — PDF/CSV for HOA board meetings
+- **Stakeholder dashboard** — read-only view for HOA board members
 
 ## Gotchas
 
