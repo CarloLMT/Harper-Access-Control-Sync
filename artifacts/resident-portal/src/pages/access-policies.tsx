@@ -46,12 +46,13 @@ export default function AccessPolicies() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     try {
+      const unifiPolicyIdCreate = fd.get("unifiPolicyId") as string;
       await createMutation.mutateAsync({
         data: {
           name: fd.get("name") as string,
           description: fd.get("description") as string,
           location: fd.get("location") as any,
-          unifiPolicyId: fd.get("unifiPolicyId") as string || undefined,
+          unifiPolicyId: unifiPolicyIdCreate && unifiPolicyIdCreate !== "none" ? unifiPolicyIdCreate : undefined,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
@@ -67,13 +68,14 @@ export default function AccessPolicies() {
     if (!editPolicy) return;
     const fd = new FormData(e.currentTarget);
     try {
+      const unifiPolicyIdEdit = fd.get("unifiPolicyId") as string;
       await updateMutation.mutateAsync({
         id: editPolicy.id,
         data: {
           name: fd.get("name") as string,
           description: fd.get("description") as string,
           location: fd.get("location") as any,
-          unifiPolicyId: fd.get("unifiPolicyId") as string || undefined,
+          unifiPolicyId: unifiPolicyIdEdit && unifiPolicyIdEdit !== "none" ? unifiPolicyIdEdit : undefined,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
@@ -140,10 +142,10 @@ export default function AccessPolicies() {
                     </div>
                     <div className="space-y-2">
                       <Label>UniFi Policy Mapping</Label>
-                      <Select name="unifiPolicyId">
+                      <Select name="unifiPolicyId" defaultValue="none">
                         <SelectTrigger><SelectValue placeholder="Select UniFi Policy" /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">(None)</SelectItem>
+                          <SelectItem value="none">(None)</SelectItem>
                           {unifiPolicies?.map(up => (
                             <SelectItem key={up.id} value={up.id}>{up.name}</SelectItem>
                           ))}
@@ -242,10 +244,10 @@ export default function AccessPolicies() {
                 </div>
                 <div className="space-y-2">
                   <Label>UniFi Policy Mapping</Label>
-                  <Select name="unifiPolicyId" defaultValue={editPolicy?.unifiPolicyId || ""}>
+                  <Select name="unifiPolicyId" defaultValue={editPolicy?.unifiPolicyId || "none"}>
                     <SelectTrigger><SelectValue placeholder="Select UniFi Policy" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">(None)</SelectItem>
+                      <SelectItem value="none">(None)</SelectItem>
                       {unifiPolicies?.map(up => (
                         <SelectItem key={up.id} value={up.id}>{up.name}</SelectItem>
                       ))}
