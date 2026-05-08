@@ -1,10 +1,11 @@
 /**
  * ResiSync — UniFi Bridge
  *
- * Run on any Windows PC on the same network as your UDM Pro.
+ * Run on any PC that can reach your UDM Pro (local network OR via public IP).
  *
- *   node start.js                          ← quick test (localtunnel, URL changes each run)
- *   node start.js --ngrok MY-DOMAIN.ngrok-free.app  ← permanent (ngrok static domain)
+ *   node start.js                                             ← quick test (localtunnel)
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app           ← permanent (ngrok static domain)
+ *   node start.js --controller https://1.2.3.4:12445         ← override controller address
  *
  * Requirements: Node.js installed (nothing else for localtunnel mode)
  *               ngrok CLI installed and authenticated for --ngrok mode
@@ -15,7 +16,12 @@ const https = require("https");
 const { URL } = require("url");
 const { spawn } = require("child_process");
 
-const CONTROLLER = "https://192.168.1.1:12445";
+// Parse --controller flag (overrides default)
+const controllerIndex = process.argv.indexOf("--controller");
+const CONTROLLER = controllerIndex !== -1
+  ? process.argv[controllerIndex + 1]
+  : (process.env.UNIFI_CONTROLLER || "https://139.94.152.46:12445");
+
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
 
