@@ -70,9 +70,9 @@ server.listen(PORT, () => {
   console.log("╚══════════════════════════════════════════════════════╝\n");
 
   const lt = spawn(
-    process.platform === "win32" ? "npx.cmd" : "npx",
+    "npx",
     ["localtunnel", "--port", String(PORT)],
-    { shell: false }
+    { shell: true }
   );
 
   lt.stdout.on("data", (data) => {
