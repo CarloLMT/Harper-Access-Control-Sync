@@ -67,12 +67,25 @@ async function getSessionCookie(): Promise<string> {
   }
 
   logger.info("Logging in to UniFi OS...");
-  const res = await rawRequest(
-    "POST",
-    "/api/auth/login",
-    {},
-    JSON.stringify({ username: UNIFI_USERNAME, password: UNIFI_PASSWORD }),
-  );
+  // Try multiple known UniFi login paths across firmware versions
+  const loginPaths = [
+    "/api/auth/login",           // UniFi OS 3.x (UDM Pro)
+    "/api/login",                // UniFi OS 2.x
+    "/v2/api/auth/login",        // UniFi Access standalone
+    "/api/v1/developer/auth/login", // Access API developer login
+  ];
+
+  let res = { status: 0, headers: {} as Record<string, string | string[]>, body: "" };
+  for (const loginPath of loginPaths) {
+    res = await rawRequest(
+      "POST",
+      loginPath,
+      {},
+      JSON.stringify({ username: UNIFI_USERNAME, password: UNIFI_PASSWORD }),
+    );
+    logger.info({ loginPath, status: res.status, body: res.body.slice(0, 200) }, "UniFi login attempt");
+    if (res.status !== 404) break;
+  }
 
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`UniFi OS login failed (${res.status}): ${res.body}`);

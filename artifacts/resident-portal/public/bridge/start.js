@@ -17,7 +17,7 @@ const https = require("https");
 const { URL } = require("url");
 const { spawn } = require("child_process");
 
-const CONTROLLER = "https://192.168.1.1";
+const CONTROLLER = "https://192.168.1.1:12445";
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
 
@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
   const proxyReq = https.request(
     {
       hostname: targetUrl.hostname,
-      port: 443,
+      port: targetUrl.port ? parseInt(targetUrl.port, 10) : 443,
       path: targetUrl.pathname + targetUrl.search,
       method: req.method,
       headers: fwd,
