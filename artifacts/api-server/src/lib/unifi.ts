@@ -12,7 +12,14 @@ const ACCESS_API = "/api/v1/developer";
 
 function getHostname(): string {
   if (!UNIFI_HOST) throw new Error("UNIFI_HOST is not configured");
-  return UNIFI_HOST.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return UNIFI_HOST.replace(/^https?:\/\//, "").replace(/\/$/, "").split(":")[0];
+}
+
+function getPort(): number {
+  if (!UNIFI_HOST) return 443;
+  const stripped = UNIFI_HOST.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const parts = stripped.split(":");
+  return parts.length > 1 ? parseInt(parts[1], 10) : 443;
 }
 
 // Reusable HTTPS agent — skips TLS verification for self-signed certs
@@ -34,7 +41,7 @@ function rawRequest(
     const req = https.request(
       {
         hostname,
-        port: 443,
+        port: getPort(),
         path,
         method,
         agent: tlsAgent,
