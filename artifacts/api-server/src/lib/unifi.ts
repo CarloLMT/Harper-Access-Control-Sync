@@ -68,38 +68,39 @@ async function getSessionCookie(): Promise<string> {
     throw new Error("UNIFI_USERNAME and UNIFI_PASSWORD are required for UniFi OS login");
   }
 
-  logger.info("Logging in to UniFi OS...");
-  // Try multiple known UniFi login paths across firmware versions
-  const loginPaths = [
-    "/api/auth/login",           // UniFi OS 3.x (UDM Pro)
-    "/api/login",                // UniFi OS 2.x
-    "/v2/api/auth/login",        // UniFi Access standalone
-    "/api/v1/developer/auth/login", // Access API developer login
-  ];
+  logger.info("Logging in to UniFi Access...");
 
-  let res = { status: 0, headers: {} as Record<string, string | string[]>, body: "" };
-  for (const loginPath of loginPaths) {
-    res = await rawRequest(
-      "POST",
-      loginPath,
-      {},
-      JSON.stringify({ username: UNIFI_USERNAME, password: UNIFI_PASSWORD }),
-    );
-    logger.info({ loginPath, status: res.status, body: res.body.slice(0, 200) }, "UniFi login attempt");
-    if (res.status !== 404) break;
-  }
+  // Port 12445 (standalone UniFi Access) uses /api/v1/login and returns a Bearer token
+  const res = await rawRequest(
+    "POST",
+    "/api/v1/login",
+    {},
+    JSON.stringify({ username: UNIFI_USERNAME, password: UNIFI_PASSWORD }),
+  );
+  logger.info({ status: res.status, body: res.body.slice(0, 300) }, "UniFi Access login response");
 
   if (res.status < 200 || res.status >= 300) {
-    throw new Error(`UniFi OS login failed (${res.status}): ${res.body}`);
+    throw new Error(`UniFi Access login failed (${res.status}): ${res.body}`);
   }
 
-  const setCookies = (res.headers["set-cookie"] as string[] | undefined) ?? [];
-  const tokenEntry = setCookies.find((c) => c.startsWith("TOKEN="));
-  if (!tokenEntry) throw new Error("UniFi OS login did not return a TOKEN cookie");
+  // Try to get token from JSON body first, then fall back to cookie
+  let token: string | null = null;
+  try {
+    const json = JSON.parse(res.body);
+    token = json?.data?.token ?? json?.token ?? json?.data?.authorization ?? null;
+  } catch { /* ignore */ }
 
-  _sessionCookie = tokenEntry.split(";")[0]; // e.g. "TOKEN=eyJ..."
-  _sessionExpiry = Date.now() + 8 * 60 * 60 * 1000; // cache for 8 hours
-  logger.info("UniFi OS session established");
+  if (!token) {
+    const setCookies = (res.headers["set-cookie"] as string[] | undefined) ?? [];
+    const tokenEntry = setCookies.find((c) => c.startsWith("TOKEN="));
+    if (tokenEntry) token = tokenEntry.split(";")[0].replace("TOKEN=", "");
+  }
+
+  if (!token) throw new Error(`UniFi login succeeded but no token found. Body: ${res.body.slice(0, 200)}`);
+
+  _sessionCookie = token;
+  _sessionExpiry = Date.now() + 8 * 60 * 60 * 1000;
+  logger.info("UniFi Access session established");
   return _sessionCookie;
 }
 
@@ -111,12 +112,12 @@ function clearSession() {
 // ─── Authenticated request ────────────────────────────────────────────────────
 
 async function unifiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
-  if (!UNIFI_API_TOKEN) throw new Error("UNIFI_API_TOKEN is not configured");
+  const token = await getSessionCookie();
   const bodyStr = body ? JSON.stringify(body) : undefined;
 
   logger.debug({ method, path }, "UniFi API request");
 
-  const res = await rawRequest(method, path, { "X-API-KEY": UNIFI_API_TOKEN }, bodyStr);
+  const res = await rawRequest(method, path, { "Authorization": `Bearer ${token}` }, bodyStr);
   logger.info({ method, path, status: res.status, body: res.body.slice(0, 200) }, "UniFi API response");
 
   if (res.status < 200 || res.status >= 300) {
@@ -130,7 +131,7 @@ async function unifiRequest<T>(method: string, path: string, body?: unknown): Pr
 // ─── Public helpers ───────────────────────────────────────────────────────────
 
 export function isUnifiConfigured(): boolean {
-  return !!(UNIFI_HOST && UNIFI_API_TOKEN);
+  return !!(UNIFI_HOST && UNIFI_USERNAME && UNIFI_PASSWORD);
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
