@@ -135,39 +135,44 @@ server.listen(PORT, () => {
 function startNgrok() {
   console.log(`Starting ngrok tunnel → https://${NGROK_DOMAIN} ...\n`);
 
+  // Spawn ngrok with log=false to suppress the terminal UI; we detect status via its local API
   const ng = spawn(
     "ngrok",
-    ["http", `--url=${NGROK_DOMAIN}`, String(PORT)],
-    { shell: true }
+    ["http", `--url=${NGROK_DOMAIN}`, String(PORT), "--log=false"],
+    { shell: true, stdio: "ignore" }
   );
-
-  let tunnelUp = false;
-
-  ng.stdout.on("data", (data) => {
-    const text = data.toString();
-    process.stdout.write(text);
-    // ngrok prints the URL to stdout when tunnel is established
-    if (!tunnelUp && text.includes(NGROK_DOMAIN)) {
-      tunnelUp = true;
-      console.log("\n╔══════════════════════════════════════════════════════╗");
-      console.log("║  ✅  Permanent tunnel running!                        ║");
-      console.log(`║                                                      ║`);
-      console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
-      console.log(`║                                                      ║`);
-      console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
-      console.log("╚══════════════════════════════════════════════════════╝\n");
-      console.log("Waiting for requests (leave this window open)...\n");
-    }
-  });
-
-  ng.stderr.on("data", (data) => {
-    const text = data.toString().trim();
-    if (text) process.stderr.write("ngrok: " + text + "\n");
-  });
 
   ng.on("close", (code) => {
     console.error("\nngrok stopped" + (code !== 0 ? " with error" : "") + ". Re-run: node start.js --ngrok " + NGROK_DOMAIN);
   });
+
+  // Poll ngrok's local web API until the tunnel is live
+  let tunnelUp = false;
+  const poll = setInterval(() => {
+    http.get("http://localhost:4040/api/tunnels", (res) => {
+      let body = "";
+      res.on("data", (c) => { body += c; });
+      res.on("end", () => {
+        try {
+          const data = JSON.parse(body);
+          const tunnels = data.tunnels || [];
+          const match = tunnels.find((t) => (t.public_url || "").includes(NGROK_DOMAIN));
+          if (match && !tunnelUp) {
+            tunnelUp = true;
+            clearInterval(poll);
+            console.log("╔══════════════════════════════════════════════════════╗");
+            console.log("║  ✅  Permanent tunnel running!                        ║");
+            console.log(`║                                                      ║`);
+            console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
+            console.log(`║                                                      ║`);
+            console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
+            console.log("╚══════════════════════════════════════════════════════╝\n");
+            console.log("Waiting for requests (leave this window open)...\n");
+          }
+        } catch (_) {}
+      });
+    }).on("error", () => {}); // ngrok API not ready yet — keep polling
+  }, 1000);
 }
 
 function startLocaltunnel() {
