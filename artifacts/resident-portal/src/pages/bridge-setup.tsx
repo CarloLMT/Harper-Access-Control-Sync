@@ -2,7 +2,8 @@ import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Download, Monitor, Wifi, CheckCircle } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Download, Monitor, Wifi, CheckCircle, AlertTriangle, Zap } from "lucide-react";
 
 export default function BridgeSetup() {
   return (
@@ -11,7 +12,7 @@ export default function BridgeSetup() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">UniFi Bridge Setup</h1>
           <p className="text-muted-foreground mt-2">
-            Connect this app to your Harpers Preserve UniFi controller to enable live gate data and resident sync.
+            Connect this app to your Harpers Preserve UniFi controller at 192.168.1.1:12445.
           </p>
         </div>
 
@@ -21,102 +22,237 @@ export default function BridgeSetup() {
               <Monitor className="w-5 h-5 text-primary" />
               How it works
             </CardTitle>
-            <CardDescription>
-              Your UniFi controller is on your local network. This bridge runs on any PC at the property
-              and securely connects it to this cloud app — no IT knowledge required.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-3 text-sm flex-wrap">
               <Badge variant="secondary">This App (Cloud)</Badge>
               <span className="text-muted-foreground">→ secure tunnel →</span>
-              <Badge variant="secondary">Bridge PC (Property)</Badge>
+              <Badge variant="secondary">Bridge PC (Property LAN)</Badge>
               <span className="text-muted-foreground">→ local network →</span>
-              <Badge variant="secondary">UDM Pro (Controller)</Badge>
+              <Badge variant="secondary">UDM SE :12445</Badge>
             </div>
+            <p className="text-sm text-muted-foreground mt-3">
+              A small script runs on any Windows PC on the HOA network. It creates a secure
+              HTTP tunnel so this cloud app can reach the controller without opening firewall ports.
+            </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 1 — Download the bridge files</CardTitle>
-            <CardDescription>
-              Save both files to the same folder on a Windows PC that stays on at the property (office PC, front desk, etc.)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <a href="/bridge/start.js" download="start.js">
-              <Button variant="outline" className="w-full justify-start gap-3">
-                <Download className="w-4 h-4" />
-                <div className="text-left">
-                  <div className="font-medium">start.js</div>
-                  <div className="text-xs text-muted-foreground">The bridge script</div>
+        <Tabs defaultValue="permanent">
+          <TabsList className="w-full">
+            <TabsTrigger value="permanent" className="flex-1">
+              <Zap className="w-4 h-4 mr-2" />
+              Permanent Setup (Recommended)
+            </TabsTrigger>
+            <TabsTrigger value="quicktest" className="flex-1">
+              Quick Test
+            </TabsTrigger>
+          </TabsList>
+
+          {/* ── PERMANENT SETUP ── */}
+          <TabsContent value="permanent" className="space-y-4 mt-4">
+            <Card className="border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-900">
+              <CardContent className="pt-4 pb-3">
+                <div className="flex items-start gap-2 text-sm text-green-800 dark:text-green-300">
+                  <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>
+                    Uses <strong>ngrok</strong> with a free static domain — the URL never changes,
+                    runs as a background Windows service, no CMD window needed.
+                  </span>
                 </div>
-              </Button>
-            </a>
-            <a href="/bridge/START-BRIDGE.bat" download="START-BRIDGE.bat">
-              <Button variant="outline" className="w-full justify-start gap-3">
-                <Download className="w-4 h-4" />
-                <div className="text-left">
-                  <div className="font-medium">START-BRIDGE.bat</div>
-                  <div className="text-xs text-muted-foreground">Double-click launcher</div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 1 — Get a free ngrok account + static domain</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>
+                  1. Create a free account at{" "}
+                  <a href="https://dashboard.ngrok.com/signup" target="_blank" rel="noreferrer" className="underline text-primary">
+                    dashboard.ngrok.com
+                  </a>
+                </p>
+                <p>
+                  2. Go to <strong>Cloud Edge → Domains</strong> and click <strong>New Domain</strong> — ngrok gives you one free static domain like{" "}
+                  <code className="bg-muted px-1 rounded">fox-clear-jay.ngrok-free.app</code>
+                </p>
+                <p>
+                  3. Copy your <strong>Authtoken</strong> from{" "}
+                  <a href="https://dashboard.ngrok.com/authtokens" target="_blank" rel="noreferrer" className="underline text-primary">
+                    dashboard.ngrok.com/authtokens
+                  </a>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 2 — Install ngrok on the bridge PC</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p>On the Windows PC that will stay on at the property:</p>
+                <p>
+                  1. Download ngrok from{" "}
+                  <a href="https://ngrok.com/download" target="_blank" rel="noreferrer" className="underline text-primary">
+                    ngrok.com/download
+                  </a>{" "}
+                  and extract it somewhere permanent (e.g. <code className="bg-muted px-1 rounded">C:\ngrok\</code>)
+                </p>
+                <p>2. Open a Command Prompt and run:</p>
+                <pre className="bg-muted rounded p-3 text-xs overflow-x-auto">
+{`ngrok config add-authtoken YOUR_AUTHTOKEN_HERE`}
+                </pre>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 3 — Download and run the bridge</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <a href="/bridge/start.js" download="start.js">
+                  <Button variant="outline" className="w-full justify-start gap-3 mb-3">
+                    <Download className="w-4 h-4" />
+                    <div className="text-left">
+                      <div className="font-medium">Download start.js</div>
+                      <div className="text-xs text-muted-foreground">The bridge proxy script</div>
+                    </div>
+                  </Button>
+                </a>
+                <p>Place <code className="bg-muted px-1 rounded">start.js</code> in a permanent folder (e.g. <code className="bg-muted px-1 rounded">C:\resisync-bridge\</code>), then run:</p>
+                <pre className="bg-muted rounded p-3 text-xs overflow-x-auto">
+{`node start.js --ngrok YOUR-STATIC-DOMAIN.ngrok-free.app`}
+                </pre>
+                <p className="text-muted-foreground">Replace <code className="bg-muted px-1 rounded">YOUR-STATIC-DOMAIN</code> with the domain from Step 1.</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 4 — Set the URL in Replit (once, never again)</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm space-y-2">
+                <p>
+                  In Replit, open <strong>Secrets</strong> and set:
+                </p>
+                <pre className="bg-muted rounded p-3 text-xs">
+{`UNIFI_HOST = YOUR-STATIC-DOMAIN.ngrok-free.app`}
+                </pre>
+                <p className="text-muted-foreground">
+                  Because it's a static domain, this never needs to change — even after reboots.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 5 (Optional) — Run as a Windows service</CardTitle>
+                <CardDescription>So it auto-starts with Windows and needs no CMD window</CardDescription>
+              </CardHeader>
+              <CardContent className="text-sm space-y-2">
+                <p>Install <a href="https://nssm.cc" target="_blank" rel="noreferrer" className="underline text-primary">NSSM</a> (free Windows service manager), then:</p>
+                <pre className="bg-muted rounded p-3 text-xs overflow-x-auto">
+{`nssm install ResiSyncBridge "node" "C:\\resisync-bridge\\start.js --ngrok YOUR-DOMAIN.ngrok-free.app"
+nssm set ResiSyncBridge AppDirectory "C:\\resisync-bridge"
+nssm start ResiSyncBridge`}
+                </pre>
+                <div className="flex items-start gap-2 text-muted-foreground mt-2">
+                  <CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-green-500" />
+                  <span>Bridge now survives reboots automatically. No manual step needed.</span>
                 </div>
-              </Button>
-            </a>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          </TabsContent>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 2 — Run the bridge</CardTitle>
-            <CardDescription>
-              On the Windows PC where you saved the files:
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex gap-3">
-              <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">1</div>
-              <div>
-                <p className="font-medium text-sm">Make sure Node.js is installed</p>
-                <p className="text-sm text-muted-foreground">Download from <a href="https://nodejs.org" target="_blank" rel="noreferrer" className="underline">nodejs.org</a> if not already installed</p>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">2</div>
-              <div>
-                <p className="font-medium text-sm">Double-click <code className="bg-muted px-1 rounded text-xs">START-BRIDGE.bat</code></p>
-                <p className="text-sm text-muted-foreground">A window opens and starts automatically — wait about 10 seconds</p>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">3</div>
-              <div>
-                <p className="font-medium text-sm">Copy the URL it prints</p>
-                <p className="text-sm text-muted-foreground">It will look like <code className="bg-muted px-1 rounded text-xs">https://happy-lion-42.loca.lt</code></p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          {/* ── QUICK TEST ── */}
+          <TabsContent value="quicktest" className="space-y-4 mt-4">
+            <Card className="border-yellow-200 bg-yellow-50 dark:bg-yellow-950/20 dark:border-yellow-900">
+              <CardContent className="pt-4 pb-3">
+                <div className="flex items-start gap-2 text-sm text-yellow-800 dark:text-yellow-300">
+                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>
+                    Uses <strong>localtunnel</strong> — URL changes every restart and the window must
+                    stay open. For testing only.
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 3 — Connect to Replit</CardTitle>
-            <CardDescription>
-              In Replit, go to the Secrets tab and update <code className="bg-muted px-1 rounded text-xs">UNIFI_HOST</code> to the URL from Step 2.
-              The app will immediately start pulling live gate data.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle className="w-4 h-4 text-green-500" />
-              Keep the bridge window open while using the app
-            </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-              <Wifi className="w-4 h-4 text-primary" />
-              The bridge PC must be on the same network as the UDM Pro
-            </div>
-          </CardContent>
-        </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 1 — Download the bridge files</CardTitle>
+                <CardDescription>Save both to the same folder on a Windows PC on the HOA network</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <a href="/bridge/start.js" download="start.js">
+                  <Button variant="outline" className="w-full justify-start gap-3">
+                    <Download className="w-4 h-4" />
+                    <div className="text-left">
+                      <div className="font-medium">start.js</div>
+                      <div className="text-xs text-muted-foreground">The bridge script</div>
+                    </div>
+                  </Button>
+                </a>
+                <a href="/bridge/START-BRIDGE.bat" download="START-BRIDGE.bat">
+                  <Button variant="outline" className="w-full justify-start gap-3 mt-2">
+                    <Download className="w-4 h-4" />
+                    <div className="text-left">
+                      <div className="font-medium">START-BRIDGE.bat</div>
+                      <div className="text-xs text-muted-foreground">Double-click launcher</div>
+                    </div>
+                  </Button>
+                </a>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 2 — Run the bridge</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-3">
+                  <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">1</div>
+                  <div>
+                    <p className="font-medium text-sm">Make sure Node.js is installed</p>
+                    <p className="text-sm text-muted-foreground">Download from <a href="https://nodejs.org" target="_blank" rel="noreferrer" className="underline">nodejs.org</a> if not already</p>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">2</div>
+                  <div>
+                    <p className="font-medium text-sm">Double-click <code className="bg-muted px-1 rounded text-xs">START-BRIDGE.bat</code></p>
+                    <p className="text-sm text-muted-foreground">Wait ~10 seconds for the tunnel URL to appear</p>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold shrink-0">3</div>
+                  <div>
+                    <p className="font-medium text-sm">Copy the URL it prints</p>
+                    <p className="text-sm text-muted-foreground">Looks like <code className="bg-muted px-1 rounded text-xs">https://happy-lion-42.loca.lt</code></p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Step 3 — Update UNIFI_HOST in Replit</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-3">
+                  Open Replit Secrets, set <code className="bg-muted px-1 rounded text-xs">UNIFI_HOST</code> to the localtunnel URL, then restart the API server.
+                  You will need to repeat this every time the bridge restarts.
+                </p>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Wifi className="w-4 h-4 text-primary" />
+                  Bridge PC must stay on the same network as the UDM SE
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
     </Layout>
   );

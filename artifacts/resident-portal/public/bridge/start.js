@@ -1,15 +1,13 @@
 /**
- * ResiSync — One-command UniFi bridge
- * Run this on any Windows PC that is on the same network as your UDM Pro.
+ * ResiSync — UniFi Bridge
  *
- *   node start.js
+ * Run on any Windows PC on the same network as your UDM Pro.
  *
- * It will:
- *  1. Start a local proxy that talks to the UniFi controller
- *  2. Open a public tunnel automatically
- *  3. Print the URL to paste into Replit
+ *   node start.js                          ← quick test (localtunnel, URL changes each run)
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app  ← permanent (ngrok static domain)
  *
- * Requirements: Node.js installed (nothing else)
+ * Requirements: Node.js installed (nothing else for localtunnel mode)
+ *               ngrok CLI installed and authenticated for --ngrok mode
  */
 
 const http  = require("http");
@@ -20,6 +18,11 @@ const { spawn } = require("child_process");
 const CONTROLLER = "https://192.168.1.1:12445";
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
+
+// Parse args: node start.js --ngrok MY-DOMAIN.ngrok-free.app
+const ngrokIndex = process.argv.indexOf("--ngrok");
+const NGROK_DOMAIN = ngrokIndex !== -1 ? process.argv[ngrokIndex + 1] : (process.env.NGROK_DOMAIN || null);
+const USE_NGROK = !!NGROK_DOMAIN;
 
 // ─── Proxy server ────────────────────────────────────────────────────────────
 
@@ -33,7 +36,6 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const reqBody = Buffer.concat(reqChunks);
 
-    // Build forwarded headers — pass everything except host
     const fwd = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (k.toLowerCase() !== "host") fwd[k] = v;
@@ -52,17 +54,15 @@ const server = http.createServer((req, res) => {
         agent,
       },
       (proxyRes) => {
-        // Buffer full response body before replying
         const chunks = [];
         proxyRes.on("data", (chunk) => chunks.push(chunk));
         proxyRes.on("end", () => {
           const body = Buffer.concat(chunks);
 
           process.stdout.write(
-            `     ← ${proxyRes.statusCode} (${body.length} bytes) ${body.toString("utf8").slice(0, 200)}\n`
+            `     ← ${proxyRes.statusCode} (${body.length}b) ${body.toString("utf8").slice(0, 200)}\n`
           );
 
-          // Forward headers, strip encoding/length so we set them fresh
           const hdrs = {};
           for (const [k, v] of Object.entries(proxyRes.headers)) {
             const lk = k.toLowerCase();
@@ -98,10 +98,50 @@ server.listen(PORT, () => {
   console.log("╔══════════════════════════════════════════════════════╗");
   console.log("║        ResiSync — UniFi Bridge                       ║");
   console.log("╠══════════════════════════════════════════════════════╣");
-  console.log(`║  Proxy running → ${CONTROLLER.padEnd(34)} ║`);
-  console.log("║  Starting public tunnel...                           ║");
+  console.log(`║  Proxy → ${CONTROLLER.padEnd(43)} ║`);
+  console.log(`║  Mode  → ${(USE_NGROK ? "ngrok (permanent)" : "localtunnel (quick test)").padEnd(43)} ║`);
   console.log("╚══════════════════════════════════════════════════════╝\n");
 
+  if (USE_NGROK) {
+    startNgrok();
+  } else {
+    startLocaltunnel();
+  }
+});
+
+function startNgrok() {
+  console.log(`Starting ngrok tunnel → https://${NGROK_DOMAIN} ...\n`);
+
+  const ng = spawn(
+    "ngrok",
+    ["http", `--domain=${NGROK_DOMAIN}`, String(PORT)],
+    { shell: true }
+  );
+
+  ng.stdout.on("data", (data) => process.stdout.write(data.toString()));
+  ng.stderr.on("data", (data) => {
+    const text = data.toString().trim();
+    if (text) process.stderr.write("ngrok: " + text + "\n");
+  });
+
+  ng.on("close", (code) => {
+    if (code !== 0) console.error("\nngrok closed. Re-run: node start.js --ngrok " + NGROK_DOMAIN);
+  });
+
+  // Print the permanent URL immediately since we know it
+  setTimeout(() => {
+    console.log("╔══════════════════════════════════════════════════════╗");
+    console.log("║  ✅  Permanent tunnel running!                        ║");
+    console.log(`║                                                      ║`);
+    console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
+    console.log(`║                                                      ║`);
+    console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
+    console.log("╚══════════════════════════════════════════════════════╝\n");
+    console.log("Waiting for requests (leave this window open)...\n");
+  }, 2000);
+}
+
+function startLocaltunnel() {
   const lt = spawn(
     "npx",
     ["localtunnel", "--port", String(PORT)],
@@ -118,7 +158,8 @@ server.listen(PORT, () => {
       console.log(`║                                                      ║`);
       console.log(`║  ${url.padEnd(52)} ║`);
       console.log(`║                                                      ║`);
-      console.log("║  Set it as your UNIFI_HOST secret in Replit.        ║");
+      console.log("║  ⚠  This URL changes every restart. For a permanent  ║");
+      console.log("║     URL see the Bridge Setup page in the app.        ║");
       console.log("╚══════════════════════════════════════════════════════╝\n");
       console.log("Waiting for requests (leave this window open)...\n");
     }
@@ -126,14 +167,10 @@ server.listen(PORT, () => {
 
   lt.stderr.on("data", (data) => {
     const text = data.toString().trim();
-    if (text && !text.includes("npm warn")) {
-      console.error("Tunnel error:", text);
-    }
+    if (text && !text.includes("npm warn")) console.error("Tunnel error:", text);
   });
 
   lt.on("close", (code) => {
-    if (code !== 0) {
-      console.error("\nTunnel closed unexpectedly. Re-run: node start.js");
-    }
+    if (code !== 0) console.error("\nTunnel closed unexpectedly. Re-run: node start.js");
   });
-});
+}
