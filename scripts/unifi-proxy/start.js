@@ -20,7 +20,7 @@ const { spawn } = require("child_process");
 const controllerIndex = process.argv.indexOf("--controller");
 const CONTROLLER = controllerIndex !== -1
   ? process.argv[controllerIndex + 1]
-  : (process.env.UNIFI_CONTROLLER || "https://139.94.152.46:12445");
+  : (process.env.UNIFI_CONTROLLER || "https://192.168.1.1:12445");
 
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
