@@ -6,6 +6,8 @@ const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
 const UNIFI_USERNAME = process.env.UNIFI_USERNAME;
 const UNIFI_PASSWORD = process.env.UNIFI_PASSWORD;
 
+// Try these in order to find what this firmware version supports
+// "no-man zone" 404 = path not found; 401 = path found, wrong key
 const ACCESS_API = "/api/v1/developer";
 
 function getHostname(): string {

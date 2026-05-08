@@ -44,10 +44,9 @@ const server = http.createServer((req, res) => {
       agent,
     },
     (proxyRes) => {
-      res.writeHead(proxyRes.statusCode, {
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*",
-      });
+      const hdrs = { ...proxyRes.headers, "Access-Control-Allow-Origin": "*" };
+      delete hdrs["transfer-encoding"];
+      res.writeHead(proxyRes.statusCode, hdrs);
       proxyRes.pipe(res);
     }
   );
