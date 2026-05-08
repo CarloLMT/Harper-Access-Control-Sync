@@ -118,27 +118,33 @@ function startNgrok() {
     { shell: true }
   );
 
-  ng.stdout.on("data", (data) => process.stdout.write(data.toString()));
+  let tunnelUp = false;
+
+  ng.stdout.on("data", (data) => {
+    const text = data.toString();
+    process.stdout.write(text);
+    // ngrok prints the URL to stdout when tunnel is established
+    if (!tunnelUp && text.includes(NGROK_DOMAIN)) {
+      tunnelUp = true;
+      console.log("\n╔══════════════════════════════════════════════════════╗");
+      console.log("║  ✅  Permanent tunnel running!                        ║");
+      console.log(`║                                                      ║`);
+      console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
+      console.log(`║                                                      ║`);
+      console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
+      console.log("╚══════════════════════════════════════════════════════╝\n");
+      console.log("Waiting for requests (leave this window open)...\n");
+    }
+  });
+
   ng.stderr.on("data", (data) => {
     const text = data.toString().trim();
     if (text) process.stderr.write("ngrok: " + text + "\n");
   });
 
   ng.on("close", (code) => {
-    if (code !== 0) console.error("\nngrok closed. Re-run: node start.js --ngrok " + NGROK_DOMAIN);
+    console.error("\nngrok stopped" + (code !== 0 ? " with error" : "") + ". Re-run: node start.js --ngrok " + NGROK_DOMAIN);
   });
-
-  // Print the permanent URL immediately since we know it
-  setTimeout(() => {
-    console.log("╔══════════════════════════════════════════════════════╗");
-    console.log("║  ✅  Permanent tunnel running!                        ║");
-    console.log(`║                                                      ║`);
-    console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
-    console.log(`║                                                      ║`);
-    console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
-    console.log("╚══════════════════════════════════════════════════════╝\n");
-    console.log("Waiting for requests (leave this window open)...\n");
-  }, 2000);
 }
 
 function startLocaltunnel() {
