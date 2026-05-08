@@ -37,4 +37,3 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-UNIFI_API_TOKEN = "3v6T9tnBG92xg1R_hzXzvBuIeVl7JpFO"
