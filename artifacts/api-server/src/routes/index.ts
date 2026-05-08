@@ -6,6 +6,7 @@ import credentialsRouter from "./credentials";
 import accessPoliciesRouter from "./access-policies";
 import syncRouter from "./sync";
 import dashboardRouter from "./dashboard";
+import sitesRouter from "./sites";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(credentialsRouter);
 router.use(accessPoliciesRouter);
 router.use(syncRouter);
 router.use(dashboardRouter);
+router.use(sitesRouter);
 
 export default router;

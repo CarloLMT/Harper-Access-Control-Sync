@@ -167,7 +167,6 @@ export default function NewResident() {
                   <FormField
                     control={form.control}
                     name="address"
-                    className="md:col-span-2"
                     render={({ field }) => (
                       <FormItem className="md:col-span-2">
                         <FormLabel>Full Address</FormLabel>
@@ -181,7 +180,6 @@ export default function NewResident() {
                   <FormField
                     control={form.control}
                     name="notes"
-                    className="md:col-span-2"
                     render={({ field }) => (
                       <FormItem className="md:col-span-2">
                         <FormLabel>Notes (Optional)</FormLabel>

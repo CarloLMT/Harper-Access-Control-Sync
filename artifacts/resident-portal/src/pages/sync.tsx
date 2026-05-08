@@ -23,7 +23,7 @@ export default function SyncCenter() {
 
   const handleBulkSync = async () => {
     try {
-      await syncAllMutation.mutateAsync({});
+      await syncAllMutation.mutateAsync();
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       toast({ title: "Bulk sync initiated" });
     } catch (e) {

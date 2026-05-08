@@ -20,6 +20,8 @@ tags:
     description: Access policy management
   - name: sync
     description: UniFi Access synchronization
+  - name: sites
+    description: UniFi controller site management
   - name: dashboard
     description: Dashboard and analytics
 
@@ -585,6 +587,125 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  # ─── Sites ───────────────────────────────────────────────────────────────────
+  /sites:
+    get:
+      operationId: listSites
+      tags: [sites]
+      summary: List all UniFi controller sites
+      responses:
+        "200":
+          description: List of sites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnifiSite"
+    post:
+      operationId: createSite
+      tags: [sites]
+      summary: Add a new UniFi controller site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUnifiSiteBody"
+      responses:
+        "201":
+          description: Site created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnifiSite"
+
+  /sites/{siteId}:
+    parameters:
+      - name: siteId
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getSite
+      tags: [sites]
+      summary: Get a UniFi controller site
+      responses:
+        "200":
+          description: Site
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnifiSite"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateSite
+      tags: [sites]
+      summary: Update a UniFi controller site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUnifiSiteBody"
+      responses:
+        "200":
+          description: Site updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnifiSite"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteSite
+      tags: [sites]
+      summary: Delete a UniFi controller site
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sites/{siteId}/test:
+    parameters:
+      - name: siteId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: testSiteConnection
+      tags: [sites]
+      summary: Test connection to a UniFi controller site
+      responses:
+        "200":
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteConnectionTest"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── Dashboard ───────────────────────────────────────────────────────────────
   /dashboard/stats:
     get:
@@ -955,6 +1076,97 @@ components:
           type: integer
       required:
         - policyId
+
+    # ─── UniFi Sites ───────────────────────────────────────────────────────────
+    UnifiSite:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        tokenEnvKey:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - slug
+        - host
+        - port
+        - tokenEnvKey
+        - isActive
+        - createdAt
+        - updatedAt
+
+    CreateUnifiSiteBody:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+          default: 12445
+        tokenEnvKey:
+          type: string
+        isActive:
+          type: boolean
+          default: true
+      required:
+        - name
+        - slug
+        - host
+        - tokenEnvKey
+
+    UpdateUnifiSiteBody:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        tokenEnvKey:
+          type: string
+        isActive:
+          type: boolean
+
+    SiteConnectionTest:
+      type: object
+      properties:
+        connected:
+          type: boolean
+        message:
+          type: string
+        siteId:
+          type: integer
+        siteName:
+          type: string
+      required:
+        - connected
+        - message
+        - siteId
+        - siteName
 
     # ─── Sync ──────────────────────────────────────────────────────────────────
     SyncResult:

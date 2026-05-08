@@ -1,13 +1,20 @@
 /**
- * ResiSync — UniFi Bridge
+ * ResiSync — UniFi Bridge (multi-site)
  *
- * Run on any PC that can reach your UDM Pro (local network OR via public IP).
+ * Single controller (legacy):
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app --controller https://192.168.1.1:12445
  *
- *   node start.js                                             ← quick test (localtunnel)
- *   node start.js --ngrok MY-DOMAIN.ngrok-free.app           ← permanent (ngrok static domain)
- *   node start.js --controller https://1.2.3.4:12445         ← override controller address
+ * Multiple controllers:
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app \
+ *     --site palmetto:192.168.1.1:12445 \
+ *     --site pool-barn:192.168.2.1:12445 \
+ *     --site west-gate:10.1.10.162:443
  *
- * Requirements: Node.js installed (nothing else for localtunnel mode)
+ * Each request from ResiSync includes an X-Site-Id header.
+ * The bridge routes it to the correct local controller.
+ *
+ * Requirements: Node.js (nothing else for the bridge itself)
  *               ngrok CLI installed and authenticated for --ngrok mode
  */
 
@@ -16,32 +23,77 @@ const https = require("https");
 const { URL } = require("url");
 const { spawn } = require("child_process");
 
-// Parse --controller flag (overrides default)
-const controllerIndex = process.argv.indexOf("--controller");
-const CONTROLLER = controllerIndex !== -1
-  ? process.argv[controllerIndex + 1]
-  : (process.env.UNIFI_CONTROLLER || "https://192.168.1.1:12445");
+// ─── Parse --site flags ───────────────────────────────────────────────────────
+// --site slug:host:port   (port optional, defaults to 12445)
 
+const sites = {};
+const argv = process.argv.slice(2);
+
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--site" && argv[i + 1]) {
+    const parts = argv[i + 1].split(":");
+    const slug = parts[0];
+    const host = parts[1];
+    const port = parts[2] ? parseInt(parts[2], 10) : 12445;
+    if (slug && host) {
+      sites[slug] = { host, port };
+    }
+    i++;
+  }
+}
+
+// Legacy: --controller flag or UNIFI_CONTROLLER env var → becomes "default" site
+if (Object.keys(sites).length === 0) {
+  const ci = argv.indexOf("--controller");
+  const controllerStr = ci !== -1
+    ? argv[ci + 1]
+    : (process.env.UNIFI_CONTROLLER || "https://192.168.1.1:12445");
+  try {
+    const u = new URL(controllerStr);
+    sites["default"] = { host: u.hostname, port: parseInt(u.port, 10) || 12445 };
+  } catch {
+    sites["default"] = { host: "192.168.1.1", port: 12445 };
+  }
+}
+
+const defaultSiteId = Object.keys(sites)[0];
+
+// ─── Parse --ngrok flag ───────────────────────────────────────────────────────
+
+const ngrokIndex = argv.indexOf("--ngrok");
+const NGROK_DOMAIN = ngrokIndex !== -1 ? argv[ngrokIndex + 1] : (process.env.NGROK_DOMAIN || null);
+const USE_NGROK = !!NGROK_DOMAIN;
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
 
-// Parse args: node start.js --ngrok MY-DOMAIN.ngrok-free.app
-const ngrokIndex = process.argv.indexOf("--ngrok");
-const NGROK_DOMAIN = ngrokIndex !== -1 ? process.argv[ngrokIndex + 1] : (process.env.NGROK_DOMAIN || null);
-const USE_NGROK = !!NGROK_DOMAIN;
-
-// ─── Proxy server ────────────────────────────────────────────────────────────
+// ─── Proxy server ─────────────────────────────────────────────────────────────
 
 const server = http.createServer((req, res) => {
-  // Health check — bypasses controller, lets us test ngrok→proxy path
+  // Health check
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
-    res.end(JSON.stringify({ status: "ok", controller: CONTROLLER, ts: Date.now() }));
+    res.end(JSON.stringify({
+      status: "ok",
+      sites: Object.entries(sites).map(([id, s]) => ({ id, host: s.host, port: s.port })),
+      ts: Date.now(),
+    }));
     return;
   }
 
-  const targetUrl = new URL(CONTROLLER + req.url);
-  process.stdout.write(`  → ${req.method} ${req.url}\n`);
+  // Determine target site from X-Site-Id header
+  const siteId = (req.headers["x-site-id"] || defaultSiteId || "").toLowerCase();
+  const site = sites[siteId];
+
+  if (!site) {
+    res.writeHead(400, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+    res.end(JSON.stringify({
+      error: `Unknown site: "${siteId}". Configured sites: ${Object.keys(sites).join(", ")}`,
+    }));
+    return;
+  }
+
+  const targetUrl = new URL(`https://${site.host}:${site.port}${req.url}`);
+  process.stdout.write(`  [${siteId}] → ${req.method} ${req.url}\n`);
 
   // Collect request body
   const reqChunks = [];
@@ -49,11 +101,12 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const reqBody = Buffer.concat(reqChunks);
 
-    // Strip headers that could reveal the external origin to the controller
+    // Strip headers that reveal external origin to the controller
     const STRIP_HEADERS = new Set([
       "host", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host",
       "x-forwarded-port", "x-real-ip", "forwarded", "via",
       "ngrok-agent-ips", "ngrok-skip-browser-warning", "bypass-tunnel-reminder",
+      "x-site-id",
     ]);
     const fwd = {};
     for (const [k, v] of Object.entries(req.headers)) {
@@ -79,7 +132,7 @@ const server = http.createServer((req, res) => {
           const body = Buffer.concat(chunks);
 
           process.stdout.write(
-            `     ← ${proxyRes.statusCode} (${body.length}b) ${body.toString("utf8").slice(0, 200)}\n`
+            `     [${siteId}] ← ${proxyRes.statusCode} (${body.length}b) ${body.toString("utf8").slice(0, 160)}\n`
           );
 
           const hdrs = {};
@@ -99,7 +152,7 @@ const server = http.createServer((req, res) => {
     );
 
     proxyReq.on("timeout", () => {
-      process.stderr.write(`  ✗ Controller timeout after 10s\n`);
+      process.stderr.write(`  [${siteId}] ✗ Controller timeout after 10s\n`);
       proxyReq.destroy();
       if (!res.headersSent) {
         res.writeHead(504);
@@ -108,7 +161,7 @@ const server = http.createServer((req, res) => {
     });
 
     proxyReq.on("error", (err) => {
-      process.stderr.write(`  ✗ Proxy error: ${err.message}\n`);
+      process.stderr.write(`  [${siteId}] ✗ Proxy error: ${err.message}\n`);
       if (!res.headersSent) {
         res.writeHead(502);
         res.end(JSON.stringify({ error: err.message }));
@@ -124,9 +177,12 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log("╔══════════════════════════════════════════════════════╗");
-  console.log("║        ResiSync — UniFi Bridge                       ║");
+  console.log("║        ResiSync — UniFi Bridge (multi-site)          ║");
   console.log("╠══════════════════════════════════════════════════════╣");
-  console.log(`║  Proxy → ${CONTROLLER.padEnd(43)} ║`);
+  for (const [id, s] of Object.entries(sites)) {
+    const label = `  ${id}: ${s.host}:${s.port}`;
+    console.log(`║  Site ${label.padEnd(46)} ║`);
+  }
   console.log(`║  Mode  → ${(USE_NGROK ? "ngrok (permanent)" : "localtunnel (quick test)").padEnd(43)} ║`);
   console.log("╚══════════════════════════════════════════════════════╝\n");
 
@@ -140,7 +196,6 @@ server.listen(PORT, () => {
 function startNgrok() {
   console.log(`Starting ngrok tunnel → https://${NGROK_DOMAIN} ...\n`);
 
-  // Spawn ngrok with log=false to suppress the terminal UI; we detect status via its local API
   const ng = spawn(
     "ngrok",
     ["http", `--url=${NGROK_DOMAIN}`, String(PORT), "--log=false"],
@@ -148,10 +203,9 @@ function startNgrok() {
   );
 
   ng.on("close", (code) => {
-    console.error("\nngrok stopped" + (code !== 0 ? " with error" : "") + ". Re-run: node start.js --ngrok " + NGROK_DOMAIN);
+    console.error("\nngrok stopped" + (code !== 0 ? " with error" : "") + ". Re-run the command above.");
   });
 
-  // Poll ngrok's local web API until the tunnel is live
   let tunnelUp = false;
   const poll = setInterval(() => {
     http.get("http://localhost:4040/api/tunnels", (res) => {
@@ -170,22 +224,18 @@ function startNgrok() {
             console.log(`║                                                      ║`);
             console.log(`║  https://${NGROK_DOMAIN.padEnd(43)} ║`);
             console.log(`║                                                      ║`);
-            console.log("║  Set UNIFI_HOST to this URL once — it never changes. ║");
+            console.log("║  UNIFI_HOST is set once — it never changes.          ║");
             console.log("╚══════════════════════════════════════════════════════╝\n");
             console.log("Waiting for requests (leave this window open)...\n");
           }
         } catch (_) {}
       });
-    }).on("error", () => {}); // ngrok API not ready yet — keep polling
+    }).on("error", () => {});
   }, 1000);
 }
 
 function startLocaltunnel() {
-  const lt = spawn(
-    "npx",
-    ["localtunnel", "--port", String(PORT)],
-    { shell: true }
-  );
+  const lt = spawn("npx", ["localtunnel", "--port", String(PORT)], { shell: true });
 
   lt.stdout.on("data", (data) => {
     const text = data.toString().trim();
@@ -197,8 +247,7 @@ function startLocaltunnel() {
       console.log(`║                                                      ║`);
       console.log(`║  ${url.padEnd(52)} ║`);
       console.log(`║                                                      ║`);
-      console.log("║  ⚠  This URL changes every restart. For a permanent  ║");
-      console.log("║     URL see the Bridge Setup page in the app.        ║");
+      console.log("║  ⚠  This URL changes every restart.                  ║");
       console.log("╚══════════════════════════════════════════════════════╝\n");
       console.log("Waiting for requests (leave this window open)...\n");
     }

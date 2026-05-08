@@ -110,14 +110,14 @@ export default function ResidentDetail() {
     const fd = new FormData(e.currentTarget);
     try {
       await createVehicle.mutateAsync({
+        residentId: id,
         data: {
-          residentId: id,
           licensePlate: fd.get("licensePlate") as string,
           make: fd.get("make") as string,
           model: fd.get("model") as string,
           color: fd.get("color") as string,
           state: fd.get("state") as string,
-        } as any
+        }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
       setIsAddVehicleOpen(false);
@@ -133,13 +133,13 @@ export default function ResidentDetail() {
     const type = fd.get("type") as any;
     try {
       await createCredential.mutateAsync({
+        residentId: id,
         data: {
-          residentId: id,
           type,
           label: fd.get("label") as string,
           pinValue: type === "pin" ? fd.get("pinValue") as string : undefined,
           nfcToken: type === "nfc" ? fd.get("nfcToken") as string : undefined,
-        } as any
+        }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
       setIsAddCredentialOpen(false);

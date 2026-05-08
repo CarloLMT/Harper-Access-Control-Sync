@@ -257,6 +257,43 @@ export interface AssignAccessPolicyBody {
   policyId: number;
 }
 
+export interface UnifiSite {
+  id: number;
+  name: string;
+  slug: string;
+  host: string;
+  port: number;
+  tokenEnvKey: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateUnifiSiteBody {
+  name: string;
+  slug: string;
+  host: string;
+  port?: number;
+  tokenEnvKey: string;
+  isActive?: boolean;
+}
+
+export interface UpdateUnifiSiteBody {
+  name?: string;
+  slug?: string;
+  host?: string;
+  port?: number;
+  tokenEnvKey?: string;
+  isActive?: boolean;
+}
+
+export interface SiteConnectionTest {
+  connected: boolean;
+  message: string;
+  siteId: number;
+  siteName: string;
+}
+
 export interface SyncResult {
   success: boolean;
   residentId: number;

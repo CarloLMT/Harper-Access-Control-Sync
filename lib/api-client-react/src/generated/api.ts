@@ -24,6 +24,7 @@ import type {
   CreateAccessPolicyBody,
   CreateCredentialBody,
   CreateResidentBody,
+  CreateUnifiSiteBody,
   CreateVehicleBody,
   Credential,
   DashboardStats,
@@ -34,11 +35,14 @@ import type {
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
+  SiteConnectionTest,
   SyncResult,
   SyncStatus,
   UnifiPolicy,
+  UnifiSite,
   UpdateAccessPolicyBody,
   UpdateResidentBody,
+  UpdateUnifiSiteBody,
   UpdateVehicleBody,
   Vehicle,
 } from "./api.schemas";
@@ -2085,6 +2089,491 @@ export function useFetchUnifiPolicies<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List all UniFi controller sites
+ */
+export const getListSitesUrl = () => {
+  return `/api/sites`;
+};
+
+export const listSites = async (
+  options?: RequestInit,
+): Promise<UnifiSite[]> => {
+  return customFetch<UnifiSite[]>(getListSitesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSitesQueryKey = () => {
+  return [`/api/sites`] as const;
+};
+
+export const getListSitesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSites>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listSites>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSitesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSites>>> = ({
+    signal,
+  }) => listSites({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSites>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSitesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSites>>
+>;
+export type ListSitesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all UniFi controller sites
+ */
+
+export function useListSites<
+  TData = Awaited<ReturnType<typeof listSites>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listSites>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSitesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Add a new UniFi controller site
+ */
+export const getCreateSiteUrl = () => {
+  return `/api/sites`;
+};
+
+export const createSite = async (
+  createUnifiSiteBody: CreateUnifiSiteBody,
+  options?: RequestInit,
+): Promise<UnifiSite> => {
+  return customFetch<UnifiSite>(getCreateSiteUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createUnifiSiteBody),
+  });
+};
+
+export const getCreateSiteMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSite>>,
+    TError,
+    { data: BodyType<CreateUnifiSiteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createSite>>,
+  TError,
+  { data: BodyType<CreateUnifiSiteBody> },
+  TContext
+> => {
+  const mutationKey = ["createSite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createSite>>,
+    { data: BodyType<CreateUnifiSiteBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createSite(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateSiteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createSite>>
+>;
+export type CreateSiteMutationBody = BodyType<CreateUnifiSiteBody>;
+export type CreateSiteMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Add a new UniFi controller site
+ */
+export const useCreateSite = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSite>>,
+    TError,
+    { data: BodyType<CreateUnifiSiteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createSite>>,
+  TError,
+  { data: BodyType<CreateUnifiSiteBody> },
+  TContext
+> => {
+  return useMutation(getCreateSiteMutationOptions(options));
+};
+
+/**
+ * @summary Get a UniFi controller site
+ */
+export const getGetSiteUrl = (siteId: number) => {
+  return `/api/sites/${siteId}`;
+};
+
+export const getSite = async (
+  siteId: number,
+  options?: RequestInit,
+): Promise<UnifiSite> => {
+  return customFetch<UnifiSite>(getGetSiteUrl(siteId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSiteQueryKey = (siteId: number) => {
+  return [`/api/sites/${siteId}`] as const;
+};
+
+export const getGetSiteQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSite>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  siteId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getSite>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSiteQueryKey(siteId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSite>>> = ({
+    signal,
+  }) => getSite(siteId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!siteId,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getSite>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetSiteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSite>>
+>;
+export type GetSiteQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get a UniFi controller site
+ */
+
+export function useGetSite<
+  TData = Awaited<ReturnType<typeof getSite>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  siteId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getSite>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSiteQueryOptions(siteId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update a UniFi controller site
+ */
+export const getUpdateSiteUrl = (siteId: number) => {
+  return `/api/sites/${siteId}`;
+};
+
+export const updateSite = async (
+  siteId: number,
+  updateUnifiSiteBody: UpdateUnifiSiteBody,
+  options?: RequestInit,
+): Promise<UnifiSite> => {
+  return customFetch<UnifiSite>(getUpdateSiteUrl(siteId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateUnifiSiteBody),
+  });
+};
+
+export const getUpdateSiteMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSite>>,
+    TError,
+    { siteId: number; data: BodyType<UpdateUnifiSiteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateSite>>,
+  TError,
+  { siteId: number; data: BodyType<UpdateUnifiSiteBody> },
+  TContext
+> => {
+  const mutationKey = ["updateSite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateSite>>,
+    { siteId: number; data: BodyType<UpdateUnifiSiteBody> }
+  > = (props) => {
+    const { siteId, data } = props ?? {};
+
+    return updateSite(siteId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateSiteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateSite>>
+>;
+export type UpdateSiteMutationBody = BodyType<UpdateUnifiSiteBody>;
+export type UpdateSiteMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a UniFi controller site
+ */
+export const useUpdateSite = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSite>>,
+    TError,
+    { siteId: number; data: BodyType<UpdateUnifiSiteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateSite>>,
+  TError,
+  { siteId: number; data: BodyType<UpdateUnifiSiteBody> },
+  TContext
+> => {
+  return useMutation(getUpdateSiteMutationOptions(options));
+};
+
+/**
+ * @summary Delete a UniFi controller site
+ */
+export const getDeleteSiteUrl = (siteId: number) => {
+  return `/api/sites/${siteId}`;
+};
+
+export const deleteSite = async (
+  siteId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteSiteUrl(siteId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSiteMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSite>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSite>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteSite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSite>>,
+    { siteId: number }
+  > = (props) => {
+    const { siteId } = props ?? {};
+
+    return deleteSite(siteId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSiteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSite>>
+>;
+
+export type DeleteSiteMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a UniFi controller site
+ */
+export const useDeleteSite = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSite>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSite>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  return useMutation(getDeleteSiteMutationOptions(options));
+};
+
+/**
+ * @summary Test connection to a UniFi controller site
+ */
+export const getTestSiteConnectionUrl = (siteId: number) => {
+  return `/api/sites/${siteId}/test`;
+};
+
+export const testSiteConnection = async (
+  siteId: number,
+  options?: RequestInit,
+): Promise<SiteConnectionTest> => {
+  return customFetch<SiteConnectionTest>(getTestSiteConnectionUrl(siteId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getTestSiteConnectionMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof testSiteConnection>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof testSiteConnection>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  const mutationKey = ["testSiteConnection"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof testSiteConnection>>,
+    { siteId: number }
+  > = (props) => {
+    const { siteId } = props ?? {};
+
+    return testSiteConnection(siteId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TestSiteConnectionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof testSiteConnection>>
+>;
+
+export type TestSiteConnectionMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Test connection to a UniFi controller site
+ */
+export const useTestSiteConnection = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof testSiteConnection>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof testSiteConnection>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  return useMutation(getTestSiteConnectionMutationOptions(options));
+};
 
 /**
  * @summary Get dashboard statistics and counts

@@ -510,6 +510,105 @@ export const FetchUnifiPoliciesResponse = zod.array(
 );
 
 /**
+ * @summary List all UniFi controller sites
+ */
+export const ListSitesResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  slug: zod.string(),
+  host: zod.string(),
+  port: zod.number(),
+  tokenEnvKey: zod.string(),
+  isActive: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListSitesResponse = zod.array(ListSitesResponseItem);
+
+/**
+ * @summary Add a new UniFi controller site
+ */
+export const createSiteBodyPortDefault = 12445;
+export const createSiteBodyIsActiveDefault = true;
+
+export const CreateSiteBody = zod.object({
+  name: zod.string(),
+  slug: zod.string(),
+  host: zod.string(),
+  port: zod.number().default(createSiteBodyPortDefault),
+  tokenEnvKey: zod.string(),
+  isActive: zod.boolean().default(createSiteBodyIsActiveDefault),
+});
+
+/**
+ * @summary Get a UniFi controller site
+ */
+export const GetSiteParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+export const GetSiteResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  slug: zod.string(),
+  host: zod.string(),
+  port: zod.number(),
+  tokenEnvKey: zod.string(),
+  isActive: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Update a UniFi controller site
+ */
+export const UpdateSiteParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+export const UpdateSiteBody = zod.object({
+  name: zod.string().optional(),
+  slug: zod.string().optional(),
+  host: zod.string().optional(),
+  port: zod.number().optional(),
+  tokenEnvKey: zod.string().optional(),
+  isActive: zod.boolean().optional(),
+});
+
+export const UpdateSiteResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  slug: zod.string(),
+  host: zod.string(),
+  port: zod.number(),
+  tokenEnvKey: zod.string(),
+  isActive: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a UniFi controller site
+ */
+export const DeleteSiteParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+/**
+ * @summary Test connection to a UniFi controller site
+ */
+export const TestSiteConnectionParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+export const TestSiteConnectionResponse = zod.object({
+  connected: zod.boolean(),
+  message: zod.string(),
+  siteId: zod.number(),
+  siteName: zod.string(),
+});
+
+/**
  * @summary Get dashboard statistics and counts
  */
 export const GetDashboardStatsResponse = zod.object({

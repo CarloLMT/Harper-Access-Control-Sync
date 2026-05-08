@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db, accessPoliciesTable, residentAccessPoliciesTable, residentsTable } from "@workspace/db";
 import {
   ListResidentAccessPoliciesParams,
