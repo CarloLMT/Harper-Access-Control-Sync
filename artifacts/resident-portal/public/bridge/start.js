@@ -49,12 +49,17 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const reqBody = Buffer.concat(reqChunks);
 
+    // Strip headers that could reveal the external origin to the controller
+    const STRIP_HEADERS = new Set([
+      "host", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host",
+      "x-forwarded-port", "x-real-ip", "forwarded", "via",
+      "ngrok-agent-ips", "ngrok-skip-browser-warning", "bypass-tunnel-reminder",
+    ]);
     const fwd = {};
     for (const [k, v] of Object.entries(req.headers)) {
-      if (k.toLowerCase() !== "host") fwd[k] = v;
+      if (!STRIP_HEADERS.has(k.toLowerCase())) fwd[k.toLowerCase()] = v;
     }
     fwd["content-type"] = "application/json";
-    fwd["bypass-tunnel-reminder"] = "true";
     if (reqBody.length > 0) fwd["content-length"] = String(reqBody.length);
 
     const proxyReq = https.request(
