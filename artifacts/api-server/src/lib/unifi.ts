@@ -33,7 +33,7 @@ async function unifiRequest<T>(method: string, path: string, body?: unknown): Pr
         agent: tlsAgent,
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${UNIFI_API_TOKEN}`,
+          "X-API-KEY": UNIFI_API_TOKEN,
           "bypass-tunnel-reminder": "true",
           ...(bodyStr ? { "Content-Length": Buffer.byteLength(bodyStr).toString() } : {}),
         },
@@ -92,7 +92,7 @@ export interface UnifiPolicy {
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
-const ACCESS_API = "/api/v1";
+const ACCESS_API = "/api/v1/developer";
 
 export async function createUnifiUser(payload: UnifiUserPayload): Promise<UnifiUser> {
   const result = await unifiRequest<{ data: UnifiUser }>("POST", `${ACCESS_API}/users`, payload);
