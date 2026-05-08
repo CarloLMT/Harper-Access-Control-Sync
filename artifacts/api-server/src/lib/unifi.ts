@@ -134,6 +134,20 @@ export function isUnifiConfigured(): boolean {
   return !!(UNIFI_HOST && UNIFI_API_TOKEN);
 }
 
+export async function unifiProbe(paths: string[]): Promise<Array<{ path: string; status: number; body: string; headers: Record<string, string | string[]> }>> {
+  const token = UNIFI_API_TOKEN ?? "(not set)";
+  const results = [];
+  for (const path of paths) {
+    try {
+      const res = await rawRequest("GET", path, { "Authorization": `Bearer ${token}` });
+      results.push({ path, status: res.status, body: res.body.slice(0, 500), headers: res.headers });
+    } catch (err) {
+      results.push({ path, status: -1, body: err instanceof Error ? err.message : String(err), headers: {} });
+    }
+  }
+  return results;
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface UnifiUserPayload {

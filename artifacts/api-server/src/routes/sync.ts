@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, or } from "drizzle-orm";
 import { db, residentsTable } from "@workspace/db";
-import { fetchUnifiPolicies, isUnifiConfigured } from "../lib/unifi";
+import { fetchUnifiPolicies, isUnifiConfigured, unifiProbe } from "../lib/unifi";
 
 const router: IRouter = Router();
 
@@ -81,6 +81,18 @@ router.get("/sync/unifi-policies", async (_req, res): Promise<void> => {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(503).json({ error: `Could not reach UniFi: ${message}` });
   }
+});
+
+router.get("/sync/unifi-debug", async (_req, res): Promise<void> => {
+  const results = await unifiProbe([
+    "/api/v1/developer/access_policies",
+    "/api/v1/access_policies",
+    "/api/v1/developer/spaces",
+    "/api/v1/developer/users",
+    "/api/v1/",
+    "/api/v1/developer/",
+  ]);
+  res.json({ host: process.env.UNIFI_HOST ?? "(not set)", tokenSet: !!(process.env.UNIFI_API_TOKEN), results });
 });
 
 export default router;
