@@ -112,13 +112,13 @@ function clearSession() {
 // ─── Authenticated request ────────────────────────────────────────────────────
 
 async function unifiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await getSessionCookie();
+  if (!UNIFI_API_TOKEN) throw new Error("UNIFI_API_TOKEN is not configured");
   const bodyStr = body ? JSON.stringify(body) : undefined;
 
   logger.debug({ method, path }, "UniFi API request");
 
-  const res = await rawRequest(method, path, { "Authorization": `Bearer ${token}` }, bodyStr);
-  logger.info({ method, path, status: res.status, body: res.body.slice(0, 200) }, "UniFi API response");
+  const res = await rawRequest(method, path, { "Authorization": `Bearer ${UNIFI_API_TOKEN}` }, bodyStr);
+  logger.info({ method, path, status: res.status, body: res.body.slice(0, 300) }, "UniFi API response");
 
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`UniFi API ${method} ${path} → ${res.status}: ${res.body}`);
@@ -131,7 +131,7 @@ async function unifiRequest<T>(method: string, path: string, body?: unknown): Pr
 // ─── Public helpers ───────────────────────────────────────────────────────────
 
 export function isUnifiConfigured(): boolean {
-  return !!(UNIFI_HOST && UNIFI_USERNAME && UNIFI_PASSWORD);
+  return !!(UNIFI_HOST && UNIFI_API_TOKEN);
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
