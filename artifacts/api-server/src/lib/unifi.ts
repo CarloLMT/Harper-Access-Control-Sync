@@ -2,11 +2,11 @@ import { logger } from "./logger";
 import https from "node:https";
 
 const UNIFI_HOST     = process.env.UNIFI_HOST;
+const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
 const UNIFI_USERNAME = process.env.UNIFI_USERNAME;
 const UNIFI_PASSWORD = process.env.UNIFI_PASSWORD;
 
-// UDM Pro with UniFi OS routes Access API through this prefix (port 443)
-const ACCESS_API = "/proxy/access/api/v1";
+const ACCESS_API = "/api/v1/developer";
 
 function getHostname(): string {
   if (!UNIFI_HOST) throw new Error("UNIFI_HOST is not configured");
@@ -109,25 +109,13 @@ function clearSession() {
 // ─── Authenticated request ────────────────────────────────────────────────────
 
 async function unifiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const cookie  = await getSessionCookie();
+  if (!UNIFI_API_TOKEN) throw new Error("UNIFI_API_TOKEN is not configured");
   const bodyStr = body ? JSON.stringify(body) : undefined;
 
   logger.debug({ method, path }, "UniFi API request");
 
-  const res = await rawRequest(method, path, { Cookie: cookie }, bodyStr);
-
-  if (res.status === 401) {
-    // Session expired — clear cache and retry once
-    clearSession();
-    const cookie2 = await getSessionCookie();
-    const res2 = await rawRequest(method, path, { Cookie: cookie2 }, bodyStr);
-    if (res2.status < 200 || res2.status >= 300) {
-      throw new Error(`UniFi API ${method} ${path} → ${res2.status}: ${res2.body}`);
-    }
-    if (res2.status === 204) return undefined as T;
-    try { return JSON.parse(res2.body) as T; }
-    catch { throw new Error(`UniFi API ${method} ${path} → non-JSON: ${res2.body}`); }
-  }
+  const res = await rawRequest(method, path, { "X-API-KEY": UNIFI_API_TOKEN }, bodyStr);
+  logger.info({ method, path, status: res.status, body: res.body.slice(0, 200) }, "UniFi API response");
 
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`UniFi API ${method} ${path} → ${res.status}: ${res.body}`);
@@ -140,7 +128,7 @@ async function unifiRequest<T>(method: string, path: string, body?: unknown): Pr
 // ─── Public helpers ───────────────────────────────────────────────────────────
 
 export function isUnifiConfigured(): boolean {
-  return !!(UNIFI_HOST && UNIFI_USERNAME && UNIFI_PASSWORD);
+  return !!(UNIFI_HOST && UNIFI_API_TOKEN);
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
