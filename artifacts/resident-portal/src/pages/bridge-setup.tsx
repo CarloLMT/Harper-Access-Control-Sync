@@ -3,18 +3,54 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Download, Monitor, Wifi, CheckCircle, AlertTriangle, Zap } from "lucide-react";
+import { Download, Monitor, Wifi, CheckCircle, AlertTriangle, Zap, Printer } from "lucide-react";
 
 export default function BridgeSetup() {
   return (
     <Layout>
       <div className="max-w-2xl space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">UniFi Bridge Setup</h1>
-          <p className="text-muted-foreground mt-2">
-            Connect this app to your Harpers Preserve UniFi controller at 192.168.1.1:12445.
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">UniFi Bridge Setup</h1>
+            <p className="text-muted-foreground mt-2">
+              Connect this app to your Harpers Preserve UniFi controller at 192.168.1.1:12445.
+            </p>
+          </div>
+          <a href="/bridge/QUICK-START.html" target="_blank" rel="noreferrer">
+            <Button variant="outline" className="gap-2 shrink-0 mt-1">
+              <Printer className="w-4 h-4" />
+              Print Quick-Start Card
+            </Button>
+          </a>
         </div>
+
+        {/* ── Quick-start banner ── */}
+        <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-900">
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <p className="font-semibold text-sm text-blue-900 dark:text-blue-200">Bridge is already configured for Harpers Preserve</p>
+                <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5 font-mono">
+                  node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445
+                </p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <a href="/bridge/START-BRIDGE.bat" download="START-BRIDGE.bat">
+                  <Button size="sm" variant="outline" className="gap-2">
+                    <Download className="w-3.5 h-3.5" />
+                    START-BRIDGE.bat
+                  </Button>
+                </a>
+                <a href="/bridge/start.js" download="start.js">
+                  <Button size="sm" variant="outline" className="gap-2">
+                    <Download className="w-3.5 h-3.5" />
+                    start.js
+                  </Button>
+                </a>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ResiSync Bridge — Quick-Start Guide</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-size: 13px;
+    color: #111;
+    background: #fff;
+    padding: 28px 36px;
+    max-width: 780px;
+    margin: 0 auto;
+  }
+
+  /* ── Header ── */
+  .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    border-bottom: 3px solid #111;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+  }
+  .header-left h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  .header-left p  { font-size: 12px; color: #555; margin-top: 2px; }
+  .badge {
+    background: #111;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+
+  /* ── Command box ── */
+  .command-box {
+    background: #f0f4ff;
+    border: 2px solid #3b5bdb;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 22px;
+  }
+  .command-box .label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #3b5bdb;
+    margin-bottom: 6px;
+  }
+  .command-box code {
+    display: block;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 12.5px;
+    color: #1a1a1a;
+    word-break: break-all;
+    line-height: 1.6;
+  }
+
+  /* ── Steps ── */
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  .step {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .step-num {
+    width: 22px; height: 22px;
+    background: #111;
+    color: #fff;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-title { font-weight: 700; font-size: 12.5px; }
+  .step p { font-size: 12px; color: #333; line-height: 1.55; margin-bottom: 5px; }
+  .step code {
+    background: #f3f3f3;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 11.5px;
+  }
+  .step pre {
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border-radius: 4px;
+    padding: 7px 10px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 10.5px;
+    margin-top: 5px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.5;
+  }
+
+  /* ── Success / restart ── */
+  .row-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .info-box {
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .info-box.green  { background: #f0fdf4; border: 1px solid #86efac; }
+  .info-box.amber  { background: #fffbeb; border: 1px solid #fcd34d; }
+  .info-box h3 { font-size: 12px; font-weight: 700; margin-bottom: 7px; }
+  .info-box.green h3 { color: #166534; }
+  .info-box.amber h3 { color: #92400e; }
+  .info-box p, .info-box li { font-size: 12px; line-height: 1.55; color: #333; }
+  .info-box ul { padding-left: 15px; }
+  .info-box li { margin-bottom: 3px; }
+  .info-box code {
+    background: rgba(0,0,0,0.07);
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 11px;
+  }
+
+  /* ── Footer ── */
+  .footer {
+    border-top: 1px solid #ddd;
+    margin-top: 20px;
+    padding-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #888;
+  }
+
+  /* ── Print ── */
+  @media print {
+    body { padding: 16px 20px; }
+    .no-print { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="no-print" style="background:#f3f4f6;border:1px solid #ddd;border-radius:6px;padding:10px 16px;margin-bottom:20px;font-size:12px;display:flex;align-items:center;justify-content:space-between;">
+  <span>Print this page or save as PDF for a one-page reference card.</span>
+  <button onclick="window.print()" style="background:#111;color:#fff;border:none;border-radius:5px;padding:6px 16px;font-size:12px;cursor:pointer;">Print / Save PDF</button>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <h1>ResiSync Bridge — Quick-Start Guide</h1>
+    <p>Harpers Preserve HOA &nbsp;·&nbsp; Palmetto UDM Pro &nbsp;·&nbsp; 192.168.1.1:12445</p>
+  </div>
+  <div class="badge">Keep with the Bridge PC</div>
+</div>
+
+<!-- The command -->
+<div class="command-box">
+  <div class="label">The command to run (already configured — just copy &amp; paste)</div>
+  <code>node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445</code>
+</div>
+
+<!-- Steps -->
+<div class="steps">
+
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <div class="step-title">Make sure Node.js is installed</div>
+    </div>
+    <p>Open Command Prompt and type:</p>
+    <pre>node --version</pre>
+    <p style="margin-top:6px">If you see a number like <code>v22.x.x</code> you're good.<br>
+    If not, download Node.js from <strong>nodejs.org</strong> and install it.</p>
+  </div>
+
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div class="step-title">Open the bridge folder</div>
+    </div>
+    <p>The bridge files should be in:</p>
+    <pre>C:\resisync-bridge\</pre>
+    <p style="margin-top:6px">Open Command Prompt (<strong>Win + R</strong>, type <code>cmd</code>, press Enter), then:</p>
+    <pre>cd C:\resisync-bridge</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <div class="step-title">Start the bridge</div>
+    </div>
+    <p>Paste this command and press Enter:</p>
+    <pre>node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">4</div>
+      <div class="step-title">Keep this window open</div>
+    </div>
+    <p>The Command Prompt window <strong>must stay open</strong> the entire time ResiSync is in use.</p>
+    <p style="margin-top:6px">Minimising it is fine — just don't close it or the bridge will stop.</p>
+  </div>
+
+</div>
+
+<!-- Success + Restart -->
+<div class="row-two">
+
+  <div class="info-box green">
+    <h3>&#10003; &nbsp;What success looks like</h3>
+    <ul>
+      <li>You see <code>palmetto → 192.168.1.1:12445</code> in the output</li>
+      <li>You see <code>ngrok tunnel ready</code> and the ngrok URL</li>
+      <li>No red error lines</li>
+      <li>Resident syncing in the app works normally</li>
+    </ul>
+  </div>
+
+  <div class="info-box amber">
+    <h3>&#9656; &nbsp;After a computer restart</h3>
+    <ul>
+      <li>Open Command Prompt</li>
+      <li>Type <code>cd C:\resisync-bridge</code> and press Enter</li>
+      <li>Paste the command from Step 3 and press Enter</li>
+      <li>Nothing in Replit needs to change — the ngrok address is permanent</li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  <span>ResiSync Ops &nbsp;·&nbsp; Harpers Preserve HOA</span>
+  <span>ngrok domain: gully-protrude-eliminate.ngrok-free.dev &nbsp;·&nbsp; Controller: 192.168.1.1:12445</span>
+</div>
+
+</body>
+</html>

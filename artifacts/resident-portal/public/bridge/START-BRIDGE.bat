@@ -1,10 +1,14 @@
 @echo off
-title ResiSync UniFi Bridge
+title ResiSync UniFi Bridge — Harpers Preserve HOA
 echo.
-echo  Starting ResiSync UniFi Bridge...
-echo  This window must stay open while using the app.
+echo  ============================================================
+echo   ResiSync Bridge — Harpers Preserve HOA
+echo   Palmetto UDM Pro: 192.168.1.1:12445
+echo  ============================================================
 echo.
-node "%~dp0start.js"
+echo  Starting bridge... (keep this window open)
+echo.
+node "%~dp0start.js" --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445
 echo.
 echo  Bridge stopped. Press any key to close.
 pause >nul
