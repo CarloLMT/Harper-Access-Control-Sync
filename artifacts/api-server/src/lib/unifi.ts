@@ -187,7 +187,14 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
     slug: siteSlug,
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-      const result = await req<{ data: UnifiUser }>("POST", `${ACCESS_API}/users`, payload);
+      let result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
+      // Some controllers (e.g. UNVR running Access 4.x) reject the email field.
+      // Retry without email before giving up.
+      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID" && payload.email) {
+        logger.warn({ siteSlug }, "createUser: CODE_PARAMS_INVALID with email — retrying without email");
+        const { email: _dropped, ...payloadNoEmail } = payload;
+        result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
+      }
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
       }
