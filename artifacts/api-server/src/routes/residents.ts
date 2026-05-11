@@ -173,7 +173,7 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
 
   try {
     await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.id));
-    const unifiUserId = await syncResidentToUnifi(resident);
+    const unifiUserId = await syncResidentToUnifi({ ...resident, phone: resident.phone ?? "" });
 
     // Save unifiUserId immediately so retries update rather than re-create
     await db.update(residentsTable)

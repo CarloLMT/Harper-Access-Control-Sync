@@ -129,8 +129,18 @@ export interface UnifiUserPayload {
   first_name: string;
   last_name: string;
   email?: string;
+  phone?: string;
   employee_number?: string;
   user_type?: string;
+}
+
+/** Returns true for emails that are real enough to send to UniFi.
+ *  Blocks obvious placeholder domains from seed data (@email.com, @example.com, @test.com). */
+function isRealEmail(email: string): boolean {
+  if (!email || !email.includes("@")) return false;
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  const blocked = ["email.com", "example.com", "test.com", "example.org", "example.net"];
+  return !blocked.includes(domain);
 }
 
 export interface UnifiUser {
@@ -163,6 +173,7 @@ export interface UnifiSiteClient {
     firstName: string;
     lastName: string;
     email: string;
+    phone: string;
     role: string;
   }): Promise<string>;
   probe(): Promise<{ connected: boolean; message: string }>;
@@ -224,11 +235,14 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
       firstName: string;
       lastName: string;
       email: string;
+      phone: string;
       role: string;
     }): Promise<string> {
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
+        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
+        ...(resident.phone ? { phone: resident.phone } : {}),
       };
       if (resident.unifiUserId) {
         await this.updateUser(resident.unifiUserId, payload);
@@ -312,11 +326,14 @@ export async function syncResidentToUnifi(resident: {
   firstName: string;
   lastName: string;
   email: string;
+  phone: string;
   role: string;
 }): Promise<string> {
   const payload: UnifiUserPayload = {
     first_name: resident.firstName,
     last_name: resident.lastName,
+    ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
+    ...(resident.phone ? { phone: resident.phone } : {}),
   };
   if (resident.unifiUserId) {
     await updateUnifiUser(resident.unifiUserId, payload);
