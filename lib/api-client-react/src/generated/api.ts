@@ -35,6 +35,7 @@ import type {
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
+  ResidentSiteAccess,
   SiteConnectionTest,
   SyncResult,
   SyncStatus,
@@ -570,7 +571,7 @@ export const useDeleteResident = <
 };
 
 /**
- * @summary Sync a single resident to UniFi Access
+ * @summary Sync a single resident to UniFi Access (all active sites)
  */
 export const getSyncResidentUrl = (id: number) => {
   return `/api/residents/${id}/sync`;
@@ -631,7 +632,7 @@ export type SyncResidentMutationResult = NonNullable<
 export type SyncResidentMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Sync a single resident to UniFi Access
+ * @summary Sync a single resident to UniFi Access (all active sites)
  */
 export const useSyncResident = <
   TError = ErrorType<ErrorResponse>,
@@ -652,6 +653,94 @@ export const useSyncResident = <
 > => {
   return useMutation(getSyncResidentMutationOptions(options));
 };
+
+/**
+ * @summary List per-site UniFi account status for a resident
+ */
+export const getListResidentSiteAccessUrl = (id: number) => {
+  return `/api/residents/${id}/site-access`;
+};
+
+export const listResidentSiteAccess = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ResidentSiteAccess[]> => {
+  return customFetch<ResidentSiteAccess[]>(getListResidentSiteAccessUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListResidentSiteAccessQueryKey = (id: number) => {
+  return [`/api/residents/${id}/site-access`] as const;
+};
+
+export const getListResidentSiteAccessQueryOptions = <
+  TData = Awaited<ReturnType<typeof listResidentSiteAccess>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listResidentSiteAccess>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListResidentSiteAccessQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listResidentSiteAccess>>
+  > = ({ signal }) => listResidentSiteAccess(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listResidentSiteAccess>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListResidentSiteAccessQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listResidentSiteAccess>>
+>;
+export type ListResidentSiteAccessQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary List per-site UniFi account status for a resident
+ */
+
+export function useListResidentSiteAccess<
+  TData = Awaited<ReturnType<typeof listResidentSiteAccess>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listResidentSiteAccess>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListResidentSiteAccessQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary List access policies assigned to a resident

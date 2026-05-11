@@ -10,7 +10,8 @@ import {
   useCreateCredential, useDeleteCredential,
   useListResidentAccessPolicies, getListResidentAccessPoliciesQueryKey,
   useListAccessPolicies,
-  useAssignAccessPolicy
+  useAssignAccessPolicy,
+  useListResidentSiteAccess, getListResidentSiteAccessQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -22,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
@@ -51,6 +52,10 @@ export default function ResidentDetail() {
   });
 
   const { data: allPolicies } = useListAccessPolicies();
+
+  const { data: siteAccess, isLoading: isSiteAccessLoading } = useListResidentSiteAccess(id, {
+    query: { enabled: !!id, queryKey: getListResidentSiteAccessQueryKey(id) }
+  });
 
   const updateMutation = useUpdateResident();
   const syncMutation = useSyncResident();
@@ -246,7 +251,7 @@ export default function ResidentDetail() {
           </div>
         </div>
 
-        {resident.syncError && (
+        {resident.syncError && resident.syncStatus === "error" && (
           <div className="bg-destructive/10 text-destructive px-4 py-3 rounded-md text-sm flex items-start border border-destructive/20">
             <Shield className="w-5 h-5 mr-2 shrink-0" />
             <div>
@@ -255,10 +260,22 @@ export default function ResidentDetail() {
             </div>
           </div>
         )}
+        {resident.syncError && resident.syncStatus === "synced" && (
+          <div className="bg-yellow-50 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300 px-4 py-3 rounded-md text-sm flex items-start border border-yellow-200 dark:border-yellow-800">
+            <AlertTriangle className="w-5 h-5 mr-2 shrink-0" />
+            <div>
+              <p className="font-semibold">Partial Sync — Some Sites Not Connected</p>
+              <p>{resident.syncError}</p>
+            </div>
+          </div>
+        )}
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-4 mb-8">
+          <TabsList className="grid w-full grid-cols-5 mb-8">
             <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="sites">
+              Sites ({siteAccess?.filter(s => s.syncStatus === "synced").length || 0}/{siteAccess?.length || 0})
+            </TabsTrigger>
             <TabsTrigger value="vehicles">Vehicles ({vehicles?.length || 0})</TabsTrigger>
             <TabsTrigger value="credentials">Credentials ({credentials?.length || 0})</TabsTrigger>
             <TabsTrigger value="policies">Policies ({assignedPolicies?.length || 0})</TabsTrigger>
@@ -361,6 +378,101 @@ export default function ResidentDetail() {
                     </>
                   )}
                 </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ── SITES TAB ── */}
+          <TabsContent value="sites" className="space-y-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Server className="w-5 h-5" />
+                    UniFi Site Access
+                  </CardTitle>
+                  <CardDescription>
+                    Which UniFi controllers this resident is registered on. Hit "Sync to UniFi" to push changes.
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isSiteAccessLoading ? (
+                  <div className="space-y-3">
+                    <Skeleton className="h-16 w-full" />
+                    <Skeleton className="h-16 w-full" />
+                  </div>
+                ) : !siteAccess || siteAccess.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
+                    <Server className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>No active UniFi sites configured</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {siteAccess.map((entry) => {
+                      const synced = entry.syncStatus === "synced";
+                      const error = entry.syncStatus === "error";
+                      const pending = entry.syncStatus === "pending";
+                      const tokenConfigured = !entry.syncError?.includes("token not configured");
+                      return (
+                        <div
+                          key={entry.siteId}
+                          className={`flex items-center gap-4 p-4 rounded-lg border ${
+                            synced ? "bg-green-50 border-green-200 dark:bg-green-950/20 dark:border-green-900"
+                            : error ? "bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-900"
+                            : pending ? "bg-yellow-50 border-yellow-200 dark:bg-yellow-950/20 dark:border-yellow-900"
+                            : "bg-muted/30 border-dashed"
+                          }`}
+                        >
+                          <div className="shrink-0">
+                            {synced ? (
+                              <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400" />
+                            ) : error ? (
+                              <XCircle className="w-6 h-6 text-red-500" />
+                            ) : pending ? (
+                              <Clock className="w-6 h-6 text-yellow-500" />
+                            ) : (
+                              <div className="w-6 h-6 rounded-full border-2 border-muted-foreground/30" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-semibold text-sm">{entry.site.name}</p>
+                              <Badge
+                                variant="outline"
+                                className={`text-xs border-none capitalize ${
+                                  synced ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                                  : error ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
+                                  : pending ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"
+                                  : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                                }`}
+                              >
+                                {entry.syncStatus.replace("_", " ")}
+                              </Badge>
+                              {!tokenConfigured && (
+                                <Badge variant="outline" className="text-xs border-none bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                                  Bridge not connected
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {entry.site.host}:{entry.site.port}
+                              {synced && entry.unifiUserId && (
+                                <> &nbsp;·&nbsp; ID: <code className="font-mono">{entry.unifiUserId.slice(0, 8)}…</code></>
+                              )}
+                              {synced && entry.syncedAt && (
+                                <> &nbsp;·&nbsp; Last synced: {new Date(entry.syncedAt).toLocaleString()}</>
+                              )}
+                            </p>
+                            {error && entry.syncError && (
+                              <p className="text-xs text-red-600 dark:text-red-400 mt-1 truncate">{entry.syncError}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

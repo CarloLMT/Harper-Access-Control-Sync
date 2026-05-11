@@ -174,7 +174,7 @@ paths:
     post:
       operationId: syncResident
       tags: [residents, sync]
-      summary: Sync a single resident to UniFi Access
+      summary: Sync a single resident to UniFi Access (all active sites)
       parameters:
         - name: id
           in: path
@@ -188,6 +188,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SyncResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/site-access:
+    get:
+      operationId: listResidentSiteAccess
+      tags: [residents, sync]
+      summary: List per-site UniFi account status for a resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of per-site accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResidentSiteAccess"
         "404":
           description: Not found
           content:
@@ -1167,6 +1194,35 @@ components:
         - message
         - siteId
         - siteName
+
+    # ─── Resident Site Access ──────────────────────────────────────────────────
+    ResidentSiteAccess:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        siteId:
+          type: integer
+        unifiUserId:
+          type: ["string", "null"]
+        syncStatus:
+          type: string
+          enum: [not_synced, pending, synced, error]
+        syncError:
+          type: ["string", "null"]
+        syncedAt:
+          type: ["string", "null"]
+          format: date-time
+        site:
+          $ref: "#/components/schemas/UnifiSite"
+      required:
+        - id
+        - residentId
+        - siteId
+        - syncStatus
+        - site
 
     # ─── Sync ──────────────────────────────────────────────────────────────────
     SyncResult:

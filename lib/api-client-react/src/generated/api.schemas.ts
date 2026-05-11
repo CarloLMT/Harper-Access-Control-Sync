@@ -294,6 +294,30 @@ export interface SiteConnectionTest {
   siteName: string;
 }
 
+export type ResidentSiteAccessSyncStatus =
+  (typeof ResidentSiteAccessSyncStatus)[keyof typeof ResidentSiteAccessSyncStatus];
+
+export const ResidentSiteAccessSyncStatus = {
+  not_synced: "not_synced",
+  pending: "pending",
+  synced: "synced",
+  error: "error",
+} as const;
+
+export interface ResidentSiteAccess {
+  id: number;
+  residentId: number;
+  siteId: number;
+  /** @nullable */
+  unifiUserId?: string | null;
+  syncStatus: ResidentSiteAccessSyncStatus;
+  /** @nullable */
+  syncError?: string | null;
+  /** @nullable */
+  syncedAt?: string | null;
+  site: UnifiSite;
+}
+
 export interface SyncResult {
   success: boolean;
   residentId: number;

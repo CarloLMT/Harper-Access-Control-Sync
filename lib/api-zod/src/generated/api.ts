@@ -187,7 +187,7 @@ export const DeleteResidentParams = zod.object({
 });
 
 /**
- * @summary Sync a single resident to UniFi Access
+ * @summary Sync a single resident to UniFi Access (all active sites)
  */
 export const SyncResidentParams = zod.object({
   id: zod.coerce.number(),
@@ -200,6 +200,37 @@ export const SyncResidentResponse = zod.object({
   message: zod.string(),
   syncedAt: zod.coerce.date(),
 });
+
+/**
+ * @summary List per-site UniFi account status for a resident
+ */
+export const ListResidentSiteAccessParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ListResidentSiteAccessResponseItem = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  siteId: zod.number(),
+  unifiUserId: zod.string().nullish(),
+  syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+  syncError: zod.string().nullish(),
+  syncedAt: zod.coerce.date().nullish(),
+  site: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    slug: zod.string(),
+    host: zod.string(),
+    port: zod.number(),
+    tokenEnvKey: zod.string(),
+    isActive: zod.boolean(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+});
+export const ListResidentSiteAccessResponse = zod.array(
+  ListResidentSiteAccessResponseItem,
+);
 
 /**
  * @summary List access policies assigned to a resident

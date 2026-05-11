@@ -188,6 +188,9 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser }>("POST", `${ACCESS_API}/users`, payload);
+      if (!result.data?.id) {
+        throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
+      }
       return result.data;
     },
 
