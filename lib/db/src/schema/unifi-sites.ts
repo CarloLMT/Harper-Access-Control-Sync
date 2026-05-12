@@ -9,6 +9,7 @@ export const unifiSitesTable = pgTable("unifi_sites", {
   host: text("host").notNull(),
   port: integer("port").notNull().default(12445),
   tokenEnvKey: text("token_env_key").notNull(),
+  bridgeHost: text("bridge_host"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

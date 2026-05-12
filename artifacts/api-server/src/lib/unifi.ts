@@ -27,13 +27,15 @@ function rawRequest(
   path: string,
   headers: Record<string, string>,
   body?: string,
+  bridgeHost?: string,
 ): Promise<{ status: number; headers: Record<string, string | string[]>; body: string }> {
-  const hostname = getHostname();
+  const hostname = bridgeHost ? bridgeHost.replace(/^https?:\/\//, "").replace(/\/$/, "") : getHostname();
+  const port = bridgeHost ? 443 : getPort();
   return new Promise((resolve, reject) => {
     const req = https.request(
       {
         hostname,
-        port: getPort(),
+        port,
         path,
         method,
         agent: tlsAgent,
@@ -67,6 +69,7 @@ async function siteRequest<T>(
   method: string,
   path: string,
   body?: unknown,
+  bridgeHost?: string,
 ): Promise<T> {
   const bodyStr = body ? JSON.stringify(body) : undefined;
   logger.debug({ siteSlug, method, path }, "UniFi site request");
@@ -77,7 +80,7 @@ async function siteRequest<T>(
   const res = await rawRequest(method, path, {
     "Authorization": `Bearer ${token}`,
     ...extraHeaders,
-  }, bodyStr);
+  }, bodyStr, bridgeHost);
 
   logger.info({ siteSlug, method, path, status: res.status, body: res.body.slice(0, 300) }, "UniFi site response");
 
@@ -179,9 +182,9 @@ export interface UnifiSiteClient {
   probe(): Promise<{ connected: boolean; message: string }>;
 }
 
-export function createSiteClient(siteSlug: string, token: string): UnifiSiteClient {
+export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string): UnifiSiteClient {
   const req = <T>(method: string, path: string, body?: unknown) =>
-    siteRequest<T>(siteSlug, token, method, path, body);
+    siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
 
   return {
     slug: siteSlug,
@@ -270,7 +273,7 @@ export function createSiteClient(siteSlug: string, token: string): UnifiSiteClie
         const res = await rawRequest("GET", `${ACCESS_API}/access_policies`, {
           "Authorization": `Bearer ${token}`,
           "X-Site-Id": siteSlug,
-        });
+        }, undefined, bridgeHost);
         if (res.status >= 200 && res.status < 300) {
           return { connected: true, message: `Connected (${res.status})` };
         }

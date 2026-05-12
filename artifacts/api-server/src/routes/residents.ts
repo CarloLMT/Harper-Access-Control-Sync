@@ -242,7 +242,7 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
       continue;
     }
 
-    const client = createSiteClient(site.slug, token);
+    const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
 
     try {
       // Get existing account for this site (to know whether to create or update)
