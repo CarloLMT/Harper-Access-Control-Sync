@@ -109,24 +109,29 @@ function residentToDN(r) {
   return `uid=${r.id},${RESIDENTS_OU_DN}`;
 }
 
+// Derive a stable UUID from a numeric resident ID.
+// Format: 00000000-0000-4000-8000-XXXXXXXXXXXX  (version 4 style, deterministic)
+function residentUUID(id) {
+  const hex = parseInt(id, 10).toString(16).padStart(12, "0");
+  return `00000000-0000-4000-8000-${hex}`;
+}
+
 function residentToEntry(r) {
   const cn = `${r.firstName} ${r.lastName}`.trim();
   const attrs = {
-    objectClass:       ["top", "person", "organizationalPerson", "inetOrgPerson", "user"],
-    cn:                cn,
-    name:              cn,
-    sn:                r.lastName  || cn,
-    givenName:         r.firstName || "",
-    displayName:       cn,
-    uid:               String(r.id),
-    sAMAccountName:    r.email || `resident_${r.id}`,
-    userPrincipalName: r.email || `resident_${r.id}@resisync.local`,
-    mail:              r.email || `resident_${r.id}@resisync.local`,
+    objectClass: ["top", "person", "organizationalPerson", "inetOrgPerson"],
+    cn:          cn,
+    sn:          r.lastName  || cn,
+    givenName:   r.firstName || "",
+    displayName: cn,
+    uid:         String(r.id),
+    entryUUID:   residentUUID(r.id),
+    mail:        r.email || `resident_${r.id}@resisync.local`,
   };
-  if (r.phone)       attrs.telephoneNumber = r.phone;
-  if (r.unitNumber)  attrs.roomNumber      = r.unitNumber;
-  if (r.address)     attrs.street          = r.address;
-  if (r.role)        attrs.title           = r.role;
+  if (r.phone)      attrs.telephoneNumber = r.phone;
+  if (r.unitNumber) attrs.roomNumber      = r.unitNumber;
+  if (r.address)    attrs.street          = r.address;
+  if (r.role)       attrs.title           = r.role;
   return attrs;
 }
 
@@ -203,71 +208,80 @@ server.bind(BASE_DN, (req, res, next) => {
   return next();
 });
 
-// ─── Helper: send all residents for a search request ─────────────────────────
-// We intentionally bypass filter.matches() and send ALL residents.
-// Reason: ldapjs filter.matches() can silently drop entries when attribute
-// values are arrays (e.g. objectClass). Since UniFi is our only LDAP client
-// and we always want it to receive all residents, skipping server-side
-// filtering is safe and avoids the "0 people imported" bug.
+// ─── Helper: decide what to send based on the LDAP filter ────────────────────
+// UniFi runs several searches during its LDAP discovery phase:
+//   (objectClass=*)               → directory walk: send DC, OU, and all residents
+//   (objectClass=inetOrgPerson)   → people import: send residents only
+//   (objectClass=organizationalUnit) → looking for OUs: send the OU entry only
+//   (objectClass=groupOfNames)    → looking for groups: send nothing (we have none)
+//
+// We bypass ldapjs filter.matches() (which can silently drop array-valued
+// attributes like objectClass) and do our own simple routing instead.
 
-async function sendResidents(req, res, next, context) {
-  let residents;
-  try { residents = await fetchResidents(); }
-  catch (e) { return next(new ldap.OtherError(e.message)); }
+function filterWantsClass(filter, cls) {
+  return filter.toString().toLowerCase().includes(`objectclass=${cls.toLowerCase()}`);
+}
 
-  log(`SEARCH [${context}] base="${req.dn}" scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)} — sending all ${residents.length} residents`);
+async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
+  const filterStr = req.filter.toString();
+  log(`SEARCH [${context}] base="${req.dn}" scope=${req.scope} filter="${filterStr}" attrs=${JSON.stringify(req.attributes)}`);
 
-  let sentCount = 0;
-  for (const r of residents) {
-    const dn    = residentToDN(r);
-    const attrs = residentToEntry(r);
-    res.send({ dn, attributes: attrs });
-    sentCount++;
+  if (req.scope === "base" || req.scope === 0) {
+    // Base-scope: just confirm the entry exists, send nothing extra
+    log(`SEARCH [${context}] scope=base — done`);
+    res.end();
+    return next();
   }
 
-  log(`SEARCH [${context}] done — sent ${sentCount}/${residents.length} entries`);
+  // DC root entry
+  if (sendDC) {
+    res.send({
+      dn: BASE_DN,
+      attributes: { objectClass: ["top", "domain", "dcObject", "organization"], dc: "resisync", o: "ResiSync" },
+    });
+  }
+
+  // OU entry
+  const wantsOU      = filterWantsClass(filterStr, "organizationalUnit");
+  const wantsGroup   = filterWantsClass(filterStr, "groupOfNames") || filterWantsClass(filterStr, "groupOfUniqueNames") || filterWantsClass(filterStr, "posixGroup");
+  const wantsPerson  = filterWantsClass(filterStr, "inetOrgPerson") || filterWantsClass(filterStr, "person");
+  const wantsAll     = filterStr === "(objectclass=*)" || filterStr === "(objectClass=*)";
+
+  if (wantsOU || wantsAll) {
+    res.send({ dn: RESIDENTS_OU_DN, attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" } });
+  }
+
+  if (wantsGroup) {
+    // We have no groups — send nothing
+    log(`SEARCH [${context}] filter wants groups — sending 0 groups`);
+    res.end();
+    return next();
+  }
+
+  if (wantsPerson || wantsAll) {
+    let residents;
+    try { residents = await fetchResidents(); }
+    catch (e) { return next(new ldap.OtherError(e.message)); }
+
+    let sentCount = 0;
+    for (const r of residents) {
+      res.send({ dn: residentToDN(r), attributes: residentToEntry(r) });
+      sentCount++;
+    }
+    log(`SEARCH [${context}] done — sent ${sentCount} residents`);
+  } else {
+    log(`SEARCH [${context}] filter "${filterStr}" — no matching entries`);
+  }
+
   res.end();
   return next();
 }
 
 // SEARCH on the residents OU
-server.search(RESIDENTS_OU_DN, async (req, res, next) => {
-  // Scope=base means UniFi is just checking the OU itself, not listing users
-  if (req.scope === "base" || req.scope === 0) {
-    log(`SEARCH [OU base-only] scope=base — returning OU entry only`);
-    res.send({
-      dn: RESIDENTS_OU_DN,
-      attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" },
-    });
-    res.end();
-    return next();
-  }
-
-  return sendResidents(req, res, next, "OU subtree");
-});
+server.search(RESIDENTS_OU_DN, (req, res, next) => handleSearch(req, res, next, "OU subtree"));
 
 // SEARCH on the base DN (UniFi may search from root)
-server.search(BASE_DN, async (req, res, next) => {
-  // Always send the root DC entry
-  res.send({
-    dn: BASE_DN,
-    attributes: { objectClass: ["top", "domain", "dcObject", "organization"], dc: "resisync", o: "ResiSync" },
-  });
-
-  if (req.scope === "base" || req.scope === 0) {
-    log(`SEARCH [ROOT base-only] — returning root DC entry only`);
-    res.end();
-    return next();
-  }
-
-  // Send OU entry
-  res.send({
-    dn: RESIDENTS_OU_DN,
-    attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" },
-  });
-
-  return sendResidents(req, res, next, "ROOT subtree");
-});
+server.search(BASE_DN, (req, res, next) => handleSearch(req, res, next, "ROOT subtree", { sendDC: true }));
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
