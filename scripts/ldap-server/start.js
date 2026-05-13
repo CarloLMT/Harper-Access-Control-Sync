@@ -247,22 +247,45 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
   const wantsPerson  = filterWantsClass(filterStr, "inetOrgPerson") || filterWantsClass(filterStr, "person");
   const wantsAll     = filterStr === "(objectclass=*)" || filterStr === "(objectClass=*)";
 
+  // Fetch residents early so we can include member DNs in OU/group responses
+  let residents = [];
+  try { residents = await fetchResidents(); }
+  catch (e) { return next(new ldap.OtherError(e.message)); }
+
+  const memberDNs = residents.map(residentToDN);
+
   if (wantsOU || wantsAll) {
-    res.send({ dn: RESIDENTS_OU_DN, attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" } });
+    // Include member attribute so UniFi's group-based import can resolve people
+    res.send({
+      dn: RESIDENTS_OU_DN,
+      attributes: {
+        objectClass: ["top", "organizationalUnit"],
+        ou:          "residents",
+        cn:          "Residents",
+        entryUUID:   "00000000-0000-4000-8000-000000000000",
+        member:      memberDNs.length > 0 ? memberDNs : [""],
+      },
+    });
+    log(`SEARCH [${context}] sent OU entry with ${memberDNs.length} member(s)`);
   }
 
   if (wantsGroup) {
-    // We have no groups — send nothing
-    log(`SEARCH [${context}] filter wants groups — sending 0 groups`);
+    // Return a groupOfNames entry so UniFi can discover members via group-based import
+    res.send({
+      dn: `cn=residents,${BASE_DN}`,
+      attributes: {
+        objectClass: ["top", "groupOfNames"],
+        cn:          "residents",
+        entryUUID:   "00000000-0000-4000-8000-000000000001",
+        member:      memberDNs.length > 0 ? memberDNs : [""],
+      },
+    });
+    log(`SEARCH [${context}] sent groupOfNames entry with ${memberDNs.length} member(s)`);
     res.end();
     return next();
   }
 
   if (wantsPerson || wantsAll) {
-    let residents;
-    try { residents = await fetchResidents(); }
-    catch (e) { return next(new ldap.OtherError(e.message)); }
-
     let sentCount = 0;
     for (const r of residents) {
       res.send({ dn: residentToDN(r), attributes: residentToEntry(r) });
@@ -270,7 +293,7 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
     }
     log(`SEARCH [${context}] done — sent ${sentCount} residents`);
   } else {
-    log(`SEARCH [${context}] filter "${filterStr}" — no matching entries`);
+    log(`SEARCH [${context}] filter "${filterStr}" — OU sent, no people entries for this filter`);
   }
 
   res.end();
