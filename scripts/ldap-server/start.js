@@ -105,8 +105,16 @@ async function fetchResidents() {
 
 // ─── Map resident → LDAP attributes ──────────────────────────────────────────
 
+function residentUID(r) {
+  // Use email localpart as uid (e.g. "john.doe" from "john.doe@example.com").
+  // Falls back to "resident_<id>" if no email. Numeric-only uids are rejected
+  // by some LDAP clients (including UniFi) as invalid usernames.
+  if (r.email) return r.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "_");
+  return `resident_${r.id}`;
+}
+
 function residentToDN(r) {
-  return `uid=${r.id},${RESIDENTS_OU_DN}`;
+  return `uid=${residentUID(r)},${RESIDENTS_OU_DN}`;
 }
 
 // Derive a stable UUID from a numeric resident ID.
@@ -128,7 +136,7 @@ function residentToEntry(r) {
     sn:          r.lastName  || cn,
     givenName:   r.firstName || "",
     displayName: cn,
-    uid:         String(r.id),
+    uid:         residentUID(r),
     entryUUID:   residentUUID(r.id),
     mail:        r.email || `resident_${r.id}@resisync.local`,
   };
@@ -312,7 +320,7 @@ server.search(RESIDENTS_OU_DN, async (req, res, next) => {
     if (uidMatch) {
       let residents;
       try { residents = await fetchResidents(); } catch (e) { residents = []; }
-      const resident = residents.find(r => String(r.id) === uidMatch[1]);
+      const resident = residents.find(r => residentUID(r) === uidMatch[1]);
       if (resident) {
         res.send({ dn: residentToDN(resident), attributes: residentToEntry(resident) }, true);
         log(`SEARCH [OU base-lookup] uid=${uidMatch[1]} — found, returned entry`);
