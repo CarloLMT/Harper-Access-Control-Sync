@@ -1,0 +1,28 @@
+Binding an Identity Provider (IdP) To A UniFi Fabric
+UniFi supports zero-trust networking by integrating with Identity Providers such as Microsoft Entra (Azure AD), Google Workspace, and LDAP-based directories through UniFi Fabrics. This allows organizations to centrally manage identity, authentication, and access across UniFi services including WiFi, VPN, and Door Access.
+
+Requirements
+A Fabric with Consolidated People Management enabled. For more information, see Getting Started with UniFi Fabrics.
+One of the following consoles within the Fabric: UDM Pro, UDM SE, UDM Pro Max, EFG, UNVR Pro, ENVR, ENVR Core. 
+Available Identity Providers (Detailed Guides)
+Microsoft Entra (Azure AD)
+Google Workspace
+Active Directory
+LDAP
+JumpCloud LDAP
+Binding an Identity Provider (Overview)
+To bind an Identity Provider:
+
+Go to Site Manager.
+Select a Fabric.
+Navigate to Settings > Identity.
+Enable Consolidated People Management and wait for the Identity Sync Service to set up.
+Select an Identity Provider and follow the on-screen configuration steps. 
+(Optional) Configure UniFi Endpoint Services to streamline how people interact with UniFi services such as WiFi, VPN, and Access Control.
+In addition to the security benefits of SAML SSO authentication, the Identity Provider uses SCIM protocol to sync users in realtime, facilitating automated employee onboarding and off-boarding.
+
+Identity Sync Service
+The Identity Sync Service is the core identity orchestrator facilitating centralized people and their permissions. Once an Identity Provider is bound, it will also act as the SAML authentication broker between the Identity Provider and people signing in to their UniFi Endpoint app to use UniFi services such as one-click WiFi, VPN, or Smart Door Access.
+
+Impact on Existing People
+All users and admins present before the IdP integration will be retained after the integration. Those people will also retain their same permissions and credentials (e.g., Touch Pass and NFC cards for UniFi Access).

@@ -302,11 +302,46 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
   return next();
 }
 
-// SEARCH on the residents OU
-server.search(RESIDENTS_OU_DN, (req, res, next) => handleSearch(req, res, next, "OU subtree"));
+// SEARCH on the residents OU (also handles base-scope lookups for individual residents)
+server.search(RESIDENTS_OU_DN, async (req, res, next) => {
+  if (req.scope === "base" || req.scope === 0) {
+    // UniFi may do a base-scope lookup on a specific resident DN (e.g. uid=9,ou=residents,...)
+    // to resolve group members. Return the actual entry if the DN matches a resident.
+    const dnStr = req.dn.toString();
+    const uidMatch = dnStr.match(/^uid=([^,]+),/i);
+    if (uidMatch) {
+      let residents;
+      try { residents = await fetchResidents(); } catch (e) { residents = []; }
+      const resident = residents.find(r => String(r.id) === uidMatch[1]);
+      if (resident) {
+        res.send({ dn: residentToDN(resident), attributes: residentToEntry(resident) }, true);
+        log(`SEARCH [OU base-lookup] uid=${uidMatch[1]} — found, returned entry`);
+      } else {
+        log(`SEARCH [OU base-lookup] uid=${uidMatch[1]} — not found`);
+      }
+    } else {
+      // Lookup on the OU itself — return the OU entry
+      res.send({
+        dn: RESIDENTS_OU_DN,
+        attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" },
+      }, true);
+      log(`SEARCH [OU base] — returned OU entry`);
+    }
+    res.end();
+    return next();
+  }
+  return handleSearch(req, res, next, "OU subtree");
+});
 
 // SEARCH on the base DN (UniFi may search from root)
 server.search(BASE_DN, (req, res, next) => handleSearch(req, res, next, "ROOT subtree", { sendDC: true }));
+
+// Catch-all: log any searches that don't match our registered DNs
+server.search("", (req, res, next) => {
+  log(`UNHANDLED SEARCH base="${req.dn}" scope=${req.scope} filter="${req.filter}" — returning empty`);
+  res.end();
+  return next();
+});
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
