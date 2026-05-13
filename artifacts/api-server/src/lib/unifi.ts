@@ -78,6 +78,7 @@ async function siteRequest<T>(
     ? { "X-Site-Id": siteSlug }
     : {};
   const res = await rawRequest(method, path, {
+    "X-API-KEY": token,
     "Authorization": `Bearer ${token}`,
     ...extraHeaders,
   }, bodyStr, bridgeHost);
