@@ -448,6 +448,12 @@ export const ListResidentsSyncStatus = {
   not_synced: "not_synced",
 } as const;
 
+export type TriggerLdapRefresh200 = {
+  ok: boolean;
+  message: string;
+  residentCount?: number;
+};
+
 export type GetRecentActivityParams = {
   limit?: number;
 };

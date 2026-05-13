@@ -68,6 +68,29 @@ const agent = new https.Agent({ rejectUnauthorized: false });
 // ─── Proxy server ─────────────────────────────────────────────────────────────
 
 const server = http.createServer((req, res) => {
+  // LDAP cache refresh — proxies to local LDAP management server on port 8098
+  if (req.method === "POST" && req.url === "/ldap-refresh") {
+    const ldapMgmt = http.request(
+      { hostname: "127.0.0.1", port: 8098, path: "/refresh", method: "POST",
+        headers: { "Content-Type": "application/json", "Content-Length": "0" } },
+      (mgmtRes) => {
+        const chunks = [];
+        mgmtRes.on("data", (c) => chunks.push(c));
+        mgmtRes.on("end", () => {
+          const body = Buffer.concat(chunks);
+          res.writeHead(mgmtRes.statusCode, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          res.end(body);
+        });
+      }
+    );
+    ldapMgmt.on("error", (e) => {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, message: `LDAP management server unreachable: ${e.message}` }));
+    });
+    ldapMgmt.end();
+    return;
+  }
+
   // Health check
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });

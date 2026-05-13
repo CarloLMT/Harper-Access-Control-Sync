@@ -126,6 +126,44 @@ function matchesFilter(filter, attrs) {
   return true;
 }
 
+// ─── HTTP management server ───────────────────────────────────────────────────
+// Listens on MGMT_PORT (default 8098). Routes:
+//   GET  /status  → current cache info
+//   POST /refresh → clear cache + pre-fetch residents
+
+const MGMT_PORT = parseInt(getArg("--mgmt-port", process.env.LDAP_MGMT_PORT || "8098"), 10);
+
+const mgmtServer = http.createServer(async (req, res) => {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+
+  if (req.method === "GET" && req.url === "/status") {
+    res.end(JSON.stringify({
+      ok: true,
+      cachedResidents: cache.residents.length,
+      fetchedAt: cache.fetchedAt ? new Date(cache.fetchedAt).toISOString() : null,
+      cacheAgeMs: cache.fetchedAt ? Date.now() - cache.fetchedAt : null,
+    }));
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/refresh") {
+    cache = { residents: [], fetchedAt: 0 };
+    console.log("[LDAP] Cache cleared by management request — pre-fetching...");
+    const residents = await fetchResidents();
+    console.log(`[LDAP] Pre-fetched ${residents.length} residents after cache clear`);
+    res.end(JSON.stringify({ ok: true, residentCount: residents.length, message: "Cache refreshed" }));
+    return;
+  }
+
+  res.writeHead(404);
+  res.end(JSON.stringify({ ok: false, message: "Not found" }));
+});
+
+mgmtServer.listen(MGMT_PORT, "127.0.0.1", () => {
+  console.log(`[LDAP] Management HTTP on http://127.0.0.1:${MGMT_PORT} (POST /refresh, GET /status)`);
+});
+
 // ─── Create LDAP server ───────────────────────────────────────────────────────
 
 const server = ldap.createServer();

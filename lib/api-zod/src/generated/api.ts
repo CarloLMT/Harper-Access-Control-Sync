@@ -541,6 +541,15 @@ export const FetchUnifiPoliciesResponse = zod.array(
 );
 
 /**
+ * @summary Force refresh LDAP cache so UniFi picks up latest residents on next poll
+ */
+export const TriggerLdapRefreshResponse = zod.object({
+  ok: zod.boolean(),
+  message: zod.string(),
+  residentCount: zod.number().optional(),
+});
+
+/**
  * @summary List all UniFi controller sites
  */
 export const ListSitesResponseItem = zod.object({

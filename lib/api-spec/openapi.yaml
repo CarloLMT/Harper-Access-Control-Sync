@@ -614,6 +614,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /sync/ldap-refresh:
+    post:
+      operationId: triggerLdapRefresh
+      tags: [sync]
+      summary: Force refresh LDAP cache so UniFi picks up latest residents on next poll
+      responses:
+        "200":
+          description: Refresh result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+                  residentCount:
+                    type: number
+                required: [ok, message]
+        "503":
+          description: LDAP server not reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── Sites ───────────────────────────────────────────────────────────────────
   /sites:
     get:

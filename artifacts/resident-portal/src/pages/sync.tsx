@@ -2,7 +2,8 @@ import { useState } from "react";
 import { 
   useGetSyncStatus, getGetSyncStatusQueryKey,
   useSyncAllResidents,
-  useGetRecentActivity
+  useGetRecentActivity,
+  useTriggerLdapRefresh,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -10,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefreshCw, ServerCrash, CheckCircle2, AlertCircle, Clock } from "lucide-react";
+import { RefreshCw, ServerCrash, CheckCircle2, AlertCircle, Users } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 export default function SyncCenter() {
@@ -20,6 +21,8 @@ export default function SyncCenter() {
   const { data: status, isLoading: isStatusLoading } = useGetSyncStatus();
   const { data: activity, isLoading: isActivityLoading } = useGetRecentActivity({ limit: 20 });
   const syncAllMutation = useSyncAllResidents();
+  const ldapRefreshMutation = useTriggerLdapRefresh();
+  const [ldapResult, setLdapResult] = useState<{ ok: boolean; message: string; residentCount?: number } | null>(null);
 
   const handleBulkSync = async () => {
     try {
@@ -28,6 +31,18 @@ export default function SyncCenter() {
       toast({ title: "Bulk sync initiated" });
     } catch (e) {
       toast({ title: "Failed to start bulk sync", variant: "destructive" });
+    }
+  };
+
+  const handleLdapRefresh = async () => {
+    setLdapResult(null);
+    try {
+      const result = await ldapRefreshMutation.mutateAsync();
+      setLdapResult(result as { ok: boolean; message: string; residentCount?: number });
+      toast({ title: "Site Manager LDAP refreshed", description: `${result.residentCount ?? 0} residents ready for UniFi sync` });
+    } catch (e) {
+      setLdapResult({ ok: false, message: "Could not reach LDAP server — is the bridge running?" });
+      toast({ title: "LDAP refresh failed", variant: "destructive" });
     }
   };
 
@@ -62,6 +77,48 @@ export default function SyncCenter() {
             </Button>
           </div>
         </div>
+
+        {/* Site Manager LDAP sync card */}
+        <Card className="border-blue-200 dark:border-blue-800/50 bg-blue-50/50 dark:bg-blue-950/20">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <CardTitle className="text-base">Site Manager People Sync</CardTitle>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleLdapRefresh}
+                disabled={ldapRefreshMutation.isPending}
+                className="border-blue-300 text-blue-700 hover:bg-blue-100 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-900/30"
+                data-testid="btn-ldap-refresh"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${ldapRefreshMutation.isPending ? "animate-spin" : ""}`} />
+                {ldapRefreshMutation.isPending ? "Refreshing…" : "Force Refresh"}
+              </Button>
+            </div>
+            <CardDescription>
+              Push residents to UniFi Site Manager via LDAP directory sync
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {ldapResult ? (
+              <div className={`flex items-start gap-2 text-sm p-3 rounded-md ${ldapResult.ok ? "bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300" : "bg-destructive/10 text-destructive"}`}>
+                {ldapResult.ok ? <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> : <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />}
+                <span>
+                  {ldapResult.ok
+                    ? `${ldapResult.residentCount ?? 0} residents refreshed — UniFi will sync on its next poll`
+                    : ldapResult.message}
+                </span>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Click <strong>Force Refresh</strong> to clear the LDAP cache so UniFi Site Manager picks up the latest resident list immediately on its next scheduled sync.
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid gap-6 md:grid-cols-2">
           <Card>

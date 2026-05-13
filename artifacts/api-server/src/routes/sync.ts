@@ -83,6 +83,27 @@ router.get("/sync/unifi-policies", async (_req, res): Promise<void> => {
   }
 });
 
+router.post("/sync/ldap-refresh", async (req, res): Promise<void> => {
+  const bridgeUrl = process.env.UNIFI_BRIDGE_URL;
+  if (!bridgeUrl) {
+    res.status(503).json({ ok: false, message: "Bridge URL not configured (UNIFI_BRIDGE_URL missing)" });
+    return;
+  }
+  try {
+    const url = `https://${bridgeUrl}/ldap-refresh`;
+    const resp = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000) });
+    const body = await resp.json() as { ok: boolean; message: string; residentCount?: number };
+    if (!resp.ok) {
+      res.status(503).json({ ok: false, message: body.message || "LDAP refresh failed" });
+      return;
+    }
+    res.json({ ok: true, message: body.message, residentCount: body.residentCount });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(503).json({ ok: false, message: `Could not reach LDAP server: ${message}` });
+  }
+});
+
 router.get("/sync/unifi-debug", async (_req, res): Promise<void> => {
   const results = await unifiProbe([
     "/api/v1/developer/access_policies",

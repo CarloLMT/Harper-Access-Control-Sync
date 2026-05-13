@@ -49,3 +49,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
+UNIFI_BRIDGE_URL = "gully-protrude-eliminate.ngrok-free.dev"

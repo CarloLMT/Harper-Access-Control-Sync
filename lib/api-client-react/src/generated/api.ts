@@ -39,6 +39,7 @@ import type {
   SiteConnectionTest,
   SyncResult,
   SyncStatus,
+  TriggerLdapRefresh200,
   UnifiPolicy,
   UnifiSite,
   UpdateAccessPolicyBody,
@@ -2178,6 +2179,87 @@ export function useFetchUnifiPolicies<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Force refresh LDAP cache so UniFi picks up latest residents on next poll
+ */
+export const getTriggerLdapRefreshUrl = () => {
+  return `/api/sync/ldap-refresh`;
+};
+
+export const triggerLdapRefresh = async (
+  options?: RequestInit,
+): Promise<TriggerLdapRefresh200> => {
+  return customFetch<TriggerLdapRefresh200>(getTriggerLdapRefreshUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getTriggerLdapRefreshMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerLdapRefresh>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof triggerLdapRefresh>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["triggerLdapRefresh"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof triggerLdapRefresh>>,
+    void
+  > = () => {
+    return triggerLdapRefresh(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TriggerLdapRefreshMutationResult = NonNullable<
+  Awaited<ReturnType<typeof triggerLdapRefresh>>
+>;
+
+export type TriggerLdapRefreshMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Force refresh LDAP cache so UniFi picks up latest residents on next poll
+ */
+export const useTriggerLdapRefresh = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerLdapRefresh>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof triggerLdapRefresh>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getTriggerLdapRefreshMutationOptions(options));
+};
 
 /**
  * @summary List all UniFi controller sites
