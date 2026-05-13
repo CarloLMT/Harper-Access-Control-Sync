@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   useGetSyncStatus, getGetSyncStatusQueryKey,
   useSyncAllResidents,
@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefreshCw, ServerCrash, CheckCircle2, AlertCircle, Users } from "lucide-react";
+import { RefreshCw, ServerCrash, CheckCircle2, AlertCircle, Users, Terminal } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 export default function SyncCenter() {
@@ -23,6 +23,33 @@ export default function SyncCenter() {
   const syncAllMutation = useSyncAllResidents();
   const ldapRefreshMutation = useTriggerLdapRefresh();
   const [ldapResult, setLdapResult] = useState<{ ok: boolean; message: string; residentCount?: number } | null>(null);
+  const [ldapLogs, setLdapLogs] = useState<{ lines: string[]; total: number } | null>(null);
+  const [ldapStatus, setLdapStatus] = useState<{ ok: boolean; cachedResidents?: number; cacheAgeMs?: number | null; message?: string } | null>(null);
+  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
+
+  const fetchLdapDiagnostics = useCallback(async () => {
+    setIsLoadingLogs(true);
+    try {
+      const [statusResp, logsResp] = await Promise.all([
+        fetch("/api/sync/ldap-status"),
+        fetch("/api/sync/ldap-logs?n=80"),
+      ]);
+      const statusData = await statusResp.json();
+      const logsData = await logsResp.json();
+      setLdapStatus(statusResp.ok ? { ok: true, ...statusData } : { ok: false, message: statusData.message });
+      setLdapLogs(logsResp.ok && logsData.lines ? logsData : null);
+    } catch {
+      setLdapStatus({ ok: false, message: "LDAP server unreachable" });
+    } finally {
+      setIsLoadingLogs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLdapDiagnostics();
+    const interval = setInterval(fetchLdapDiagnostics, 15000);
+    return () => clearInterval(interval);
+  }, [fetchLdapDiagnostics]);
 
   const handleBulkSync = async () => {
     try {
@@ -116,6 +143,59 @@ export default function SyncCenter() {
               <p className="text-sm text-muted-foreground">
                 Click <strong>Force Refresh</strong> to clear the LDAP cache so UniFi Site Manager picks up the latest resident list immediately on its next scheduled sync.
               </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* LDAP Diagnostics card */}
+        <Card className="border-slate-200 dark:border-slate-700">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Terminal className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+                <CardTitle className="text-base">LDAP Server Diagnostics</CardTitle>
+              </div>
+              <div className="flex items-center gap-2">
+                {ldapStatus && (
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${ldapStatus.ok ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${ldapStatus.ok ? "bg-green-500" : "bg-red-500"}`} />
+                    {ldapStatus.ok ? `Online · ${ldapStatus.cachedResidents ?? 0} residents cached` : "Offline"}
+                  </span>
+                )}
+                <Button size="sm" variant="ghost" onClick={fetchLdapDiagnostics} disabled={isLoadingLogs} className="h-7 px-2">
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLogs ? "animate-spin" : ""}`} />
+                </Button>
+              </div>
+            </div>
+            <CardDescription>
+              Live log from the LDAP directory server — shows exactly what UniFi sends when it queries for people
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="bg-slate-950 dark:bg-black rounded-md p-3 h-56 overflow-auto font-mono text-xs text-slate-300 space-y-0.5">
+              {!ldapLogs && !ldapStatus && (
+                <p className="text-slate-500 italic">Loading…</p>
+              )}
+              {ldapStatus && !ldapStatus.ok && (
+                <p className="text-red-400">⚠ {ldapStatus.message ?? "LDAP server not reachable — is it running on the PC?"}</p>
+              )}
+              {ldapLogs?.lines.length === 0 && ldapStatus?.ok && (
+                <p className="text-slate-500 italic">No log entries yet — trigger a sync in Site Manager to see activity here</p>
+              )}
+              {ldapLogs?.lines.map((line, i) => {
+                const isSearch = line.includes("SEARCH");
+                const isBind = line.includes("BIND");
+                const isError = line.includes("error") || line.includes("FAIL") || line.includes("threw");
+                const isSent = line.includes("sent ");
+                return (
+                  <div key={i} className={`leading-relaxed ${isError ? "text-red-400" : isSent ? "text-green-400" : isSearch ? "text-yellow-300" : isBind ? "text-blue-400" : "text-slate-400"}`}>
+                    {line}
+                  </div>
+                );
+              })}
+            </div>
+            {ldapLogs && ldapLogs.total > 80 && (
+              <p className="text-xs text-muted-foreground mt-1.5">Showing last 80 of {ldapLogs.total} entries</p>
             )}
           </CardContent>
         </Card>

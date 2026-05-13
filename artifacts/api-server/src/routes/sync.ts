@@ -104,6 +104,47 @@ router.post("/sync/ldap-refresh", async (req, res): Promise<void> => {
   }
 });
 
+// ─── LDAP diagnostics — status & log tail ────────────────────────────────────
+
+const BRIDGE_HEADERS = {
+  "ngrok-skip-browser-warning": "true",
+  "bypass-tunnel-reminder": "1",
+};
+
+async function bridgeLdapGet(path: string): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  const bridgeUrl = process.env.UNIFI_BRIDGE_URL;
+  if (!bridgeUrl) return { ok: false, error: "UNIFI_BRIDGE_URL not configured" };
+  try {
+    const resp = await fetch(`https://${bridgeUrl}${path}`, {
+      headers: BRIDGE_HEADERS,
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await resp.json();
+    return { ok: resp.ok, data };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Unknown error" };
+  }
+}
+
+router.get("/sync/ldap-status", async (_req, res): Promise<void> => {
+  const result = await bridgeLdapGet("/ldap-status");
+  if (!result.ok) {
+    res.status(503).json({ ok: false, message: result.error ?? "LDAP server unreachable" });
+    return;
+  }
+  res.json(result.data);
+});
+
+router.get("/sync/ldap-logs", async (req, res): Promise<void> => {
+  const n = req.query["n"] ?? "80";
+  const result = await bridgeLdapGet(`/ldap-logs?n=${n}`);
+  if (!result.ok) {
+    res.status(503).json({ ok: false, message: result.error ?? "LDAP server unreachable" });
+    return;
+  }
+  res.json(result.data);
+});
+
 router.get("/sync/unifi-debug", async (_req, res): Promise<void> => {
   const results = await unifiProbe([
     "/api/v1/developer/access_policies",

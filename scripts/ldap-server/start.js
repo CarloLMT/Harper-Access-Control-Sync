@@ -54,6 +54,20 @@ if (!BIND_PASSWORD) {
 
 const RESIDENTS_OU_DN = `ou=residents,${BASE_DN}`;
 
+// ─── In-memory log ring buffer ────────────────────────────────────────────────
+// Stores the last 200 log lines so the management server can expose them
+// remotely (letting Replit check without needing console access).
+
+const LOG_RING = [];
+const LOG_RING_MAX = 200;
+
+function log(msg) {
+  const line = `[${new Date().toISOString()}] ${msg}`;
+  console.log(line);
+  LOG_RING.push(line);
+  if (LOG_RING.length > LOG_RING_MAX) LOG_RING.shift();
+}
+
 // ─── Resident cache ───────────────────────────────────────────────────────────
 
 let cache = { residents: [], fetchedAt: 0 };
@@ -73,17 +87,17 @@ async function fetchResidents() {
           const residents = JSON.parse(data);
           if (!Array.isArray(residents)) throw new Error("Unexpected response: " + data.slice(0, 200));
           cache = { residents, fetchedAt: Date.now() };
-          console.log(`[LDAP] Fetched ${residents.length} residents from API`);
+          log(`Fetched ${residents.length} residents from API`);
           resolve(residents);
         } catch (e) {
-          console.error("[LDAP] Failed to parse residents:", e.message);
-          resolve(cache.residents); // return stale on parse error
+          log(`Failed to parse residents: ${e.message}`);
+          resolve(cache.residents);
         }
       });
     });
     req.on("error", (e) => {
-      console.error("[LDAP] API fetch error:", e.message);
-      resolve(cache.residents); // return stale on network error
+      log(`API fetch error: ${e.message}`);
+      resolve(cache.residents);
     });
     req.setTimeout(10000, () => { req.destroy(); resolve(cache.residents); });
   });
@@ -97,43 +111,29 @@ function residentToDN(r) {
 
 function residentToEntry(r) {
   const cn = `${r.firstName} ${r.lastName}`.trim();
-  // Include both inetOrgPerson (OpenLDAP) and "user" (Active Directory) objectClasses
-  // so UniFi's hardcoded filter matches regardless of which schema it expects.
   const attrs = {
-    objectClass:   ["top", "person", "organizationalPerson", "inetOrgPerson", "user"],
-    cn:            cn,
-    name:          cn,
-    sn:            r.lastName  || cn,
-    givenName:     r.firstName || "",
-    displayName:   cn,
-    uid:           String(r.id),
-    sAMAccountName: r.email || `resident_${r.id}`,
+    objectClass:       ["top", "person", "organizationalPerson", "inetOrgPerson", "user"],
+    cn:                cn,
+    name:              cn,
+    sn:                r.lastName  || cn,
+    givenName:         r.firstName || "",
+    displayName:       cn,
+    uid:               String(r.id),
+    sAMAccountName:    r.email || `resident_${r.id}`,
     userPrincipalName: r.email || `resident_${r.id}@resisync.local`,
-    mail:          r.email || "",
+    mail:              r.email || `resident_${r.id}@resisync.local`,
   };
-  if (r.phone)       attrs.telephoneNumber  = r.phone;
-  if (r.unitNumber)  attrs.roomNumber       = r.unitNumber;
-  if (r.address)     attrs.street           = r.address;
-  if (r.role)        attrs.title            = r.role;
+  if (r.phone)       attrs.telephoneNumber = r.phone;
+  if (r.unitNumber)  attrs.roomNumber      = r.unitNumber;
+  if (r.address)     attrs.street          = r.address;
+  if (r.role)        attrs.title           = r.role;
   return attrs;
-}
-
-// ─── Filter matching ──────────────────────────────────────────────────────────
-
-function matchesFilter(filter, attrs) {
-  if (!filter) return true;
-  const type = filter.type !== undefined ? filter.type : (filter.constructor && filter.constructor.name);
-
-  // ldapjs provides parsed filter objects; walk them recursively
-  if (filter.matches) {
-    try { return filter.matches(attrs); } catch { return true; }
-  }
-  return true;
 }
 
 // ─── HTTP management server ───────────────────────────────────────────────────
 // Listens on MGMT_PORT (default 8098). Routes:
-//   GET  /status  → current cache info
+//   GET  /status  → cache info
+//   GET  /logs    → last N LDAP log lines (for remote diagnostics)
 //   POST /refresh → clear cache + pre-fetch residents
 
 const MGMT_PORT = parseInt(getArg("--mgmt-port", process.env.LDAP_MGMT_PORT || "8098"), 10);
@@ -152,11 +152,22 @@ const mgmtServer = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "GET" && req.url.startsWith("/logs")) {
+    const params = new URL("http://x" + req.url).searchParams;
+    const n = Math.min(parseInt(params.get("n") || "50", 10), LOG_RING_MAX);
+    res.end(JSON.stringify({
+      ok: true,
+      lines: LOG_RING.slice(-n),
+      total: LOG_RING.length,
+    }));
+    return;
+  }
+
   if (req.method === "POST" && req.url === "/refresh") {
     cache = { residents: [], fetchedAt: 0 };
-    console.log("[LDAP] Cache cleared by management request — pre-fetching...");
+    log("Cache cleared by management request — pre-fetching...");
     const residents = await fetchResidents();
-    console.log(`[LDAP] Pre-fetched ${residents.length} residents after cache clear`);
+    log(`Pre-fetched ${residents.length} residents after cache clear`);
     res.end(JSON.stringify({ ok: true, residentCount: residents.length, message: "Cache refreshed" }));
     return;
   }
@@ -166,7 +177,7 @@ const mgmtServer = http.createServer(async (req, res) => {
 });
 
 mgmtServer.listen(MGMT_PORT, "127.0.0.1", () => {
-  console.log(`[LDAP] Management HTTP on http://127.0.0.1:${MGMT_PORT} (POST /refresh, GET /status)`);
+  log(`Management HTTP on http://127.0.0.1:${MGMT_PORT} (POST /refresh, GET /status, GET /logs)`);
 });
 
 // ─── Create LDAP server ───────────────────────────────────────────────────────
@@ -177,30 +188,53 @@ const server = ldap.createServer();
 server.bind(BIND_DN, (req, res, next) => {
   const provided = req.credentials;
   if (provided !== BIND_PASSWORD) {
-    console.log(`[LDAP] BIND failed for ${req.dn.toString()}`);
+    log(`BIND FAILED for ${req.dn.toString()} — wrong password`);
     return next(new ldap.InvalidCredentialsError());
   }
-  console.log(`[LDAP] BIND OK for ${req.dn.toString()}`);
+  log(`BIND OK for ${req.dn.toString()}`);
   res.end();
   return next();
 });
 
 // Also allow anonymous bind (some clients do this first)
 server.bind(BASE_DN, (req, res, next) => {
+  log(`BIND (anonymous/base) for ${req.dn.toString()}`);
   res.end();
   return next();
 });
 
-// SEARCH on the residents OU
-server.search(RESIDENTS_OU_DN, async (req, res, next) => {
-  console.log(`[LDAP] SEARCH OU base=${req.dn} scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)}`);
+// ─── Helper: send all residents for a search request ─────────────────────────
+// We intentionally bypass filter.matches() and send ALL residents.
+// Reason: ldapjs filter.matches() can silently drop entries when attribute
+// values are arrays (e.g. objectClass). Since UniFi is our only LDAP client
+// and we always want it to receive all residents, skipping server-side
+// filtering is safe and avoids the "0 people imported" bug.
 
+async function sendResidents(req, res, next, context) {
   let residents;
   try { residents = await fetchResidents(); }
   catch (e) { return next(new ldap.OtherError(e.message)); }
 
-  // OU entry itself
+  log(`SEARCH [${context}] base="${req.dn}" scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)} — sending all ${residents.length} residents`);
+
+  let sentCount = 0;
+  for (const r of residents) {
+    const dn    = residentToDN(r);
+    const attrs = residentToEntry(r);
+    res.send({ dn, attributes: attrs });
+    sentCount++;
+  }
+
+  log(`SEARCH [${context}] done — sent ${sentCount}/${residents.length} entries`);
+  res.end();
+  return next();
+}
+
+// SEARCH on the residents OU
+server.search(RESIDENTS_OU_DN, async (req, res, next) => {
+  // Scope=base means UniFi is just checking the OU itself, not listing users
   if (req.scope === "base" || req.scope === 0) {
+    log(`SEARCH [OU base-only] scope=base — returning OU entry only`);
     res.send({
       dn: RESIDENTS_OU_DN,
       attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" },
@@ -209,45 +243,19 @@ server.search(RESIDENTS_OU_DN, async (req, res, next) => {
     return next();
   }
 
-  // Return matching residents
-  let sentCount = 0;
-  for (const r of residents) {
-    const dn    = residentToDN(r);
-    const attrs = residentToEntry(r);
-
-    let matches = true;
-    try {
-      matches = req.filter.matches(attrs);
-      if (!matches) {
-        console.log(`[LDAP] SKIP uid=${r.id} (${attrs.cn}) — filter did not match. filter="${req.filter}" mail="${attrs.mail}"`);
-      }
-    } catch (e) {
-      console.log(`[LDAP] filter.matches() threw for uid=${r.id}: ${e.message} — sending anyway`);
-      matches = true;
-    }
-    if (!matches) continue;
-
-    res.send({ dn, attributes: attrs });
-    sentCount++;
-  }
-
-  console.log(`[LDAP] SEARCH OU done — sent ${sentCount}/${residents.length} entries`);
-  res.end();
-  return next();
+  return sendResidents(req, res, next, "OU subtree");
 });
 
 // SEARCH on the base DN (UniFi may search from root)
 server.search(BASE_DN, async (req, res, next) => {
-  console.log(`[LDAP] SEARCH ROOT base=${req.dn} scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)}`);
-
-  // Send the base entry
+  // Always send the root DC entry
   res.send({
     dn: BASE_DN,
     attributes: { objectClass: ["top", "domain", "dcObject", "organization"], dc: "resisync", o: "ResiSync" },
   });
 
-  // If scope is base, stop here
   if (req.scope === "base" || req.scope === 0) {
+    log(`SEARCH [ROOT base-only] — returning root DC entry only`);
     res.end();
     return next();
   }
@@ -258,38 +266,18 @@ server.search(BASE_DN, async (req, res, next) => {
     attributes: { objectClass: ["top", "organizationalUnit"], ou: "residents" },
   });
 
-  // Send residents
-  let residents;
-  try { residents = await fetchResidents(); }
-  catch (e) { return next(new ldap.OtherError(e.message)); }
-
-  let sentCount = 0;
-  for (const r of residents) {
-    const dn    = residentToDN(r);
-    const attrs = residentToEntry(r);
-    let matches = true;
-    try {
-      matches = req.filter.matches(attrs);
-      if (!matches) {
-        console.log(`[LDAP] SKIP uid=${r.id} (${attrs.cn}) — filter did not match. filter="${req.filter}" mail="${attrs.mail}"`);
-      }
-    } catch (e) {
-      console.log(`[LDAP] filter.matches() threw for uid=${r.id}: ${e.message} — sending anyway`);
-      matches = true;
-    }
-    if (!matches) continue;
-    res.send({ dn, attributes: attrs });
-    sentCount++;
-  }
-
-  console.log(`[LDAP] SEARCH ROOT done — sent ${sentCount}/${residents.length} resident entries`);
-  res.end();
-  return next();
+  return sendResidents(req, res, next, "ROOT subtree");
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
 server.listen(PORT, "0.0.0.0", () => {
+  log(`LDAP listening on 0.0.0.0:${PORT}`);
+  log(`Base DN        : ${BASE_DN}`);
+  log(`Admin bind DN  : ${BIND_DN}`);
+  log(`Residents OU   : ${RESIDENTS_OU_DN}`);
+  log(`API source     : ${API_URL}`);
+  log(`Cache TTL      : ${CACHE_TTL_MS / 1000}s`);
   console.log("");
   console.log("╔══════════════════════════════════════════════════════╗");
   console.log("║        ResiSync LDAP Directory Server                ║");
@@ -299,26 +287,18 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`║  Admin DN       : ${BIND_DN}`);
   console.log(`║  Residents OU   : ${RESIDENTS_OU_DN}`);
   console.log(`║  API source     : ${API_URL}`);
-  console.log(`║  Cache TTL      : ${CACHE_TTL_MS / 1000}s`);
   console.log("╠══════════════════════════════════════════════════════╣");
-  console.log("║  Next: run ngrok TCP tunnel in a new window:         ║");
+  console.log("║  ngrok TCP tunnel (new window):                      ║");
   console.log(`║    ngrok tcp ${PORT}                                    ║`);
-  console.log("║  Then configure UniFi LDAP with:                     ║");
-  console.log("║    Server URL   : ldap://<ngrok-tcp-host>:<port>     ║");
-  console.log(`║    Base DN      : ${RESIDENTS_OU_DN}`);
-  console.log(`║    Bind DN      : ${BIND_DN}`);
-  console.log("║    Bind Password: (your --bind-password value)       ║");
-  console.log("║    User filter  : (objectClass=inetOrgPerson)        ║");
-  console.log("║    Username attr: mail                                ║");
   console.log("╚══════════════════════════════════════════════════════╝");
   console.log("");
 });
 
 server.on("error", (err) => {
-  console.error("[LDAP] Server error:", err.message);
+  log(`Server error: ${err.message}`);
 });
 
 process.on("SIGINT", () => {
-  console.log("\n[LDAP] Shutting down...");
+  log("Shutting down...");
   process.exit(0);
 });

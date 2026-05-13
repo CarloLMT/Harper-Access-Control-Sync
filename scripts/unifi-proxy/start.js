@@ -68,10 +68,16 @@ const agent = new https.Agent({ rejectUnauthorized: false });
 // ─── Proxy server ─────────────────────────────────────────────────────────────
 
 const server = http.createServer((req, res) => {
-  // LDAP cache refresh — proxies to local LDAP management server on port 8098
-  if (req.method === "POST" && req.url === "/ldap-refresh") {
+  // LDAP management proxy — forwards to local LDAP management server on port 8098
+  // Routes: POST /ldap-refresh, GET /ldap-status, GET /ldap-logs
+  const ldapRoute = req.url.match(/^\/ldap-(refresh|status|logs(\?.*)?)/);
+  if (ldapRoute) {
+    const action = ldapRoute[1].replace(/\?.*$/, "");
+    const isRefresh = action === "refresh";
+    const mgmtPath = isRefresh ? "/refresh" : (action === "status" ? "/status" : "/logs" + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""));
+    const mgmtMethod = isRefresh ? "POST" : "GET";
     const ldapMgmt = http.request(
-      { hostname: "127.0.0.1", port: 8098, path: "/refresh", method: "POST",
+      { hostname: "127.0.0.1", port: 8098, path: mgmtPath, method: mgmtMethod,
         headers: { "Content-Type": "application/json", "Content-Length": "0" } },
       (mgmtRes) => {
         const chunks = [];
