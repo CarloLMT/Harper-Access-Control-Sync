@@ -6,10 +6,8 @@ echo  ================================
 echo  This window must stay open while UniFi syncs residents.
 echo.
 
-REM ── Edit these two values ──────────────────────────────────────────────────
-set API_URL=https://YOUR-REPLIT-DOMAIN/api
-set BIND_PASSWORD=change-me-to-something-secret
-REM ──────────────────────────────────────────────────────────────────────────
+set API_URL=https://30d67f48-3768-49c7-a7c3-6fdc7049d0b3-00-1bvoh526v9nxo.janeway.replit.dev/api
+set BIND_PASSWORD=HarpersLDAP2026
 
 if not exist "%~dp0node_modules" (
   echo  Installing dependencies (one-time)...
