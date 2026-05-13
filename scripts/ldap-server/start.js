@@ -97,15 +97,20 @@ function residentToDN(r) {
 
 function residentToEntry(r) {
   const cn = `${r.firstName} ${r.lastName}`.trim();
+  // Include both inetOrgPerson (OpenLDAP) and "user" (Active Directory) objectClasses
+  // so UniFi's hardcoded filter matches regardless of which schema it expects.
   const attrs = {
-    objectClass:   ["top", "person", "organizationalPerson", "inetOrgPerson"],
+    objectClass:   ["top", "person", "organizationalPerson", "inetOrgPerson", "user"],
     cn:            cn,
+    name:          cn,
     sn:            r.lastName  || cn,
     givenName:     r.firstName || "",
     displayName:   cn,
     uid:           String(r.id),
+    sAMAccountName: r.email || `resident_${r.id}`,
+    userPrincipalName: r.email || `resident_${r.id}@resisync.local`,
+    mail:          r.email || "",
   };
-  if (r.email)       attrs.mail            = r.email;
   if (r.phone)       attrs.telephoneNumber  = r.phone;
   if (r.unitNumber)  attrs.roomNumber       = r.unitNumber;
   if (r.address)     attrs.street           = r.address;
@@ -188,7 +193,7 @@ server.bind(BASE_DN, (req, res, next) => {
 
 // SEARCH on the residents OU
 server.search(RESIDENTS_OU_DN, async (req, res, next) => {
-  console.log(`[LDAP] SEARCH base=${req.dn} scope=${req.scope} filter=${req.filter}`);
+  console.log(`[LDAP] SEARCH OU base=${req.dn} scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)}`);
 
   let residents;
   try { residents = await fetchResidents(); }
@@ -205,29 +210,40 @@ server.search(RESIDENTS_OU_DN, async (req, res, next) => {
   }
 
   // Return matching residents
+  let sentCount = 0;
   for (const r of residents) {
     const dn    = residentToDN(r);
     const attrs = residentToEntry(r);
 
     let matches = true;
-    try { matches = req.filter.matches(attrs); } catch { matches = true; }
+    try {
+      matches = req.filter.matches(attrs);
+      if (!matches) {
+        console.log(`[LDAP] SKIP uid=${r.id} (${attrs.cn}) — filter did not match. filter="${req.filter}" mail="${attrs.mail}"`);
+      }
+    } catch (e) {
+      console.log(`[LDAP] filter.matches() threw for uid=${r.id}: ${e.message} — sending anyway`);
+      matches = true;
+    }
     if (!matches) continue;
 
     res.send({ dn, attributes: attrs });
+    sentCount++;
   }
 
+  console.log(`[LDAP] SEARCH OU done — sent ${sentCount}/${residents.length} entries`);
   res.end();
   return next();
 });
 
 // SEARCH on the base DN (UniFi may search from root)
 server.search(BASE_DN, async (req, res, next) => {
-  console.log(`[LDAP] SEARCH (root) base=${req.dn} scope=${req.scope} filter=${req.filter}`);
+  console.log(`[LDAP] SEARCH ROOT base=${req.dn} scope=${req.scope} filter="${req.filter}" attrs=${JSON.stringify(req.attributes)}`);
 
   // Send the base entry
   res.send({
     dn: BASE_DN,
-    attributes: { objectClass: ["top", "domain"], dc: "resisync" },
+    attributes: { objectClass: ["top", "domain", "dcObject", "organization"], dc: "resisync", o: "ResiSync" },
   });
 
   // If scope is base, stop here
@@ -247,15 +263,26 @@ server.search(BASE_DN, async (req, res, next) => {
   try { residents = await fetchResidents(); }
   catch (e) { return next(new ldap.OtherError(e.message)); }
 
+  let sentCount = 0;
   for (const r of residents) {
     const dn    = residentToDN(r);
     const attrs = residentToEntry(r);
     let matches = true;
-    try { matches = req.filter.matches(attrs); } catch { matches = true; }
+    try {
+      matches = req.filter.matches(attrs);
+      if (!matches) {
+        console.log(`[LDAP] SKIP uid=${r.id} (${attrs.cn}) — filter did not match. filter="${req.filter}" mail="${attrs.mail}"`);
+      }
+    } catch (e) {
+      console.log(`[LDAP] filter.matches() threw for uid=${r.id}: ${e.message} — sending anyway`);
+      matches = true;
+    }
     if (!matches) continue;
     res.send({ dn, attributes: attrs });
+    sentCount++;
   }
 
+  console.log(`[LDAP] SEARCH ROOT done — sent ${sentCount}/${residents.length} resident entries`);
   res.end();
   return next();
 });
