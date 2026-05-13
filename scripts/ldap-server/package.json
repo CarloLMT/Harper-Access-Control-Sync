@@ -1,0 +1,12 @@
+{
+  "name": "resisync-ldap-server",
+  "version": "1.0.0",
+  "description": "ResiSync LDAP directory server — exposes residents to UniFi Consolidated People Management",
+  "main": "start.js",
+  "scripts": {
+    "start": "node start.js"
+  },
+  "dependencies": {
+    "ldapjs": "^3.0.7"
+  }
+}
