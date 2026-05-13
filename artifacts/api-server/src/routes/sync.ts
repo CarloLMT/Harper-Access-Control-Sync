@@ -145,6 +145,25 @@ router.get("/sync/ldap-logs", async (req, res): Promise<void> => {
   res.json(result.data);
 });
 
+router.get("/sync/download/:script", async (req, res): Promise<void> => {
+  const { readFileSync } = await import("fs");
+  const { resolve } = await import("path");
+  const allowed: Record<string, string> = {
+    "ldap-server": resolve(process.cwd(), "../../scripts/ldap-server/start.js"),
+    "bridge": resolve(process.cwd(), "../../scripts/unifi-proxy/start.js"),
+  };
+  const filePath = allowed[req.params.script];
+  if (!filePath) { res.status(404).json({ error: "Unknown script" }); return; }
+  try {
+    const content = readFileSync(filePath, "utf8");
+    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${req.params.script === "ldap-server" ? "start.js" : "start.js"}"`);
+    res.send(content);
+  } catch {
+    res.status(500).json({ error: "Could not read file" });
+  }
+});
+
 router.get("/sync/unifi-debug", async (_req, res): Promise<void> => {
   const results = await unifiProbe([
     "/api/v1/developer/access_policies",
