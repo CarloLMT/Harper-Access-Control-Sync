@@ -139,6 +139,9 @@ function residentToEntry(r) {
     uid:         residentUID(r),
     entryUUID:   residentUUID(r.id),
     mail:        r.email || `resident_${r.id}@resisync.local`,
+    // memberOf is required by many LDAP clients (including UniFi) to confirm
+    // group membership. It is a back-link from the user to their OU/group.
+    memberOf:    [`cn=residents,${BASE_DN}`, RESIDENTS_OU_DN],
   };
   if (r.phone)      attrs.telephoneNumber = r.phone;
   if (r.unitNumber) attrs.roomNumber      = r.unitNumber;
@@ -197,9 +200,66 @@ mgmtServer.listen(MGMT_PORT, "127.0.0.1", () => {
   log(`Management HTTP on http://127.0.0.1:${MGMT_PORT} (POST /refresh, GET /status, GET /logs)`);
 });
 
-// ─── Create LDAP server ───────────────────────────────────────────────────────
+// ─── Embedded self-signed TLS certificate (for LDAPS mode) ───────────────────
+// Generated with: openssl req -x509 -newkey rsa:2048 ... -days 3650
+// UniFi requires "Use SSL Connection" to be checked in the LDAP config to use this.
 
-const server = ldap.createServer();
+const TLS_CERT = `-----BEGIN CERTIFICATE-----
+MIIDbTCCAlWgAwIBAgIUFHj82kFh/hT1Ij3HcIFfpzbj9tQwDQYJKoZIhvcNAQEL
+BQAwODEWMBQGA1UEAwwNcmVzaXN5bmMtbGRhcDERMA8GA1UECgwIUmVzaVN5bmMx
+CzAJBgNVBAYTAlVTMB4XDTI2MDUxMzIwMTcxN1oXDTM2MDUxMDIwMTcxN1owODEW
+MBQGA1UEAwwNcmVzaXN5bmMtbGRhcDERMA8GA1UECgwIUmVzaVN5bmMxCzAJBgNV
+BAYTAlVTMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxLV/n9aCbat/
+rD5zEiOw7oR930usvlLBdn4baI+1kAgLe3hAdeMDH4ecDwTRq2VsUxbP1HAaE3F3
+9BXaDmAExs+u3CPVdtmA/wBbbYrMj+wIPeRa8g8OBcanbDCm/AcEZvqSTNuOe+H6
+WoXKkNLJlfv1g9vqP4+VorPqNJLBMvvE2p3nvVwZDB31rCjJBxD4+EVxt47iLVAJ
+rBtpqpwkqJCn9o3RW2qTabDv4YNu9qyfGlxNtPXPUV0p3fpQRyOrpohKE6fi3Q53
+I6G3ly9PZkvDgYudjcswkleZYl8T2+BeEi9uNI0LJ1zlNdFHWpyF9MRnrC10/7mr
+vun3q85H5QIDAQABo28wbTAdBgNVHQ4EFgQUO75mYWOhAlKy2YGt21Oel0+qhbYw
+HwYDVR0jBBgwFoAUO75mYWOhAlKy2YGt21Oel0+qhbYwDwYDVR0TAQH/BAUwAwEB
+/zAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwDQYJKoZIhvcNAQELBQADggEB
+AIjPAh+ieqIjqJPEM3QErKsUoZ+yHU2D9vNps3QayJjSx+t/ijRsyuzbqlzfs5jQ
+R9UK0LACp1irbdUgtuM7W/JM3Qn6spJbJDoMw+yEuxsLomYACmi22pC1LFcHbRSs
+fPIM7bPCrOhQ5cgsLLb0MR/mHAxpAVbL9V9dIsRA8FmYurLdORiWBvX3W1I7ok1s
+LRBAqq+24jbHAHJ0Wv4kd0V0bgibKiuFxU6yO1NLBfTKurSDioigRwEgVemkxaJt
+rBq4xnWtSN3aSSqkpGgxDIKmitOzt2vjT0nobOeygdGwmvZMIfkch8W7g2TaRDcT
+3J+1UkCWTcslsm783Snt5Dc=
+-----END CERTIFICATE-----`;
+
+const TLS_KEY = `-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDEtX+f1oJtq3+s
+PnMSI7DuhH3fS6y+UsF2fhtoj7WQCAt7eEB14wMfh5wPBNGrZWxTFs/UcBoTcXf0
+FdoOYATGz67cI9V22YD/AFttisyP7Ag95FryDw4FxqdsMKb8BwRm+pJM24574fpa
+hcqQ0smV+/WD2+o/j5Wis+o0ksEy+8Tanee9XBkMHfWsKMkHEPj4RXG3juItUAms
+G2mqnCSokKf2jdFbapNpsO/hg272rJ8aXE209c9RXSnd+lBHI6umiEoTp+LdDncj
+obeXL09mS8OBi52NyzCSV5liXxPb4F4SL240jQsnXOU10UdanIX0xGesLXT/uau+
+6ferzkflAgMBAAECggEACnGWco6JgzgZQbRZGKvzb15ybmIOrFYpdliQrPcATULY
+FTiXt4qTdl+VTgjT9vUeELVD2IQRJloeY8OrPZskdce+AWsXoMVAf4lt0T2Oyc9e
+yqZum65n8K+Q4QIeQ4A94BfKn7ECehpP1/GFhTXjxQZJDTSmVbSSXb6Onzbxcfrr
+LYQyWc3buuOGb8F1TKajopSh6ERf8H0AVCBA0ImyBWVVgCcZ2MP1kwoPHvAKBzRR
+SKK9gOSOVBSUEjZg5XJ7XujExltjgVjpzzZgoAkkSVe4ibtaEGb2Sjxlw5q71mSq
+s2UbmCpf+O2KQRiT64pXJaEr4lktPE/eOuP5P1/GuwKBgQDlf2vlJ4SEHIMdMgLx
+e0GMCu31dbW6HMCd9epa99XHsvGPbwc+4fV11CfmNDSMkr4jldUiLEcyMh1Mjvfi
+ptWHajb9m4+UcH0sACYg1pNLzhONgSqUW4SuizT2mOPrFeMLfI7pgMzGWlBUBMhS
+2y8HXwiOKbd2mMYqQLQ2vjyJPwKBgQDbbMB+2fTAU4k8z6X3eBjUwqY10VVMDWaj
+NrgR1zFyCBliET+S0Lry6VN23FjIU8shk8GKZcRWqkYk1nZoyHxJJBCTt1HQfDU9
+vSonlrnvU4BJBhbQouDQlxGRF6dFYl7NCyNxlvL83D284mWevSMPkHMoYRc5e5S9
+XPCMHPxh2wKBgQDg+vxT5lyjgqwKV/fIsZM9bY1/v0hKzlsJv4Vibml13veuLCMH
+Q051l2kR5QXK9SRPEFijqpKVI8nTPqjF2dWkbbzA+9pSo8Ah/XdjY9d8TeafJwwN
+6nX1AmUGhjWRRaCRpycWw/x7SxhKdXHIwDSnXkOt0jmXmwdRbqL8s5v20wKBgASE
+P44c5GnVDl0fFRZ79V7jxtISxgOzvuobJTzQxibHveYD3uAhxcdcQCiRLo6pEuRV
+C0XTBHCYPqthcryDa/OBd4ni2x9Ef0APFcAM3TTs7hYStwOCZshEY8stxnaqKLNl
+yEv9RHEqA2dQ7bCPyhn26jfpj7XSMmSXdigcLKHDAoGAFpccMSDGl/TvqU1NO2X8
+0SYXKWvBLmmz09LHI0ShQihBCBZ/lOlIDNefs5nLeskqJszFB0xcXvc8ZtDw8Ux/
+QfWOcrBYnOwwWky52GlVfYpuD1vk9xMn0Ty9TUB9Fc7eHLxdfqJr8w8EbaPjxeIM
+7guIYHpGE8aGRwm6h7JEQds=
+-----END PRIVATE KEY-----`;
+
+// ─── Create LDAP server (LDAPS with embedded self-signed cert) ────────────────
+// Using TLS activates a different import code path in UniFi — check
+// "Use SSL Connection" in UniFi's LDAP settings to match.
+
+const server = ldap.createServer({ certificate: TLS_CERT, key: TLS_KEY });
 
 // BIND — authenticate the admin user
 server.bind(BIND_DN, (req, res, next) => {
