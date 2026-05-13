@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "XwCsc6N6TMWyXnTcPShwB"
+uri = "file://scripts/ldap-server/start.txt"
+type = "text"
+title = "start.js — LDAP Server (download, then rename to start.js on your PC)"
