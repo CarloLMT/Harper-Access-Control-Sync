@@ -118,6 +118,10 @@ function residentUUID(id) {
 
 function residentToEntry(r) {
   const cn = `${r.firstName} ${r.lastName}`.trim();
+  // Use res.send(entry, true) (nofiltering=true) when serving these — ldapjs
+  // v3 lowercases our attribute keys before comparing against the client's
+  // requested attribute list (which keeps its original casing), so mixed-case
+  // names like givenName/entryUUID would be silently dropped without nofiltering.
   const attrs = {
     objectClass: ["top", "person", "organizationalPerson", "inetOrgPerson"],
     cn:          cn,
@@ -255,7 +259,6 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
   const memberDNs = residents.map(residentToDN);
 
   if (wantsOU || wantsAll) {
-    // Include member attribute so UniFi's group-based import can resolve people
     res.send({
       dn: RESIDENTS_OU_DN,
       attributes: {
@@ -265,12 +268,11 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
         entryUUID:   "00000000-0000-4000-8000-000000000000",
         member:      memberDNs.length > 0 ? memberDNs : [""],
       },
-    });
+    }, true);
     log(`SEARCH [${context}] sent OU entry with ${memberDNs.length} member(s)`);
   }
 
   if (wantsGroup) {
-    // Return a groupOfNames entry so UniFi can discover members via group-based import
     res.send({
       dn: `cn=residents,${BASE_DN}`,
       attributes: {
@@ -279,7 +281,7 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
         entryUUID:   "00000000-0000-4000-8000-000000000001",
         member:      memberDNs.length > 0 ? memberDNs : [""],
       },
-    });
+    }, true);
     log(`SEARCH [${context}] sent groupOfNames entry with ${memberDNs.length} member(s)`);
     res.end();
     return next();
@@ -288,7 +290,7 @@ async function handleSearch(req, res, next, context, { sendDC = false } = {}) {
   if (wantsPerson || wantsAll) {
     let sentCount = 0;
     for (const r of residents) {
-      res.send({ dn: residentToDN(r), attributes: residentToEntry(r) });
+      res.send({ dn: residentToDN(r), attributes: residentToEntry(r) }, true);
       sentCount++;
     }
     log(`SEARCH [${context}] done — sent ${sentCount} residents`);
