@@ -104,6 +104,7 @@ export default function ResidentDetail() {
     try {
       await syncMutation.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
       toast({ title: "Resident synced to UniFi" });
     } catch (e) {
       toast({ title: "Failed to sync resident", variant: "destructive" });
