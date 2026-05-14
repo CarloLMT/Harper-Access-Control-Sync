@@ -14,15 +14,25 @@ const router: IRouter = Router();
 
 type Condition = SQL;
 
-// Helper: resolve site slug to site id and return base conditions for every report query
+type FilterResult =
+  | { ok: true; conditions: NonNullable<Condition>[]; dateFrom: Date; dateTo: Date }
+  | { ok: false; status: number; error: string };
+
+// Helper: resolve site slug to site id and return base conditions for every report query.
+// Returns { ok: false, status, error } for invalid inputs so callers can return 4xx.
 async function resolveFilters(
   siteSlug: string | undefined,
   from: string,
   to: string,
-): Promise<{ conditions: NonNullable<Condition>[]; dateFrom: Date; dateTo: Date } | null> {
+): Promise<FilterResult> {
   const dateFrom = new Date(`${from}T00:00:00.000Z`);
   const dateTo = new Date(`${to}T23:59:59.999Z`);
-  if (isNaN(dateFrom.getTime()) || isNaN(dateTo.getTime())) return null;
+  if (isNaN(dateFrom.getTime()) || isNaN(dateTo.getTime())) {
+    return { ok: false, status: 400, error: "Invalid date format — expected YYYY-MM-DD" };
+  }
+  if (dateFrom > dateTo) {
+    return { ok: false, status: 400, error: "dateFrom must be before or equal to dateTo" };
+  }
 
   const conditions: NonNullable<Condition>[] = [
     gte(accessEventsTable.eventTimestamp, dateFrom),
@@ -34,11 +44,13 @@ async function resolveFilters(
       .select({ id: unifiSitesTable.id })
       .from(unifiSitesTable)
       .where(eq(unifiSitesTable.slug, siteSlug));
-    if (!site) return null;
+    if (!site) {
+      return { ok: false, status: 400, error: `Unknown siteSlug: ${siteSlug}` };
+    }
     conditions.push(eq(accessEventsTable.siteId, site.id));
   }
 
-  return { conditions, dateFrom, dateTo };
+  return { ok: true, conditions, dateFrom, dateTo };
 }
 
 // ─── GET /reports/gate-activity ───────────────────────────────────────────────
@@ -52,8 +64,8 @@ router.get("/reports/gate-activity", async (req, res): Promise<void> => {
 
   const { dateFrom, dateTo, siteSlug, granularity } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
-  if (!filters) {
-    res.json({ rows: [] });
+  if (!filters.ok) {
+    res.status(filters.status).json({ error: filters.error });
     return;
   }
 
@@ -92,8 +104,8 @@ router.get("/reports/peak-usage", async (req, res): Promise<void> => {
 
   const { dateFrom, dateTo, siteSlug } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
-  if (!filters) {
-    res.json({ cells: [] });
+  if (!filters.ok) {
+    res.status(filters.status).json({ error: filters.error });
     return;
   }
 
@@ -132,8 +144,8 @@ router.get("/reports/credential-breakdown", async (req, res): Promise<void> => {
 
   const { dateFrom, dateTo, siteSlug } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
-  if (!filters) {
-    res.json({ items: [] });
+  if (!filters.ok) {
+    res.status(filters.status).json({ error: filters.error });
     return;
   }
 
@@ -163,8 +175,8 @@ router.get("/reports/resident-history", async (req, res): Promise<void> => {
 
   const { dateFrom, dateTo, siteSlug, search, residentId, limit, offset } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
-  if (!filters) {
-    res.json({ events: [], total: 0, limit, offset });
+  if (!filters.ok) {
+    res.status(filters.status).json({ error: filters.error });
     return;
   }
 
@@ -223,8 +235,8 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
 
   const { dateFrom, dateTo, siteSlug, quietHourStart, quietHourEnd } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
-  if (!filters) {
-    res.json({ items: [], deniedCount: 0, afterHoursCount: 0 });
+  if (!filters.ok) {
+    res.status(filters.status).json({ error: filters.error });
     return;
   }
 

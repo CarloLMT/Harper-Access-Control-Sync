@@ -134,34 +134,40 @@ export default function BoardReport() {
           {sortedGates.length === 0 ? (
             <p className="text-gray-400 text-sm italic">No access events recorded in this period.</p>
           ) : (
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="bg-gray-50 text-left">
-                  <th className="border px-3 py-2">Gate / Door</th>
-                  <th className="border px-3 py-2 text-right">Entries</th>
-                  <th className="border px-3 py-2 text-right">Exits¹</th>
-                  <th className="border px-3 py-2 text-right">Denied</th>
-                  <th className="border px-3 py-2 text-right">Entry Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedGates.map(([gate, v]) => (
-                  <tr key={gate} className="border-b">
-                    <td className="border px-3 py-2">{gate}</td>
-                    <td className="border px-3 py-2 text-right">{v.entries.toLocaleString()}</td>
-                    <td className="border px-3 py-2 text-right text-gray-400">
-                      {v.exits > 0 ? v.exits.toLocaleString() : "—"}
-                    </td>
-                    <td className="border px-3 py-2 text-right">{v.denied.toLocaleString()}</td>
-                    <td className="border px-3 py-2 text-right">
-                      {v.entries + v.denied > 0
-                        ? `${Math.round((v.entries / (v.entries + v.denied)) * 100)}%`
-                        : "—"}
-                    </td>
+            <>
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-gray-50 text-left">
+                    <th className="border px-3 py-2">Gate / Door</th>
+                    <th className="border px-3 py-2 text-right">Entries</th>
+                    <th className="border px-3 py-2 text-right">Exits¹</th>
+                    <th className="border px-3 py-2 text-right">Denied</th>
+                    <th className="border px-3 py-2 text-right">Entry Rate</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {sortedGates.map(([gate, v]) => (
+                    <tr key={gate} className="border-b">
+                      <td className="border px-3 py-2">{gate}</td>
+                      <td className="border px-3 py-2 text-right">{v.entries.toLocaleString()}</td>
+                      <td className="border px-3 py-2 text-right text-gray-400">
+                        {v.exits > 0 ? v.exits.toLocaleString() : "—"}
+                      </td>
+                      <td className="border px-3 py-2 text-right">{v.denied.toLocaleString()}</td>
+                      <td className="border px-3 py-2 text-right">
+                        {v.entries + v.denied > 0
+                          ? `${Math.round((v.entries / (v.entries + v.denied)) * 100)}%`
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-xs text-gray-400 mt-2">
+                ¹ Exit counts require a dedicated exit reader on the door. Doors without exit
+                readers show "—". Entries = granted credential events (gate opened).
+              </p>
+            </>
           )}
         </section>
 
