@@ -22,6 +22,8 @@ tags:
     description: UniFi Access synchronization
   - name: sites
     description: UniFi controller site management
+  - name: events
+    description: Access event pull pipeline and event log
   - name: dashboard
     description: Dashboard and analytics
 
@@ -760,6 +762,97 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  # ─── Events ──────────────────────────────────────────────────────────────────
+  /events:
+    get:
+      operationId: listAccessEvents
+      tags: [events]
+      summary: List access events with optional filters
+      parameters:
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+          description: Filter by site slug
+        - name: outcome
+          in: query
+          schema:
+            type: string
+            enum: [granted, denied, error, unknown]
+        - name: credentialType
+          in: query
+          schema:
+            type: string
+            enum: [pin, nfc, mobile, lpr, unknown]
+        - name: residentId
+          in: query
+          schema:
+            type: integer
+        - name: dateFrom
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: ISO 8601 — inclusive lower bound
+        - name: dateTo
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: ISO 8601 — inclusive upper bound
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Paged list of access events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessEventList"
+
+  /events/pull-status:
+    get:
+      operationId: getEventPullStatus
+      tags: [events]
+      summary: Get event pull status per site (last pull time, event count, errors)
+      responses:
+        "200":
+          description: Pull status per site
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SitePullStatus"
+
+  /events/pull:
+    post:
+      operationId: triggerEventPull
+      tags: [events]
+      summary: Manually trigger an access event pull cycle across all sites
+      responses:
+        "200":
+          description: Pull started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+                required: [ok, message]
+
   # ─── Dashboard ───────────────────────────────────────────────────────────────
   /dashboard/stats:
     get:
@@ -1374,6 +1467,95 @@ components:
       required:
         - id
         - name
+
+    # ─── Events ────────────────────────────────────────────────────────────────
+    AccessEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        siteId:
+          type: integer
+        unifiEventId:
+          type: string
+        eventTimestamp:
+          type: string
+          format: date-time
+        doorName:
+          type: ["string", "null"]
+        doorId:
+          type: ["string", "null"]
+        residentId:
+          type: ["integer", "null"]
+        unifiUserId:
+          type: ["string", "null"]
+        actorName:
+          type: ["string", "null"]
+        credentialType:
+          type: ["string", "null"]
+        outcome:
+          type: string
+          enum: [granted, denied, error, unknown]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - siteId
+        - unifiEventId
+        - eventTimestamp
+        - outcome
+        - createdAt
+
+    AccessEventList:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessEvent"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+      required:
+        - events
+        - total
+        - limit
+        - offset
+
+    SitePullStatus:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        siteSlug:
+          type: string
+        tokenConfigured:
+          type: boolean
+        lastPullAt:
+          type: ["string", "null"]
+          format: date-time
+        lastEventTimestamp:
+          type: ["number", "null"]
+          description: Unix ms timestamp of the last event pulled
+        totalEventsPulled:
+          type: integer
+        storedEventCount:
+          type: integer
+        lastError:
+          type: ["string", "null"]
+      required:
+        - siteId
+        - siteName
+        - siteSlug
+        - tokenConfigured
+        - totalEventsPulled
+        - storedEventCount
 
     # ─── Dashboard ─────────────────────────────────────────────────────────────
     DashboardStats:

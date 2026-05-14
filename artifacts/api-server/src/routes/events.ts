@@ -1,0 +1,138 @@
+import { Router, type IRouter } from "express";
+import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
+import {
+  db,
+  unifiSitesTable,
+  accessEventsTable,
+  pullCursorsTable,
+} from "@workspace/db";
+import { runPullCycle } from "../lib/event-puller";
+
+const router: IRouter = Router();
+
+// ─── GET /events/pull-status — per-site pull cursor and event counts ──────────
+
+router.get("/events/pull-status", async (_req, res): Promise<void> => {
+  const sites = await db
+    .select()
+    .from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true))
+    .orderBy(unifiSitesTable.name);
+
+  const statuses = await Promise.all(
+    sites.map(async (site) => {
+      const [cursor] = await db
+        .select()
+        .from(pullCursorsTable)
+        .where(eq(pullCursorsTable.siteId, site.id));
+
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(accessEventsTable)
+        .where(eq(accessEventsTable.siteId, site.id));
+
+      return {
+        siteId: site.id,
+        siteName: site.name,
+        siteSlug: site.slug,
+        tokenConfigured: !!process.env[site.tokenEnvKey],
+        lastPullAt: cursor?.lastPullAt ?? null,
+        lastEventTimestamp: cursor?.lastEventTimestamp ?? null,
+        totalEventsPulled: cursor?.totalEventsPulled ?? 0,
+        storedEventCount: count,
+        lastError: cursor?.lastError ?? null,
+      };
+    }),
+  );
+
+  res.json(statuses);
+});
+
+// ─── POST /events/pull — trigger a manual pull cycle ─────────────────────────
+
+router.post("/events/pull", async (req, res): Promise<void> => {
+  req.log.info("Manual access event pull triggered");
+  void runPullCycle();
+  res.json({ ok: true, message: "Pull cycle started" });
+});
+
+// ─── GET /events — list access events with optional filters ──────────────────
+
+router.get("/events", async (req, res): Promise<void> => {
+  const {
+    siteSlug,
+    outcome,
+    credentialType,
+    residentId,
+    dateFrom,
+    dateTo,
+    limit: limitStr,
+    offset: offsetStr,
+  } = req.query as Record<string, string | undefined>;
+
+  const limit = Math.min(parseInt(limitStr ?? "50", 10), 500);
+  const offset = parseInt(offsetStr ?? "0", 10);
+
+  const conditions = [];
+
+  if (siteSlug) {
+    const [site] = await db
+      .select({ id: unifiSitesTable.id })
+      .from(unifiSitesTable)
+      .where(eq(unifiSitesTable.slug, siteSlug));
+    if (site) conditions.push(eq(accessEventsTable.siteId, site.id));
+  }
+
+  if (outcome) {
+    conditions.push(eq(accessEventsTable.outcome, outcome));
+  }
+
+  if (credentialType) {
+    conditions.push(eq(accessEventsTable.credentialType, credentialType));
+  }
+
+  if (residentId) {
+    conditions.push(eq(accessEventsTable.residentId, parseInt(residentId, 10)));
+  }
+
+  if (dateFrom) {
+    conditions.push(gte(accessEventsTable.eventTimestamp, new Date(dateFrom)));
+  }
+
+  if (dateTo) {
+    conditions.push(lte(accessEventsTable.eventTimestamp, new Date(dateTo)));
+  }
+
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [events, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: accessEventsTable.id,
+        siteId: accessEventsTable.siteId,
+        unifiEventId: accessEventsTable.unifiEventId,
+        eventTimestamp: accessEventsTable.eventTimestamp,
+        doorName: accessEventsTable.doorName,
+        doorId: accessEventsTable.doorId,
+        residentId: accessEventsTable.residentId,
+        unifiUserId: accessEventsTable.unifiUserId,
+        actorName: accessEventsTable.actorName,
+        credentialType: accessEventsTable.credentialType,
+        outcome: accessEventsTable.outcome,
+        createdAt: accessEventsTable.createdAt,
+      })
+      .from(accessEventsTable)
+      .where(where)
+      .orderBy(desc(accessEventsTable.eventTimestamp))
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(accessEventsTable)
+      .where(where),
+  ]);
+
+  res.json({ events, total, limit, offset });
+});
+
+export default router;

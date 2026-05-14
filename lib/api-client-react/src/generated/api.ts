@@ -17,6 +17,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AccessEventList,
   AccessPolicy,
   ActivityLog,
   AssignAccessPolicyBody,
@@ -31,14 +32,17 @@ import type {
   ErrorResponse,
   GetRecentActivityParams,
   HealthStatus,
+  ListAccessEventsParams,
   ListResidentsParams,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
   ResidentSiteAccess,
   SiteConnectionTest,
+  SitePullStatus,
   SyncResult,
   SyncStatus,
+  TriggerEventPull200,
   TriggerLdapRefresh200,
   UnifiPolicy,
   UnifiSite,
@@ -2744,6 +2748,259 @@ export const useTestSiteConnection = <
   TContext
 > => {
   return useMutation(getTestSiteConnectionMutationOptions(options));
+};
+
+/**
+ * @summary List access events with optional filters
+ */
+export const getListAccessEventsUrl = (params?: ListAccessEventsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/events?${stringifiedParams}`
+    : `/api/events`;
+};
+
+export const listAccessEvents = async (
+  params?: ListAccessEventsParams,
+  options?: RequestInit,
+): Promise<AccessEventList> => {
+  return customFetch<AccessEventList>(getListAccessEventsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAccessEventsQueryKey = (
+  params?: ListAccessEventsParams,
+) => {
+  return [`/api/events`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAccessEventsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAccessEvents>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListAccessEventsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAccessEvents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAccessEventsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAccessEvents>>
+  > = ({ signal }) => listAccessEvents(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAccessEvents>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAccessEventsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAccessEvents>>
+>;
+export type ListAccessEventsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List access events with optional filters
+ */
+
+export function useListAccessEvents<
+  TData = Awaited<ReturnType<typeof listAccessEvents>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListAccessEventsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAccessEvents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAccessEventsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get event pull status per site (last pull time, event count, errors)
+ */
+export const getGetEventPullStatusUrl = () => {
+  return `/api/events/pull-status`;
+};
+
+export const getEventPullStatus = async (
+  options?: RequestInit,
+): Promise<SitePullStatus[]> => {
+  return customFetch<SitePullStatus[]>(getGetEventPullStatusUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetEventPullStatusQueryKey = () => {
+  return [`/api/events/pull-status`] as const;
+};
+
+export const getGetEventPullStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEventPullStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getEventPullStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetEventPullStatusQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getEventPullStatus>>
+  > = ({ signal }) => getEventPullStatus({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEventPullStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetEventPullStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getEventPullStatus>>
+>;
+export type GetEventPullStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get event pull status per site (last pull time, event count, errors)
+ */
+
+export function useGetEventPullStatus<
+  TData = Awaited<ReturnType<typeof getEventPullStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getEventPullStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetEventPullStatusQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Manually trigger an access event pull cycle across all sites
+ */
+export const getTriggerEventPullUrl = () => {
+  return `/api/events/pull`;
+};
+
+export const triggerEventPull = async (
+  options?: RequestInit,
+): Promise<TriggerEventPull200> => {
+  return customFetch<TriggerEventPull200>(getTriggerEventPullUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getTriggerEventPullMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerEventPull>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof triggerEventPull>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["triggerEventPull"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof triggerEventPull>>,
+    void
+  > = () => {
+    return triggerEventPull(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TriggerEventPullMutationResult = NonNullable<
+  Awaited<ReturnType<typeof triggerEventPull>>
+>;
+
+export type TriggerEventPullMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Manually trigger an access event pull cycle across all sites
+ */
+export const useTriggerEventPull = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof triggerEventPull>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof triggerEventPull>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getTriggerEventPullMutationOptions(options));
 };
 
 /**

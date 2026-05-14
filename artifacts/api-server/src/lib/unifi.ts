@@ -160,6 +160,24 @@ export interface UnifiPolicy {
   description?: string;
 }
 
+// UniFi Access timeline event shape (from GET /api/v1/developer/timeline)
+export interface UnifiAccessEvent {
+  id: string;
+  type?: string;
+  trigger_time: number; // unix ms
+  device_name?: string;
+  device_id?: string;
+  actor?: {
+    id?: string;
+    display_name?: string;
+    type?: string;
+  };
+  authentication?: {
+    type?: string;
+  };
+  [key: string]: unknown;
+}
+
 // ─── Per-site client factory ──────────────────────────────────────────────────
 
 export interface UnifiSiteClient {
@@ -168,6 +186,7 @@ export interface UnifiSiteClient {
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
+  fetchAccessEvents(sinceMs?: number, limit?: number): Promise<UnifiAccessEvent[]>;
   assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
@@ -217,6 +236,25 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async fetchPolicies(): Promise<UnifiPolicy[]> {
       const result = await req<{ data: UnifiPolicy[] }>("GET", `${ACCESS_API}/access_policies`);
       return result.data ?? [];
+    },
+
+    async fetchAccessEvents(sinceMs?: number, limit = 500): Promise<UnifiAccessEvent[]> {
+      const params = new URLSearchParams({ page_num: "1", page_size: limit.toString() });
+      if (sinceMs) {
+        // +1 ms so we don't re-fetch the last event we already have
+        params.set("start_time", (sinceMs + 1).toString());
+      }
+      try {
+        const result = await req<{ data: UnifiAccessEvent[] }>(
+          "GET",
+          `${ACCESS_API}/timeline?${params.toString()}`,
+        );
+        return result.data ?? [];
+      } catch (err) {
+        // Some firmware versions don't support the timeline endpoint — degrade gracefully
+        logger.warn({ siteSlug, err }, "fetchAccessEvents: timeline endpoint unavailable");
+        return [];
+      }
     },
 
     async assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void> {

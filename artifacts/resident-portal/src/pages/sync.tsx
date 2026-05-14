@@ -2,10 +2,13 @@ import { useState } from "react";
 import {
   useGetSyncStatus,
   getGetSyncStatusQueryKey,
+  getGetEventPullStatusQueryKey,
   useSyncAllResidents,
   useGetRecentActivity,
   useListSites,
   useTestSiteConnection,
+  useGetEventPullStatus,
+  useTriggerEventPull,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -26,12 +29,160 @@ import {
   Download,
   Terminal,
   Clock,
+  Database,
+  Activity,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import type { GetSyncStatusQueryResult } from "@workspace/api-client-react";
+import type { GetSyncStatusQueryResult, GetEventPullStatusQueryResult } from "@workspace/api-client-react";
 
 type SiteSyncStatus = NonNullable<GetSyncStatusQueryResult>["sites"][number];
+type SitePullStatus = NonNullable<GetEventPullStatusQueryResult>[number];
+
+// ─── Event Pull Status Panel ──────────────────────────────────────────────────
+
+function EventPullStatusPanel() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: pullStatuses, isLoading } = useGetEventPullStatus();
+  const triggerMutation = useTriggerEventPull();
+
+  const handlePull = async () => {
+    try {
+      await triggerMutation.mutateAsync();
+      toast({ title: "Event pull started", description: "New events will appear within a few seconds." });
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: getGetEventPullStatusQueryKey() });
+      }, 3000);
+    } catch {
+      toast({ title: "Failed to trigger pull", variant: "destructive" });
+    }
+  };
+
+  const totalStored = pullStatuses?.reduce((sum, s) => sum + s.storedEventCount, 0) ?? 0;
+  const totalPulled = pullStatuses?.reduce((sum, s) => sum + s.totalEventsPulled, 0) ?? 0;
+  const hasError = pullStatuses?.some((s) => s.lastError) ?? false;
+  const lastPull = pullStatuses
+    ?.map((s) => s.lastPullAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          Event Pull Pipeline
+        </h2>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handlePull}
+          disabled={triggerMutation.isPending}
+          className="gap-1.5 text-xs"
+        >
+          <Activity className={`w-3.5 h-3.5 ${triggerMutation.isPending ? "animate-pulse" : ""}`} />
+          {triggerMutation.isPending ? "Pulling…" : "Pull Now"}
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Card key={i}>
+              <CardContent className="pt-4 space-y-2">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-8 w-24" />
+                <Skeleton className="h-3 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : !pullStatuses || pullStatuses.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="py-6 text-center text-sm text-muted-foreground">
+            No active sites — configure sites first
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Summary row */}
+          <div className="grid grid-cols-3 gap-3 mb-4">
+            <Card>
+              <CardContent className="pt-4 text-center">
+                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{totalStored.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground mt-1">Events stored</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 text-center">
+                <div className="text-2xl font-bold">{totalPulled.toLocaleString()}</div>
+                <div className="text-xs text-muted-foreground mt-1">Total pulled</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 text-center">
+                {hasError ? (
+                  <div className="text-2xl font-bold text-destructive">!</div>
+                ) : lastPull ? (
+                  <div className="text-xs font-medium text-green-600 dark:text-green-400 pt-1.5">
+                    {new Date(lastPull).toLocaleString()}
+                  </div>
+                ) : (
+                  <div className="text-xs text-muted-foreground pt-1.5">Never pulled</div>
+                )}
+                <div className="text-xs text-muted-foreground mt-1">Last pull</div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Per-site cards */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {pullStatuses.map((site: SitePullStatus) => (
+              <Card key={site.siteId} className={site.lastError ? "border-destructive/40" : ""}>
+                <CardHeader className="pb-2 pt-4">
+                  <div className="flex items-center gap-2">
+                    <Database className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <CardTitle className="text-sm truncate">{site.siteName}</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-2 pb-4">
+                  {!site.tokenConfigured && (
+                    <div className="text-xs text-amber-700 dark:text-amber-400">
+                      No API token — pull disabled
+                    </div>
+                  )}
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Stored events</span>
+                    <span className="font-semibold">{site.storedEventCount.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Total pulled</span>
+                    <span className="font-semibold">{site.totalEventsPulled.toLocaleString()}</span>
+                  </div>
+                  {site.lastPullAt && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>{new Date(site.lastPullAt).toLocaleString()}</span>
+                    </div>
+                  )}
+                  {!site.lastPullAt && (
+                    <div className="text-xs text-muted-foreground italic">Not pulled yet</div>
+                  )}
+                  {site.lastError && (
+                    <div className="text-xs text-destructive bg-destructive/10 rounded p-1.5 mt-1 break-words">
+                      {site.lastError.slice(0, 120)}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 // ─── Site Health Card ─────────────────────────────────────────────────────────
 
@@ -521,6 +672,9 @@ export default function SyncCenter() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Event Pull Pipeline */}
+        <EventPullStatusPanel />
 
         {/* Cloudflare Tunnel Setup Guide */}
         <CloudflareTunnelGuide />

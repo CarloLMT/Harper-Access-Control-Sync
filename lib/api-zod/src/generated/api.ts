@@ -683,6 +683,81 @@ export const TestSiteConnectionResponse = zod.object({
 });
 
 /**
+ * @summary List access events with optional filters
+ */
+export const listAccessEventsQueryLimitDefault = 50;
+export const listAccessEventsQueryLimitMax = 500;
+
+export const listAccessEventsQueryOffsetDefault = 0;
+
+export const ListAccessEventsQueryParams = zod.object({
+  siteSlug: zod.coerce.string().optional().describe("Filter by site slug"),
+  outcome: zod.enum(["granted", "denied", "error", "unknown"]).optional(),
+  credentialType: zod
+    .enum(["pin", "nfc", "mobile", "lpr", "unknown"])
+    .optional(),
+  residentId: zod.coerce.number().optional(),
+  dateFrom: zod.date().optional().describe("ISO 8601 — inclusive lower bound"),
+  dateTo: zod.date().optional().describe("ISO 8601 — inclusive upper bound"),
+  limit: zod.coerce
+    .number()
+    .max(listAccessEventsQueryLimitMax)
+    .default(listAccessEventsQueryLimitDefault),
+  offset: zod.coerce.number().default(listAccessEventsQueryOffsetDefault),
+});
+
+export const ListAccessEventsResponse = zod.object({
+  events: zod.array(
+    zod.object({
+      id: zod.number(),
+      siteId: zod.number(),
+      unifiEventId: zod.string(),
+      eventTimestamp: zod.coerce.date(),
+      doorName: zod.string().nullish(),
+      doorId: zod.string().nullish(),
+      residentId: zod.number().nullish(),
+      unifiUserId: zod.string().nullish(),
+      actorName: zod.string().nullish(),
+      credentialType: zod.string().nullish(),
+      outcome: zod.enum(["granted", "denied", "error", "unknown"]),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
+ * @summary Get event pull status per site (last pull time, event count, errors)
+ */
+export const GetEventPullStatusResponseItem = zod.object({
+  siteId: zod.number(),
+  siteName: zod.string(),
+  siteSlug: zod.string(),
+  tokenConfigured: zod.boolean(),
+  lastPullAt: zod.coerce.date().nullish(),
+  lastEventTimestamp: zod
+    .number()
+    .nullish()
+    .describe("Unix ms timestamp of the last event pulled"),
+  totalEventsPulled: zod.number(),
+  storedEventCount: zod.number(),
+  lastError: zod.string().nullish(),
+});
+export const GetEventPullStatusResponse = zod.array(
+  GetEventPullStatusResponseItem,
+);
+
+/**
+ * @summary Manually trigger an access event pull cycle across all sites
+ */
+export const TriggerEventPullResponse = zod.object({
+  ok: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
  * @summary Get dashboard statistics and counts
  */
 export const GetDashboardStatsResponse = zod.object({

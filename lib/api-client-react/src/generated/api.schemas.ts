@@ -374,6 +374,62 @@ export interface UnifiPolicy {
   description?: string | null;
 }
 
+export type AccessEventOutcome =
+  (typeof AccessEventOutcome)[keyof typeof AccessEventOutcome];
+
+export const AccessEventOutcome = {
+  granted: "granted",
+  denied: "denied",
+  error: "error",
+  unknown: "unknown",
+} as const;
+
+export interface AccessEvent {
+  id: number;
+  siteId: number;
+  unifiEventId: string;
+  eventTimestamp: string;
+  /** @nullable */
+  doorName?: string | null;
+  /** @nullable */
+  doorId?: string | null;
+  /** @nullable */
+  residentId?: number | null;
+  /** @nullable */
+  unifiUserId?: string | null;
+  /** @nullable */
+  actorName?: string | null;
+  /** @nullable */
+  credentialType?: string | null;
+  outcome: AccessEventOutcome;
+  createdAt: string;
+}
+
+export interface AccessEventList {
+  events: AccessEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface SitePullStatus {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  tokenConfigured: boolean;
+  /** @nullable */
+  lastPullAt?: string | null;
+  /**
+   * Unix ms timestamp of the last event pulled
+   * @nullable
+   */
+  lastEventTimestamp?: number | null;
+  totalEventsPulled: number;
+  storedEventCount: number;
+  /** @nullable */
+  lastError?: string | null;
+}
+
 export type DashboardStatsByRole = {
   resident: number;
   staff: number;
@@ -475,6 +531,55 @@ export type TriggerLdapRefresh200 = {
   ok: boolean;
   message: string;
   residentCount?: number;
+};
+
+export type ListAccessEventsParams = {
+  /**
+   * Filter by site slug
+   */
+  siteSlug?: string;
+  outcome?: ListAccessEventsOutcome;
+  credentialType?: ListAccessEventsCredentialType;
+  residentId?: number;
+  /**
+   * ISO 8601 — inclusive lower bound
+   */
+  dateFrom?: string;
+  /**
+   * ISO 8601 — inclusive upper bound
+   */
+  dateTo?: string;
+  /**
+   * @maximum 500
+   */
+  limit?: number;
+  offset?: number;
+};
+
+export type ListAccessEventsOutcome =
+  (typeof ListAccessEventsOutcome)[keyof typeof ListAccessEventsOutcome];
+
+export const ListAccessEventsOutcome = {
+  granted: "granted",
+  denied: "denied",
+  error: "error",
+  unknown: "unknown",
+} as const;
+
+export type ListAccessEventsCredentialType =
+  (typeof ListAccessEventsCredentialType)[keyof typeof ListAccessEventsCredentialType];
+
+export const ListAccessEventsCredentialType = {
+  pin: "pin",
+  nfc: "nfc",
+  mobile: "mobile",
+  lpr: "lpr",
+  unknown: "unknown",
+} as const;
+
+export type TriggerEventPull200 = {
+  ok: boolean;
+  message: string;
 };
 
 export type GetRecentActivityParams = {

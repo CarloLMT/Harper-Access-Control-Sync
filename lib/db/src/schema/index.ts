@@ -5,3 +5,5 @@ export * from "./access-policies";
 export * from "./activity-logs";
 export * from "./unifi-sites";
 export * from "./resident-unifi-accounts";
+export * from "./access-events";
+export * from "./pull-cursors";
