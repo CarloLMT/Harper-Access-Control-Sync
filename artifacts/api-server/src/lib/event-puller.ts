@@ -136,13 +136,13 @@ async function pullEventsForSite(
     rawPayload: JSON.stringify(ev),
   }));
 
-  // Bulk insert — ON CONFLICT DO NOTHING for true duplicates.
-  // This does NOT catch other DB errors (schema violations, connectivity) — let
-  // them propagate so the cursor is NOT advanced past un-persisted events.
+  // Bulk insert — ON CONFLICT DO NOTHING on the composite (site_id, unifi_event_id)
+  // key so overlap re-fetches are harmless and cross-site events are never dropped.
+  // Non-conflict DB errors propagate so the cursor is NOT advanced past un-persisted rows.
   const result = await db
     .insert(accessEventsTable)
     .values(rows)
-    .onConflictDoNothing({ target: accessEventsTable.unifiEventId });
+    .onConflictDoNothing();
   const inserted = result.rowCount ?? 0;
 
   // Resident matching — populate resident_id where unifi_user_id matches an account row.

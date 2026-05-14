@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, timestamp, index, unique } from "drizzle-orm/pg-core";
 import { residentsTable } from "./residents";
 import { unifiSitesTable } from "./unifi-sites";
 
@@ -9,7 +9,9 @@ export const accessEventsTable = pgTable(
     siteId: integer("site_id")
       .notNull()
       .references(() => unifiSitesTable.id, { onDelete: "cascade" }),
-    unifiEventId: text("unifi_event_id").notNull().unique(),
+    // Event IDs are site-scoped on UniFi controllers — use composite key to
+    // prevent cross-site collisions from silently dropping events.
+    unifiEventId: text("unifi_event_id").notNull(),
     eventTimestamp: timestamp("event_timestamp", { withTimezone: true }).notNull(),
     doorName: text("door_name"),
     doorId: text("door_id"),
@@ -24,6 +26,7 @@ export const accessEventsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    unique("access_events_site_event_uniq").on(t.siteId, t.unifiEventId),
     index("access_events_site_timestamp_idx").on(t.siteId, t.eventTimestamp),
     index("access_events_resident_idx").on(t.residentId),
     index("access_events_door_idx").on(t.doorId),

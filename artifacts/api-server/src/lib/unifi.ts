@@ -244,8 +244,9 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         page_size: pageSize.toString(),
       });
       if (sinceMs !== undefined) {
-        // +1 ms so we don't re-fetch the last event we already have
-        params.set("start_time", (sinceMs + 1).toString());
+        // Use the cursor timestamp inclusive — late-arriving events sharing the
+        // boundary ms are re-fetched and deduplicated by the composite unique key.
+        params.set("start_time", sinceMs.toString());
       }
       const result = await req<{ data: UnifiAccessEvent[] }>(
         "GET",
