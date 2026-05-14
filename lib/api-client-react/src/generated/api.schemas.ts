@@ -430,6 +430,114 @@ export interface SitePullStatus {
   lastError?: string | null;
 }
 
+export interface GateActivityRow {
+  /** Truncated date string for the granularity bucket */
+  date: string;
+  doorName: string;
+  granted: number;
+  denied: number;
+  total: number;
+}
+
+export interface GateActivityReport {
+  rows: GateActivityRow[];
+}
+
+export interface PeakUsageCell {
+  /** Hour of day (0-23) */
+  hour: number;
+  /** Day of week (0=Sunday, 6=Saturday) */
+  dayOfWeek: number;
+  count: number;
+}
+
+export interface PeakUsageReport {
+  cells: PeakUsageCell[];
+}
+
+export interface CredentialBreakdownItem {
+  credentialType: string;
+  granted: number;
+  denied: number;
+  total: number;
+}
+
+export interface CredentialBreakdownReport {
+  items: CredentialBreakdownItem[];
+}
+
+export type ResidentHistoryEventOutcome =
+  (typeof ResidentHistoryEventOutcome)[keyof typeof ResidentHistoryEventOutcome];
+
+export const ResidentHistoryEventOutcome = {
+  granted: "granted",
+  denied: "denied",
+  error: "error",
+  unknown: "unknown",
+} as const;
+
+export interface ResidentHistoryEvent {
+  id: number;
+  /** @nullable */
+  residentId?: number | null;
+  /** @nullable */
+  residentName?: string | null;
+  siteName: string;
+  /** @nullable */
+  doorName?: string | null;
+  eventTimestamp: string;
+  /** @nullable */
+  credentialType?: string | null;
+  outcome: ResidentHistoryEventOutcome;
+}
+
+export interface ResidentHistoryReport {
+  events: ResidentHistoryEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type AnomalyItemType =
+  (typeof AnomalyItemType)[keyof typeof AnomalyItemType];
+
+export const AnomalyItemType = {
+  denied: "denied",
+  after_hours: "after_hours",
+} as const;
+
+export type AnomalyItemOutcome =
+  (typeof AnomalyItemOutcome)[keyof typeof AnomalyItemOutcome];
+
+export const AnomalyItemOutcome = {
+  granted: "granted",
+  denied: "denied",
+  error: "error",
+  unknown: "unknown",
+} as const;
+
+export interface AnomalyItem {
+  id: number;
+  type: AnomalyItemType;
+  /** @nullable */
+  residentId?: number | null;
+  /** @nullable */
+  residentName?: string | null;
+  siteName: string;
+  /** @nullable */
+  doorName?: string | null;
+  eventTimestamp: string;
+  /** @nullable */
+  credentialType?: string | null;
+  outcome: AnomalyItemOutcome;
+}
+
+export interface AnomalyReport {
+  items: AnomalyItem[];
+  deniedCount: number;
+  afterHoursCount: number;
+}
+
 export type DashboardStatsByRole = {
   resident: number;
   staff: number;
@@ -580,6 +688,101 @@ export const ListAccessEventsCredentialType = {
 export type TriggerEventPull200 = {
   ok: boolean;
   message: string;
+};
+
+export type GetGateActivityReportParams = {
+  /**
+   * Start date inclusive, YYYY-MM-DD
+   */
+  dateFrom: string;
+  /**
+   * End date inclusive, YYYY-MM-DD
+   */
+  dateTo: string;
+  /**
+   * Filter to one site; omit for all sites
+   */
+  siteSlug?: string;
+  granularity?: GetGateActivityReportGranularity;
+};
+
+export type GetGateActivityReportGranularity =
+  (typeof GetGateActivityReportGranularity)[keyof typeof GetGateActivityReportGranularity];
+
+export const GetGateActivityReportGranularity = {
+  day: "day",
+  week: "week",
+  month: "month",
+} as const;
+
+export type GetPeakUsageReportParams = {
+  /**
+   * Start date inclusive, YYYY-MM-DD
+   */
+  dateFrom: string;
+  /**
+   * End date inclusive, YYYY-MM-DD
+   */
+  dateTo: string;
+  siteSlug?: string;
+};
+
+export type GetCredentialBreakdownReportParams = {
+  /**
+   * Start date inclusive, YYYY-MM-DD
+   */
+  dateFrom: string;
+  /**
+   * End date inclusive, YYYY-MM-DD
+   */
+  dateTo: string;
+  siteSlug?: string;
+};
+
+export type GetResidentHistoryReportParams = {
+  /**
+   * Start date inclusive, YYYY-MM-DD
+   */
+  dateFrom: string;
+  /**
+   * End date inclusive, YYYY-MM-DD
+   */
+  dateTo: string;
+  siteSlug?: string;
+  /**
+   * Filter by resident name (case-insensitive)
+   */
+  search?: string;
+  residentId?: number;
+  /**
+   * @maximum 100
+   */
+  limit?: number;
+  offset?: number;
+};
+
+export type GetAnomalyReportParams = {
+  /**
+   * Start date inclusive, YYYY-MM-DD
+   */
+  dateFrom: string;
+  /**
+   * End date inclusive, YYYY-MM-DD
+   */
+  dateTo: string;
+  siteSlug?: string;
+  /**
+   * Start of quiet hours (0-23)
+   * @minimum 0
+   * @maximum 23
+   */
+  quietHourStart?: number;
+  /**
+   * End of quiet hours (0-23, inclusive)
+   * @minimum 0
+   * @maximum 23
+   */
+  quietHourEnd?: number;
 };
 
 export type GetRecentActivityParams = {

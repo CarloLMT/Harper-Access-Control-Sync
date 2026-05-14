@@ -10,6 +10,7 @@ import NewResident from "@/pages/residents/new";
 import ResidentDetail from "@/pages/residents/[id]";
 import AccessPolicies from "@/pages/access-policies";
 import SyncCenter from "@/pages/sync";
+import Reports from "@/pages/reports";
 import BridgeSetup from "@/pages/bridge-setup";
 
 const queryClient = new QueryClient();
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/residents/:id" component={ResidentDetail} />
       <Route path="/access-policies" component={AccessPolicies} />
       <Route path="/sync" component={SyncCenter} />
+      <Route path="/reports" component={Reports} />
       <Route path="/bridge-setup" component={BridgeSetup} />
       <Route component={NotFound} />
     </Switch>

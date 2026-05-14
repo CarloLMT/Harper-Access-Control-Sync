@@ -758,6 +758,167 @@ export const TriggerEventPullResponse = zod.object({
 });
 
 /**
+ * @summary Gate entry/exit activity per door over a date range
+ */
+export const getGateActivityReportQueryGranularityDefault = `day`;
+
+export const GetGateActivityReportQueryParams = zod.object({
+  dateFrom: zod.coerce.string().describe("Start date inclusive, YYYY-MM-DD"),
+  dateTo: zod.coerce.string().describe("End date inclusive, YYYY-MM-DD"),
+  siteSlug: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter to one site; omit for all sites"),
+  granularity: zod
+    .enum(["day", "week", "month"])
+    .default(getGateActivityReportQueryGranularityDefault),
+});
+
+export const GetGateActivityReportResponse = zod.object({
+  rows: zod.array(
+    zod.object({
+      date: zod
+        .string()
+        .describe("Truncated date string for the granularity bucket"),
+      doorName: zod.string(),
+      granted: zod.number(),
+      denied: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Hourly/daily access heatmap showing busiest times
+ */
+export const GetPeakUsageReportQueryParams = zod.object({
+  dateFrom: zod.coerce.string().describe("Start date inclusive, YYYY-MM-DD"),
+  dateTo: zod.coerce.string().describe("End date inclusive, YYYY-MM-DD"),
+  siteSlug: zod.coerce.string().optional(),
+});
+
+export const GetPeakUsageReportResponse = zod.object({
+  cells: zod.array(
+    zod.object({
+      hour: zod.number().describe("Hour of day (0-23)"),
+      dayOfWeek: zod.number().describe("Day of week (0=Sunday, 6=Saturday)"),
+      count: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Breakdown of access method with granted/denied counts
+ */
+export const GetCredentialBreakdownReportQueryParams = zod.object({
+  dateFrom: zod.coerce.string().describe("Start date inclusive, YYYY-MM-DD"),
+  dateTo: zod.coerce.string().describe("End date inclusive, YYYY-MM-DD"),
+  siteSlug: zod.coerce.string().optional(),
+});
+
+export const GetCredentialBreakdownReportResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      credentialType: zod.string(),
+      granted: zod.number(),
+      denied: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Paginated per-resident access event history with search
+ */
+export const getResidentHistoryReportQueryLimitDefault = 25;
+export const getResidentHistoryReportQueryLimitMax = 100;
+
+export const getResidentHistoryReportQueryOffsetDefault = 0;
+
+export const GetResidentHistoryReportQueryParams = zod.object({
+  dateFrom: zod.coerce.string().describe("Start date inclusive, YYYY-MM-DD"),
+  dateTo: zod.coerce.string().describe("End date inclusive, YYYY-MM-DD"),
+  siteSlug: zod.coerce.string().optional(),
+  search: zod.coerce
+    .string()
+    .optional()
+    .describe("Filter by resident name (case-insensitive)"),
+  residentId: zod.coerce.number().optional(),
+  limit: zod.coerce
+    .number()
+    .max(getResidentHistoryReportQueryLimitMax)
+    .default(getResidentHistoryReportQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .default(getResidentHistoryReportQueryOffsetDefault),
+});
+
+export const GetResidentHistoryReportResponse = zod.object({
+  events: zod.array(
+    zod.object({
+      id: zod.number(),
+      residentId: zod.number().nullish(),
+      residentName: zod.string().nullish(),
+      siteName: zod.string(),
+      doorName: zod.string().nullish(),
+      eventTimestamp: zod.coerce.date(),
+      credentialType: zod.string().nullish(),
+      outcome: zod.enum(["granted", "denied", "error", "unknown"]),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
+ * @summary Flagged events — denied access attempts and after-hours activity
+ */
+export const getAnomalyReportQueryQuietHourStartDefault = 0;
+export const getAnomalyReportQueryQuietHourStartMin = 0;
+export const getAnomalyReportQueryQuietHourStartMax = 23;
+
+export const getAnomalyReportQueryQuietHourEndDefault = 5;
+export const getAnomalyReportQueryQuietHourEndMin = 0;
+export const getAnomalyReportQueryQuietHourEndMax = 23;
+
+export const GetAnomalyReportQueryParams = zod.object({
+  dateFrom: zod.coerce.string().describe("Start date inclusive, YYYY-MM-DD"),
+  dateTo: zod.coerce.string().describe("End date inclusive, YYYY-MM-DD"),
+  siteSlug: zod.coerce.string().optional(),
+  quietHourStart: zod.coerce
+    .number()
+    .min(getAnomalyReportQueryQuietHourStartMin)
+    .max(getAnomalyReportQueryQuietHourStartMax)
+    .default(getAnomalyReportQueryQuietHourStartDefault)
+    .describe("Start of quiet hours (0-23)"),
+  quietHourEnd: zod.coerce
+    .number()
+    .min(getAnomalyReportQueryQuietHourEndMin)
+    .max(getAnomalyReportQueryQuietHourEndMax)
+    .default(getAnomalyReportQueryQuietHourEndDefault)
+    .describe("End of quiet hours (0-23, inclusive)"),
+});
+
+export const GetAnomalyReportResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      type: zod.enum(["denied", "after_hours"]),
+      residentId: zod.number().nullish(),
+      residentName: zod.string().nullish(),
+      siteName: zod.string(),
+      doorName: zod.string().nullish(),
+      eventTimestamp: zod.coerce.date(),
+      credentialType: zod.string().nullish(),
+      outcome: zod.enum(["granted", "denied", "error", "unknown"]),
+    }),
+  ),
+  deniedCount: zod.number(),
+  afterHoursCount: zod.number(),
+});
+
+/**
  * @summary Get dashboard statistics and counts
  */
 export const GetDashboardStatsResponse = zod.object({

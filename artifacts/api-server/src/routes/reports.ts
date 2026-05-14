@@ -1,0 +1,278 @@
+import { Router, type IRouter } from "express";
+import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
+import { db, accessEventsTable, residentsTable, unifiSitesTable } from "@workspace/db";
+import {
+  GetGateActivityReportQueryParams,
+  GetPeakUsageReportQueryParams,
+  GetCredentialBreakdownReportQueryParams,
+  GetResidentHistoryReportQueryParams,
+  GetAnomalyReportQueryParams,
+} from "@workspace/api-zod";
+import type { SQL } from "drizzle-orm";
+
+const router: IRouter = Router();
+
+type Condition = SQL;
+
+// Helper: resolve site slug to site id and return base conditions for every report query
+async function resolveFilters(
+  siteSlug: string | undefined,
+  from: string,
+  to: string,
+): Promise<{ conditions: NonNullable<Condition>[]; dateFrom: Date; dateTo: Date } | null> {
+  const dateFrom = new Date(`${from}T00:00:00.000Z`);
+  const dateTo = new Date(`${to}T23:59:59.999Z`);
+  if (isNaN(dateFrom.getTime()) || isNaN(dateTo.getTime())) return null;
+
+  const conditions: NonNullable<Condition>[] = [
+    gte(accessEventsTable.eventTimestamp, dateFrom),
+    lte(accessEventsTable.eventTimestamp, dateTo),
+  ];
+
+  if (siteSlug) {
+    const [site] = await db
+      .select({ id: unifiSitesTable.id })
+      .from(unifiSitesTable)
+      .where(eq(unifiSitesTable.slug, siteSlug));
+    if (!site) return null;
+    conditions.push(eq(accessEventsTable.siteId, site.id));
+  }
+
+  return { conditions, dateFrom, dateTo };
+}
+
+// ─── GET /reports/gate-activity ───────────────────────────────────────────────
+
+router.get("/reports/gate-activity", async (req, res): Promise<void> => {
+  const parsed = GetGateActivityReportQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { dateFrom, dateTo, siteSlug, granularity } = parsed.data;
+  const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
+  if (!filters) {
+    res.json({ rows: [] });
+    return;
+  }
+
+  // validated by Zod enum — safe to embed as SQL literal
+  const gran = granularity === "month" ? "month" : granularity === "week" ? "week" : "day";
+
+  const rows = await db
+    .select({
+      date: sql<string>`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})::text`,
+      doorName: sql<string>`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
+      granted: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
+      denied: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'denied')::int`,
+      total: sql<number>`COUNT(*)::int`,
+    })
+    .from(accessEventsTable)
+    .where(and(...filters.conditions))
+    .groupBy(
+      sql`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})`,
+      sql`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
+    )
+    .orderBy(sql`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})`);
+
+  res.json({ rows });
+});
+
+// ─── GET /reports/peak-usage ──────────────────────────────────────────────────
+
+router.get("/reports/peak-usage", async (req, res): Promise<void> => {
+  const parsed = GetPeakUsageReportQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { dateFrom, dateTo, siteSlug } = parsed.data;
+  const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
+  if (!filters) {
+    res.json({ cells: [] });
+    return;
+  }
+
+  const cells = await db
+    .select({
+      hour: sql<number>`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})::int`,
+      dayOfWeek: sql<number>`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})::int`,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(accessEventsTable)
+    .where(and(...filters.conditions))
+    .groupBy(
+      sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})`,
+      sql`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})`,
+    )
+    .orderBy(
+      sql`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})`,
+      sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})`,
+    );
+
+  res.json({ cells });
+});
+
+// ─── GET /reports/credential-breakdown ───────────────────────────────────────
+
+router.get("/reports/credential-breakdown", async (req, res): Promise<void> => {
+  const parsed = GetCredentialBreakdownReportQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { dateFrom, dateTo, siteSlug } = parsed.data;
+  const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
+  if (!filters) {
+    res.json({ items: [] });
+    return;
+  }
+
+  const items = await db
+    .select({
+      credentialType: sql<string>`COALESCE(${accessEventsTable.credentialType}, 'unknown')`,
+      granted: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
+      denied: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'denied')::int`,
+      total: sql<number>`COUNT(*)::int`,
+    })
+    .from(accessEventsTable)
+    .where(and(...filters.conditions))
+    .groupBy(sql`COALESCE(${accessEventsTable.credentialType}, 'unknown')`)
+    .orderBy(sql`COUNT(*) DESC`);
+
+  res.json({ items });
+});
+
+// ─── GET /reports/resident-history ───────────────────────────────────────────
+
+router.get("/reports/resident-history", async (req, res): Promise<void> => {
+  const parsed = GetResidentHistoryReportQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { dateFrom, dateTo, siteSlug, search, residentId, limit, offset } = parsed.data;
+  const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
+  if (!filters) {
+    res.json({ events: [], total: 0, limit, offset });
+    return;
+  }
+
+  const { conditions } = filters;
+
+  if (residentId !== undefined) {
+    conditions.push(eq(accessEventsTable.residentId, residentId));
+  }
+  if (search) {
+    conditions.push(
+      sql`(${residentsTable.firstName} || ' ' || ${residentsTable.lastName}) ILIKE ${"%" + search + "%"}`,
+    );
+  }
+
+  const where = and(...conditions);
+
+  const [events, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: accessEventsTable.id,
+        residentId: accessEventsTable.residentId,
+        residentName:
+          sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`,
+        siteName: unifiSitesTable.name,
+        doorName: accessEventsTable.doorName,
+        eventTimestamp: accessEventsTable.eventTimestamp,
+        credentialType: accessEventsTable.credentialType,
+        outcome: accessEventsTable.outcome,
+      })
+      .from(accessEventsTable)
+      .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
+      .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
+      .where(where)
+      .orderBy(desc(accessEventsTable.eventTimestamp))
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(accessEventsTable)
+      .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
+      .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
+      .where(where),
+  ]);
+
+  res.json({ events, total, limit, offset });
+});
+
+// ─── GET /reports/anomalies ───────────────────────────────────────────────────
+
+router.get("/reports/anomalies", async (req, res): Promise<void> => {
+  const parsed = GetAnomalyReportQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { dateFrom, dateTo, siteSlug, quietHourStart, quietHourEnd } = parsed.data;
+  const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
+  if (!filters) {
+    res.json({ items: [], deniedCount: 0, afterHoursCount: 0 });
+    return;
+  }
+
+  const selectCols = {
+    id: accessEventsTable.id,
+    residentId: accessEventsTable.residentId,
+    residentName:
+      sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`,
+    siteName: unifiSitesTable.name,
+    doorName: accessEventsTable.doorName,
+    eventTimestamp: accessEventsTable.eventTimestamp,
+    credentialType: accessEventsTable.credentialType,
+    outcome: accessEventsTable.outcome,
+  };
+
+  const [deniedRows, afterHoursRows] = await Promise.all([
+    db
+      .select(selectCols)
+      .from(accessEventsTable)
+      .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
+      .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
+      .where(and(...filters.conditions, eq(accessEventsTable.outcome, "denied")))
+      .orderBy(desc(accessEventsTable.eventTimestamp))
+      .limit(200),
+    db
+      .select(selectCols)
+      .from(accessEventsTable)
+      .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
+      .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
+      .where(
+        and(
+          ...filters.conditions,
+          eq(accessEventsTable.outcome, "granted"),
+          sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) >= ${quietHourStart}`,
+          sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) <= ${quietHourEnd}`,
+        ),
+      )
+      .orderBy(desc(accessEventsTable.eventTimestamp))
+      .limit(200),
+  ]);
+
+  const items = [
+    ...deniedRows.map((r) => ({ ...r, type: "denied" as const })),
+    ...afterHoursRows.map((r) => ({ ...r, type: "after_hours" as const })),
+  ].sort(
+    (a, b) =>
+      new Date(b.eventTimestamp).getTime() - new Date(a.eventTimestamp).getTime(),
+  );
+
+  res.json({
+    items,
+    deniedCount: deniedRows.length,
+    afterHoursCount: afterHoursRows.length,
+  });
+});
+
+export default router;

@@ -20,6 +20,7 @@ import type {
   AccessEventList,
   AccessPolicy,
   ActivityLog,
+  AnomalyReport,
   AssignAccessPolicyBody,
   BulkSyncResult,
   CreateAccessPolicyBody,
@@ -28,15 +29,24 @@ import type {
   CreateUnifiSiteBody,
   CreateVehicleBody,
   Credential,
+  CredentialBreakdownReport,
   DashboardStats,
   ErrorResponse,
+  GateActivityReport,
+  GetAnomalyReportParams,
+  GetCredentialBreakdownReportParams,
+  GetGateActivityReportParams,
+  GetPeakUsageReportParams,
   GetRecentActivityParams,
+  GetResidentHistoryReportParams,
   HealthStatus,
   ListAccessEventsParams,
   ListResidentsParams,
+  PeakUsageReport,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
+  ResidentHistoryReport,
   ResidentSiteAccess,
   SiteConnectionTest,
   SitePullStatus,
@@ -3002,6 +3012,515 @@ export const useTriggerEventPull = <
 > => {
   return useMutation(getTriggerEventPullMutationOptions(options));
 };
+
+/**
+ * @summary Gate entry/exit activity per door over a date range
+ */
+export const getGetGateActivityReportUrl = (
+  params: GetGateActivityReportParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/gate-activity?${stringifiedParams}`
+    : `/api/reports/gate-activity`;
+};
+
+export const getGateActivityReport = async (
+  params: GetGateActivityReportParams,
+  options?: RequestInit,
+): Promise<GateActivityReport> => {
+  return customFetch<GateActivityReport>(getGetGateActivityReportUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetGateActivityReportQueryKey = (
+  params?: GetGateActivityReportParams,
+) => {
+  return [`/api/reports/gate-activity`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetGateActivityReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getGateActivityReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetGateActivityReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGateActivityReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetGateActivityReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getGateActivityReport>>
+  > = ({ signal }) =>
+    getGateActivityReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getGateActivityReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetGateActivityReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getGateActivityReport>>
+>;
+export type GetGateActivityReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Gate entry/exit activity per door over a date range
+ */
+
+export function useGetGateActivityReport<
+  TData = Awaited<ReturnType<typeof getGateActivityReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetGateActivityReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGateActivityReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetGateActivityReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Hourly/daily access heatmap showing busiest times
+ */
+export const getGetPeakUsageReportUrl = (params: GetPeakUsageReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/peak-usage?${stringifiedParams}`
+    : `/api/reports/peak-usage`;
+};
+
+export const getPeakUsageReport = async (
+  params: GetPeakUsageReportParams,
+  options?: RequestInit,
+): Promise<PeakUsageReport> => {
+  return customFetch<PeakUsageReport>(getGetPeakUsageReportUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPeakUsageReportQueryKey = (
+  params?: GetPeakUsageReportParams,
+) => {
+  return [`/api/reports/peak-usage`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetPeakUsageReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPeakUsageReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetPeakUsageReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPeakUsageReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPeakUsageReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPeakUsageReport>>
+  > = ({ signal }) => getPeakUsageReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPeakUsageReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPeakUsageReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPeakUsageReport>>
+>;
+export type GetPeakUsageReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Hourly/daily access heatmap showing busiest times
+ */
+
+export function useGetPeakUsageReport<
+  TData = Awaited<ReturnType<typeof getPeakUsageReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetPeakUsageReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPeakUsageReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPeakUsageReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Breakdown of access method with granted/denied counts
+ */
+export const getGetCredentialBreakdownReportUrl = (
+  params: GetCredentialBreakdownReportParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/credential-breakdown?${stringifiedParams}`
+    : `/api/reports/credential-breakdown`;
+};
+
+export const getCredentialBreakdownReport = async (
+  params: GetCredentialBreakdownReportParams,
+  options?: RequestInit,
+): Promise<CredentialBreakdownReport> => {
+  return customFetch<CredentialBreakdownReport>(
+    getGetCredentialBreakdownReportUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetCredentialBreakdownReportQueryKey = (
+  params?: GetCredentialBreakdownReportParams,
+) => {
+  return [
+    `/api/reports/credential-breakdown`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetCredentialBreakdownReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCredentialBreakdownReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetCredentialBreakdownReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCredentialBreakdownReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetCredentialBreakdownReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getCredentialBreakdownReport>>
+  > = ({ signal }) =>
+    getCredentialBreakdownReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCredentialBreakdownReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCredentialBreakdownReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCredentialBreakdownReport>>
+>;
+export type GetCredentialBreakdownReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Breakdown of access method with granted/denied counts
+ */
+
+export function useGetCredentialBreakdownReport<
+  TData = Awaited<ReturnType<typeof getCredentialBreakdownReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetCredentialBreakdownReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getCredentialBreakdownReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCredentialBreakdownReportQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Paginated per-resident access event history with search
+ */
+export const getGetResidentHistoryReportUrl = (
+  params: GetResidentHistoryReportParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/resident-history?${stringifiedParams}`
+    : `/api/reports/resident-history`;
+};
+
+export const getResidentHistoryReport = async (
+  params: GetResidentHistoryReportParams,
+  options?: RequestInit,
+): Promise<ResidentHistoryReport> => {
+  return customFetch<ResidentHistoryReport>(
+    getGetResidentHistoryReportUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetResidentHistoryReportQueryKey = (
+  params?: GetResidentHistoryReportParams,
+) => {
+  return [
+    `/api/reports/resident-history`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetResidentHistoryReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getResidentHistoryReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetResidentHistoryReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResidentHistoryReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetResidentHistoryReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getResidentHistoryReport>>
+  > = ({ signal }) =>
+    getResidentHistoryReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getResidentHistoryReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetResidentHistoryReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getResidentHistoryReport>>
+>;
+export type GetResidentHistoryReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Paginated per-resident access event history with search
+ */
+
+export function useGetResidentHistoryReport<
+  TData = Awaited<ReturnType<typeof getResidentHistoryReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetResidentHistoryReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getResidentHistoryReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetResidentHistoryReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Flagged events — denied access attempts and after-hours activity
+ */
+export const getGetAnomalyReportUrl = (params: GetAnomalyReportParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reports/anomalies?${stringifiedParams}`
+    : `/api/reports/anomalies`;
+};
+
+export const getAnomalyReport = async (
+  params: GetAnomalyReportParams,
+  options?: RequestInit,
+): Promise<AnomalyReport> => {
+  return customFetch<AnomalyReport>(getGetAnomalyReportUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAnomalyReportQueryKey = (
+  params?: GetAnomalyReportParams,
+) => {
+  return [`/api/reports/anomalies`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetAnomalyReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAnomalyReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetAnomalyReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnomalyReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAnomalyReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAnomalyReport>>
+  > = ({ signal }) => getAnomalyReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAnomalyReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAnomalyReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAnomalyReport>>
+>;
+export type GetAnomalyReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Flagged events — denied access attempts and after-hours activity
+ */
+
+export function useGetAnomalyReport<
+  TData = Awaited<ReturnType<typeof getAnomalyReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetAnomalyReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnomalyReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAnomalyReportQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get dashboard statistics and counts

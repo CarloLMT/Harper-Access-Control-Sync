@@ -24,6 +24,8 @@ tags:
     description: UniFi controller site management
   - name: events
     description: Access event pull pipeline and event log
+  - name: reports
+    description: HOA stakeholder reports — gate activity, peak usage, credential breakdown, resident history, anomalies
   - name: dashboard
     description: Dashboard and analytics
 
@@ -853,6 +855,200 @@ paths:
                     type: string
                 required: [ok, message]
 
+  # ─── Reports ─────────────────────────────────────────────────────────────────
+  /reports/gate-activity:
+    get:
+      operationId: getGateActivityReport
+      tags: [reports]
+      summary: Gate entry/exit activity per door over a date range
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Start date inclusive, YYYY-MM-DD
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+          description: End date inclusive, YYYY-MM-DD
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+          description: Filter to one site; omit for all sites
+        - name: granularity
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+      responses:
+        "200":
+          description: Gate activity data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GateActivityReport"
+
+  /reports/peak-usage:
+    get:
+      operationId: getPeakUsageReport
+      tags: [reports]
+      summary: Hourly/daily access heatmap showing busiest times
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Start date inclusive, YYYY-MM-DD
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+          description: End date inclusive, YYYY-MM-DD
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Peak usage heatmap data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeakUsageReport"
+
+  /reports/credential-breakdown:
+    get:
+      operationId: getCredentialBreakdownReport
+      tags: [reports]
+      summary: Breakdown of access method with granted/denied counts
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Start date inclusive, YYYY-MM-DD
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+          description: End date inclusive, YYYY-MM-DD
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Credential breakdown data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CredentialBreakdownReport"
+
+  /reports/resident-history:
+    get:
+      operationId: getResidentHistoryReport
+      tags: [reports]
+      summary: Paginated per-resident access event history with search
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Start date inclusive, YYYY-MM-DD
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+          description: End date inclusive, YYYY-MM-DD
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Filter by resident name (case-insensitive)
+        - name: residentId
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 25
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Resident history report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResidentHistoryReport"
+
+  /reports/anomalies:
+    get:
+      operationId: getAnomalyReport
+      tags: [reports]
+      summary: Flagged events — denied access attempts and after-hours activity
+      parameters:
+        - name: dateFrom
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Start date inclusive, YYYY-MM-DD
+        - name: dateTo
+          in: query
+          required: true
+          schema:
+            type: string
+          description: End date inclusive, YYYY-MM-DD
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+        - name: quietHourStart
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 23
+            default: 0
+          description: Start of quiet hours (0-23)
+        - name: quietHourEnd
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 23
+            default: 5
+          description: End of quiet hours (0-23, inclusive)
+      responses:
+        "200":
+          description: Anomaly report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnomalyReport"
+
   # ─── Dashboard ───────────────────────────────────────────────────────────────
   /dashboard/stats:
     get:
@@ -1556,6 +1752,153 @@ components:
         - tokenConfigured
         - totalEventsPulled
         - storedEventCount
+
+    # ─── Reports ───────────────────────────────────────────────────────────────
+    GateActivityReport:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateActivityRow"
+      required: [rows]
+
+    GateActivityRow:
+      type: object
+      properties:
+        date:
+          type: string
+          description: Truncated date string for the granularity bucket
+        doorName:
+          type: string
+        granted:
+          type: integer
+        denied:
+          type: integer
+        total:
+          type: integer
+      required: [date, doorName, granted, denied, total]
+
+    PeakUsageReport:
+      type: object
+      properties:
+        cells:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeakUsageCell"
+      required: [cells]
+
+    PeakUsageCell:
+      type: object
+      properties:
+        hour:
+          type: integer
+          description: Hour of day (0-23)
+        dayOfWeek:
+          type: integer
+          description: Day of week (0=Sunday, 6=Saturday)
+        count:
+          type: integer
+      required: [hour, dayOfWeek, count]
+
+    CredentialBreakdownReport:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CredentialBreakdownItem"
+      required: [items]
+
+    CredentialBreakdownItem:
+      type: object
+      properties:
+        credentialType:
+          type: string
+        granted:
+          type: integer
+        denied:
+          type: integer
+        total:
+          type: integer
+      required: [credentialType, granted, denied, total]
+
+    ResidentHistoryReport:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResidentHistoryEvent"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+      required: [events, total, limit, offset]
+
+    ResidentHistoryEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: ["integer", "null"]
+        residentName:
+          type: ["string", "null"]
+        siteName:
+          type: string
+        doorName:
+          type: ["string", "null"]
+        eventTimestamp:
+          type: string
+          format: date-time
+        credentialType:
+          type: ["string", "null"]
+        outcome:
+          type: string
+          enum: [granted, denied, error, unknown]
+      required: [id, siteName, eventTimestamp, outcome]
+
+    AnomalyReport:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnomalyItem"
+        deniedCount:
+          type: integer
+        afterHoursCount:
+          type: integer
+      required: [items, deniedCount, afterHoursCount]
+
+    AnomalyItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [denied, after_hours]
+        residentId:
+          type: ["integer", "null"]
+        residentName:
+          type: ["string", "null"]
+        siteName:
+          type: string
+        doorName:
+          type: ["string", "null"]
+        eventTimestamp:
+          type: string
+          format: date-time
+        credentialType:
+          type: ["string", "null"]
+        outcome:
+          type: string
+          enum: [granted, denied, error, unknown]
+      required: [id, type, siteName, eventTimestamp, outcome]
 
     # ─── Dashboard ─────────────────────────────────────────────────────────────
     DashboardStats:

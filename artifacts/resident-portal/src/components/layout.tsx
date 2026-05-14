@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Users, Shield, RefreshCw, Plug } from "lucide-react";
+import { LayoutDashboard, Users, Shield, RefreshCw, Plug, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface LayoutProps {
@@ -14,6 +14,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/residents", label: "Residents", icon: Users },
     { href: "/access-policies", label: "Access Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
+    { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },
   ];
 
