@@ -18,6 +18,7 @@ import BoardReport from "@/pages/reports/board";
 import BridgeSetup from "@/pages/bridge-setup";
 import BoardPortal from "@/pages/board-portal";
 import UsersPage from "@/pages/users";
+import ImportPage from "@/pages/import";
 
 const queryClient = new QueryClient();
 
@@ -76,6 +77,9 @@ function Router() {
       </Route>
       <Route path="/users">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <UsersPage />}
+      </Route>
+      <Route path="/import">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <ImportPage />}
       </Route>
 
       <Route component={NotFound} />

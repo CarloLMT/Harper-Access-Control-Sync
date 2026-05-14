@@ -257,6 +257,45 @@ export interface AssignAccessPolicyBody {
   policyId: number;
 }
 
+export interface UnifiImportCandidate {
+  unifiUserId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  alreadyImported: boolean;
+  /** @nullable */
+  existingResidentId?: number | null;
+}
+
+export interface UnifiImportSitePreview {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  users: UnifiImportCandidate[];
+  /** @nullable */
+  error?: string | null;
+}
+
+export interface ImportResidentEntry {
+  siteId: number;
+  unifiUserId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  unitNumber: string;
+  address: string;
+}
+
+export interface ImportResidentsBody {
+  residents: ImportResidentEntry[];
+}
+
+export interface ImportResidentsResult {
+  imported: number;
+  skipped: number;
+  errors: string[];
+}
+
 export interface UnifiSite {
   id: number;
   name: string;

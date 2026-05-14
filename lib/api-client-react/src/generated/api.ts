@@ -42,6 +42,8 @@ import type {
   GetRecentActivityParams,
   GetResidentHistoryReportParams,
   HealthStatus,
+  ImportResidentsBody,
+  ImportResidentsResult,
   ListAccessEventsParams,
   ListResidentsParams,
   LoginBody,
@@ -60,6 +62,7 @@ import type {
   SyncStatus,
   TriggerEventPull200,
   TriggerLdapRefresh200,
+  UnifiImportSitePreview,
   UnifiPolicy,
   UnifiSite,
   UpdateAccessPolicyBody,
@@ -3486,6 +3489,167 @@ export const useTestSiteConnection = <
   TContext
 > => {
   return useMutation(getTestSiteConnectionMutationOptions(options));
+};
+
+/**
+ * @summary Fetch UniFi users across all active sites for import review
+ */
+export const getGetImportPreviewUrl = () => {
+  return `/api/import/preview`;
+};
+
+export const getImportPreview = async (
+  options?: RequestInit,
+): Promise<UnifiImportSitePreview[]> => {
+  return customFetch<UnifiImportSitePreview[]>(getGetImportPreviewUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetImportPreviewQueryKey = () => {
+  return [`/api/import/preview`] as const;
+};
+
+export const getGetImportPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getImportPreview>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getImportPreview>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetImportPreviewQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getImportPreview>>
+  > = ({ signal }) => getImportPreview({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getImportPreview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetImportPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getImportPreview>>
+>;
+export type GetImportPreviewQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Fetch UniFi users across all active sites for import review
+ */
+
+export function useGetImportPreview<
+  TData = Awaited<ReturnType<typeof getImportPreview>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getImportPreview>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetImportPreviewQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Import selected UniFi users as residents
+ */
+export const getImportResidentsUrl = () => {
+  return `/api/import/residents`;
+};
+
+export const importResidents = async (
+  importResidentsBody: ImportResidentsBody,
+  options?: RequestInit,
+): Promise<ImportResidentsResult> => {
+  return customFetch<ImportResidentsResult>(getImportResidentsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(importResidentsBody),
+  });
+};
+
+export const getImportResidentsMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importResidents>>,
+    TError,
+    { data: BodyType<ImportResidentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof importResidents>>,
+  TError,
+  { data: BodyType<ImportResidentsBody> },
+  TContext
+> => {
+  const mutationKey = ["importResidents"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof importResidents>>,
+    { data: BodyType<ImportResidentsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return importResidents(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImportResidentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof importResidents>>
+>;
+export type ImportResidentsMutationBody = BodyType<ImportResidentsBody>;
+export type ImportResidentsMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Import selected UniFi users as residents
+ */
+export const useImportResidents = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importResidents>>,
+    TError,
+    { data: BodyType<ImportResidentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof importResidents>>,
+  TError,
+  { data: BodyType<ImportResidentsBody> },
+  TContext
+> => {
+  return useMutation(getImportResidentsMutationOptions(options));
 };
 
 /**

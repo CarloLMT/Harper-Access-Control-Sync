@@ -778,6 +778,50 @@ export const TestSiteConnectionResponse = zod.object({
 });
 
 /**
+ * @summary Fetch UniFi users across all active sites for import review
+ */
+export const GetImportPreviewResponseItem = zod.object({
+  siteId: zod.number(),
+  siteName: zod.string(),
+  siteSlug: zod.string(),
+  users: zod.array(
+    zod.object({
+      unifiUserId: zod.string(),
+      firstName: zod.string(),
+      lastName: zod.string(),
+      email: zod.string().optional(),
+      alreadyImported: zod.boolean(),
+      existingResidentId: zod.number().nullish(),
+    }),
+  ),
+  error: zod.string().nullish(),
+});
+export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);
+
+/**
+ * @summary Import selected UniFi users as residents
+ */
+export const ImportResidentsBody = zod.object({
+  residents: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      unifiUserId: zod.string(),
+      firstName: zod.string(),
+      lastName: zod.string(),
+      email: zod.string().optional(),
+      unitNumber: zod.string(),
+      address: zod.string(),
+    }),
+  ),
+});
+
+export const ImportResidentsResponse = zod.object({
+  imported: zod.number(),
+  skipped: zod.number(),
+  errors: zod.array(zod.string()),
+});
+
+/**
  * @summary List access events with optional filters
  */
 export const listAccessEventsQueryLimitDefault = 50;

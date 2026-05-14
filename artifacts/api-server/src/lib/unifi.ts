@@ -182,6 +182,7 @@ export interface UnifiAccessEvent {
 
 export interface UnifiSiteClient {
   slug: string;
+  listUsers(): Promise<UnifiUser[]>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
@@ -208,6 +209,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
   return {
     slug: siteSlug,
+
+    async listUsers(): Promise<UnifiUser[]> {
+      const result = await req<{ data: UnifiUser[] }>("GET", `${ACCESS_API}/users?page_size=1000`);
+      return result.data ?? [];
+    },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       let result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);

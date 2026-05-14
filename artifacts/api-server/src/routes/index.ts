@@ -11,6 +11,7 @@ import eventsRouter from "./events";
 import reportsRouter from "./reports";
 import dashboardRouter from "./dashboard";
 import sitesRouter from "./sites";
+import importRouter from "./import";
 
 const router: IRouter = Router();
 
@@ -34,5 +35,6 @@ router.use(requireStaff, credentialsRouter);
 router.use(requireStaff, accessPoliciesRouter);
 router.use(requireStaff, syncRouter);
 router.use(requireStaff, eventsRouter);
+router.use(requireStaff, importRouter);
 
 export default router;

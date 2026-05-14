@@ -948,6 +948,53 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  # ─── Import ──────────────────────────────────────────────────────────────────
+  /import/preview:
+    get:
+      operationId: getImportPreview
+      tags: [import]
+      summary: Fetch UniFi users across all active sites for import review
+      responses:
+        "200":
+          description: List of importable candidates per site
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnifiImportSitePreview"
+        "500":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /import/residents:
+    post:
+      operationId: importResidents
+      tags: [import]
+      summary: Import selected UniFi users as residents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportResidentsBody"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResidentsResult"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── Events ──────────────────────────────────────────────────────────────────
   /events:
     get:
@@ -1603,6 +1650,100 @@ components:
           type: integer
       required:
         - policyId
+
+    # ─── Import ────────────────────────────────────────────────────────────────
+    UnifiImportCandidate:
+      type: object
+      properties:
+        unifiUserId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        alreadyImported:
+          type: boolean
+        existingResidentId:
+          type: ["integer", "null"]
+      required:
+        - unifiUserId
+        - firstName
+        - lastName
+        - alreadyImported
+
+    UnifiImportSitePreview:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        siteSlug:
+          type: string
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnifiImportCandidate"
+        error:
+          type: ["string", "null"]
+      required:
+        - siteId
+        - siteName
+        - siteSlug
+        - users
+
+    ImportResidentEntry:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        unifiUserId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        unitNumber:
+          type: string
+        address:
+          type: string
+      required:
+        - siteId
+        - unifiUserId
+        - firstName
+        - lastName
+        - unitNumber
+        - address
+
+    ImportResidentsBody:
+      type: object
+      properties:
+        residents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportResidentEntry"
+      required:
+        - residents
+
+    ImportResidentsResult:
+      type: object
+      properties:
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+        - imported
+        - skipped
+        - errors
 
     # ─── UniFi Sites ───────────────────────────────────────────────────────────
     UnifiSite:
