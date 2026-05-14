@@ -1,11 +1,62 @@
+import { useState } from "react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Download, Monitor, Wifi, CheckCircle, AlertTriangle, Zap, Printer } from "lucide-react";
+import { Download, Monitor, Wifi, CheckCircle, AlertTriangle, Zap, Printer, RefreshCw, XCircle, Loader2 } from "lucide-react";
+import { useListSites, useTestSiteConnection } from "@workspace/api-client-react";
+import type { SiteConnectionTest } from "@workspace/api-client-react";
+
+function SiteTestRow({ site }: { site: { id: number; name: string; host: string; port: number; bridgeHost?: string | null; isActive: boolean } }) {
+  const [result, setResult] = useState<SiteConnectionTest | null>(null);
+  const { mutate: testSite, isPending } = useTestSiteConnection({
+    mutation: {
+      onSuccess: (data) => setResult(data),
+      onError: () => setResult({ connected: false, message: "Request failed — is the API server running?", siteId: site.id, siteName: site.name }),
+    },
+  });
+
+  return (
+    <div className="flex items-center gap-3 py-3 border-b last:border-0">
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-medium text-sm">{site.name}</span>
+          {!site.isActive && <Badge variant="outline" className="text-xs">inactive</Badge>}
+        </div>
+        <p className="text-xs text-muted-foreground font-mono truncate">
+          {site.bridgeHost ? `${site.bridgeHost} → ` : ""}{site.host}:{site.port}
+        </p>
+        {result && (
+          <p className={`text-xs mt-1 ${result.connected ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+            {result.message}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {result && (
+          result.connected
+            ? <CheckCircle className="w-4 h-4 text-green-500" />
+            : <XCircle className="w-4 h-4 text-red-500" />
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="gap-1.5"
+          disabled={isPending}
+          onClick={() => testSite({ siteId: site.id })}
+        >
+          {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+          {isPending ? "Testing…" : result ? "Re-test" : "Test"}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export default function BridgeSetup() {
+  const { data: sites, isLoading: sitesLoading } = useListSites();
+
   return (
     <Layout>
       <div className="max-w-2xl space-y-6">
@@ -23,6 +74,33 @@ export default function BridgeSetup() {
             </Button>
           </a>
         </div>
+
+        {/* ── Live connection status ── */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Wifi className="w-4 h-4 text-primary" />
+              Connection Status
+            </CardTitle>
+            <CardDescription>Test each site to confirm the bridge is reachable</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {sitesLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Loading sites…
+              </div>
+            ) : !sites || sites.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-2">No sites configured yet.</p>
+            ) : (
+              <div>
+                {sites.map((site) => (
+                  <SiteTestRow key={site.id} site={site} />
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* ── Quick-start banner ── */}
         <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-900">
