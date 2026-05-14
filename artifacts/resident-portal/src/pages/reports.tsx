@@ -183,9 +183,10 @@ function GateActivityTab({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Entries by Gate</CardTitle>
+          <CardTitle className="text-base">Entries &amp; Exits by Gate</CardTitle>
           <CardDescription>
-            Successful access events (entries) per gate over the selected period
+            Entries = granted access events (credential accepted). Exits are tracked only when a
+            dedicated exit reader is installed on the door — otherwise exits show as 0.
           </CardDescription>
         </CardHeader>
         <CardContent>

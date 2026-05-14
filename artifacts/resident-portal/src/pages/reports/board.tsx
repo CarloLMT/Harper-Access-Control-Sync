@@ -43,9 +43,10 @@ export default function BoardReport() {
   const anomalyItems = anomalyData?.items ?? [];
   const gates = peakData?.gates ?? [];
 
-  const gateTotals = rows.reduce<Record<string, { entries: number; denied: number }>>((acc, r) => {
-    if (!acc[r.doorName]) acc[r.doorName] = { entries: 0, denied: 0 };
+  const gateTotals = rows.reduce<Record<string, { entries: number; exits: number; denied: number }>>((acc, r) => {
+    if (!acc[r.doorName]) acc[r.doorName] = { entries: 0, exits: 0, denied: 0 };
     acc[r.doorName].entries += r.entries;
+    acc[r.doorName].exits += r.exits;
     acc[r.doorName].denied += r.denied;
     return acc;
   }, {});
@@ -138,8 +139,8 @@ export default function BoardReport() {
                 <tr className="bg-gray-50 text-left">
                   <th className="border px-3 py-2">Gate / Door</th>
                   <th className="border px-3 py-2 text-right">Entries</th>
+                  <th className="border px-3 py-2 text-right">Exits¹</th>
                   <th className="border px-3 py-2 text-right">Denied</th>
-                  <th className="border px-3 py-2 text-right">Total</th>
                   <th className="border px-3 py-2 text-right">Entry Rate</th>
                 </tr>
               </thead>
@@ -148,8 +149,10 @@ export default function BoardReport() {
                   <tr key={gate} className="border-b">
                     <td className="border px-3 py-2">{gate}</td>
                     <td className="border px-3 py-2 text-right">{v.entries.toLocaleString()}</td>
+                    <td className="border px-3 py-2 text-right text-gray-400">
+                      {v.exits > 0 ? v.exits.toLocaleString() : "—"}
+                    </td>
                     <td className="border px-3 py-2 text-right">{v.denied.toLocaleString()}</td>
-                    <td className="border px-3 py-2 text-right">{(v.entries + v.denied).toLocaleString()}</td>
                     <td className="border px-3 py-2 text-right">
                       {v.entries + v.denied > 0
                         ? `${Math.round((v.entries / (v.entries + v.denied)) * 100)}%`

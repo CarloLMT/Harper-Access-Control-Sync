@@ -783,7 +783,14 @@ export const GetGateActivityReportResponse = zod.object({
       doorName: zod.string(),
       entries: zod
         .number()
-        .describe("Granted (successful) access events — gate entry count"),
+        .describe(
+          "Granted (successful) access events. UniFi Access logs credential use events — each successful credential read is counted as an entry. True exit counts require a dedicated exit reader configured on the same door; if no exit reader is present, exits are not recorded.\n",
+        ),
+      exits: zod
+        .number()
+        .describe(
+          "Exit events recorded by a dedicated exit reader on this door. Zero when the door has no exit reader configured.\n",
+        ),
       denied: zod.number().describe("Denied access attempts"),
       total: zod.number(),
     }),

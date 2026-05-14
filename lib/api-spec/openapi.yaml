@@ -1773,13 +1773,22 @@ components:
           type: string
         entries:
           type: integer
-          description: Granted (successful) access events — gate entry count
+          description: >
+            Granted (successful) access events. UniFi Access logs credential
+            use events — each successful credential read is counted as an entry.
+            True exit counts require a dedicated exit reader configured on the
+            same door; if no exit reader is present, exits are not recorded.
+        exits:
+          type: integer
+          description: >
+            Exit events recorded by a dedicated exit reader on this door.
+            Zero when the door has no exit reader configured.
         denied:
           type: integer
           description: Denied access attempts
         total:
           type: integer
-      required: [date, doorName, entries, denied, total]
+      required: [date, doorName, entries, exits, denied, total]
 
     PeakUsageReport:
       type: object

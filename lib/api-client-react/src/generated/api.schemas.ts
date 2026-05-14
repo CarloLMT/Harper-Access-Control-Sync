@@ -434,8 +434,12 @@ export interface GateActivityRow {
   /** Truncated date string for the granularity bucket */
   date: string;
   doorName: string;
-  /** Granted (successful) access events — gate entry count */
+  /** Granted (successful) access events. UniFi Access logs credential use events — each successful credential read is counted as an entry. True exit counts require a dedicated exit reader configured on the same door; if no exit reader is present, exits are not recorded.
+   */
   entries: number;
+  /** Exit events recorded by a dedicated exit reader on this door. Zero when the door has no exit reader configured.
+   */
+  exits: number;
   /** Denied access attempts */
   denied: number;
   total: number;

@@ -65,6 +65,8 @@ router.get("/reports/gate-activity", async (req, res): Promise<void> => {
       date: sql<string>`TO_CHAR(date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp}), 'YYYY-MM-DD')`,
       doorName: sql<string>`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
       entries: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
+      // exits require a dedicated exit reader on the door — currently 0 unless hardware supports it
+      exits: sql<number>`0::int`,
       denied: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'denied')::int`,
       total: sql<number>`COUNT(*)::int`,
     })
@@ -226,6 +228,19 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
     return;
   }
 
+  // Build the after-hours hour filter — handle overnight wrap (e.g. 22–5 means >= 22 OR <= 5)
+  const afterHoursHourFilter =
+    quietHourStart > quietHourEnd
+      ? sql`(EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) >= ${quietHourStart} OR EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) <= ${quietHourEnd})`
+      : sql`(EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) >= ${quietHourStart} AND EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) <= ${quietHourEnd})`;
+
+  const deniedConditions = and(...filters.conditions, eq(accessEventsTable.outcome, "denied"))!;
+  const afterHoursConditions = and(
+    ...filters.conditions,
+    eq(accessEventsTable.outcome, "granted"),
+    afterHoursHourFilter,
+  )!;
+
   const selectCols = {
     id: accessEventsTable.id,
     residentId: accessEventsTable.residentId,
@@ -238,13 +253,23 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
     outcome: accessEventsTable.outcome,
   };
 
-  const [deniedRows, afterHoursRows] = await Promise.all([
+  const countCol = { count: sql<number>`COUNT(*)::int` };
+
+  // Run true aggregate counts independently from the display-row limit
+  const [
+    [deniedCountRow],
+    [afterHoursCountRow],
+    deniedRows,
+    afterHoursRows,
+  ] = await Promise.all([
+    db.select(countCol).from(accessEventsTable).where(deniedConditions),
+    db.select(countCol).from(accessEventsTable).where(afterHoursConditions),
     db
       .select(selectCols)
       .from(accessEventsTable)
       .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
       .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
-      .where(and(...filters.conditions, eq(accessEventsTable.outcome, "denied")))
+      .where(deniedConditions)
       .orderBy(desc(accessEventsTable.eventTimestamp))
       .limit(200),
     db
@@ -252,14 +277,7 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
       .from(accessEventsTable)
       .leftJoin(residentsTable, eq(accessEventsTable.residentId, residentsTable.id))
       .innerJoin(unifiSitesTable, eq(accessEventsTable.siteId, unifiSitesTable.id))
-      .where(
-        and(
-          ...filters.conditions,
-          eq(accessEventsTable.outcome, "granted"),
-          sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) >= ${quietHourStart}`,
-          sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp}) <= ${quietHourEnd}`,
-        ),
-      )
+      .where(afterHoursConditions)
       .orderBy(desc(accessEventsTable.eventTimestamp))
       .limit(200),
   ]);
@@ -274,8 +292,8 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
 
   res.json({
     items,
-    deniedCount: deniedRows.length,
-    afterHoursCount: afterHoursRows.length,
+    deniedCount: deniedCountRow?.count ?? 0,
+    afterHoursCount: afterHoursCountRow?.count ?? 0,
   });
 });
 
