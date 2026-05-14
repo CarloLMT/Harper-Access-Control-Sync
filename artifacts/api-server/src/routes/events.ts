@@ -6,6 +6,7 @@ import {
   accessEventsTable,
   pullCursorsTable,
 } from "@workspace/db";
+import { ListAccessEventsQueryParams } from "@workspace/api-zod";
 import { runPullCycle } from "../lib/event-puller";
 
 const router: IRouter = Router();
@@ -59,19 +60,13 @@ router.post("/events/pull", async (req, res): Promise<void> => {
 // ─── GET /events — list access events with optional filters ──────────────────
 
 router.get("/events", async (req, res): Promise<void> => {
-  const {
-    siteSlug,
-    outcome,
-    credentialType,
-    residentId,
-    dateFrom,
-    dateTo,
-    limit: limitStr,
-    offset: offsetStr,
-  } = req.query as Record<string, string | undefined>;
+  const parsed = ListAccessEventsQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
 
-  const limit = Math.min(parseInt(limitStr ?? "50", 10), 500);
-  const offset = parseInt(offsetStr ?? "0", 10);
+  const { siteSlug, outcome, credentialType, residentId, dateFrom, dateTo, limit, offset } = parsed.data;
 
   const conditions = [];
 
@@ -80,7 +75,14 @@ router.get("/events", async (req, res): Promise<void> => {
       .select({ id: unifiSitesTable.id })
       .from(unifiSitesTable)
       .where(eq(unifiSitesTable.slug, siteSlug));
-    if (site) conditions.push(eq(accessEventsTable.siteId, site.id));
+
+    if (!site) {
+      // Requested site slug not found — return empty result set, not all events
+      res.json({ events: [], total: 0, limit, offset });
+      return;
+    }
+
+    conditions.push(eq(accessEventsTable.siteId, site.id));
   }
 
   if (outcome) {
@@ -91,16 +93,16 @@ router.get("/events", async (req, res): Promise<void> => {
     conditions.push(eq(accessEventsTable.credentialType, credentialType));
   }
 
-  if (residentId) {
-    conditions.push(eq(accessEventsTable.residentId, parseInt(residentId, 10)));
+  if (residentId !== undefined) {
+    conditions.push(eq(accessEventsTable.residentId, residentId));
   }
 
   if (dateFrom) {
-    conditions.push(gte(accessEventsTable.eventTimestamp, new Date(dateFrom)));
+    conditions.push(gte(accessEventsTable.eventTimestamp, dateFrom));
   }
 
   if (dateTo) {
-    conditions.push(lte(accessEventsTable.eventTimestamp, new Date(dateTo)));
+    conditions.push(lte(accessEventsTable.eventTimestamp, dateTo));
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
