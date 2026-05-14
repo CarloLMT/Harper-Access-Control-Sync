@@ -1147,6 +1147,9 @@ components:
           type: integer
         tokenEnvKey:
           type: string
+        bridgeHost:
+          type: ["string", "null"]
+          description: Cloudflare Tunnel or ngrok hostname for this site's bridge PC
         isActive:
           type: boolean
         createdAt:
@@ -1291,6 +1294,46 @@ components:
         - failed
         - results
 
+    SiteSyncStatus:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        siteSlug:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        bridgeHost:
+          type: ["string", "null"]
+        tokenConfigured:
+          type: boolean
+        synced:
+          type: integer
+        pending:
+          type: integer
+        error:
+          type: integer
+        notSynced:
+          type: integer
+        lastSyncAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - siteId
+        - siteName
+        - siteSlug
+        - host
+        - port
+        - tokenConfigured
+        - synced
+        - pending
+        - error
+        - notSynced
+
     SyncStatus:
       type: object
       properties:
@@ -1307,12 +1350,17 @@ components:
         lastSyncAt:
           type: ["string", "null"]
           format: date-time
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteSyncStatus"
       required:
         - synced
         - pending
         - error
         - notSynced
         - unifiConnected
+        - sites
 
     UnifiPolicy:
       type: object

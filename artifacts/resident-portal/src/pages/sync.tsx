@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
-import { 
-  useGetSyncStatus, getGetSyncStatusQueryKey,
+import { useState } from "react";
+import {
+  useGetSyncStatus,
+  getGetSyncStatusQueryKey,
   useSyncAllResidents,
   useGetRecentActivity,
-  useTriggerLdapRefresh,
+  useListSites,
+  useTestSiteConnection,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -11,8 +13,275 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefreshCw, ServerCrash, CheckCircle2, AlertCircle, Users, Terminal } from "lucide-react";
+import {
+  RefreshCw,
+  ServerCrash,
+  CheckCircle2,
+  AlertCircle,
+  Wifi,
+  WifiOff,
+  Server,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Terminal,
+  Clock,
+} from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import type { GetSyncStatusQueryResult } from "@workspace/api-client-react";
+
+type SiteSyncStatus = NonNullable<GetSyncStatusQueryResult>["sites"][number];
+
+// ─── Site Health Card ─────────────────────────────────────────────────────────
+
+function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
+  const { toast } = useToast();
+  const testMutation = useTestSiteConnection();
+  const [testResult, setTestResult] = useState<{ connected: boolean; message: string } | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
+
+  const handleTest = async () => {
+    setIsTesting(true);
+    setTestResult(null);
+    try {
+      const result = await testMutation.mutateAsync({ siteId: site.siteId });
+      setTestResult({ connected: result.connected, message: result.message });
+      toast({
+        title: result.connected ? `${site.siteName} — Connected` : `${site.siteName} — Unreachable`,
+        description: result.message,
+        variant: result.connected ? "default" : "destructive",
+      });
+    } catch {
+      setTestResult({ connected: false, message: "Test failed — check bridge connection" });
+      toast({ title: "Connection test failed", variant: "destructive" });
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  const total = site.synced + site.pending + site.error + site.notSynced;
+  const syncPct = total > 0 ? Math.round((site.synced / total) * 100) : 0;
+
+  const connectionStatus =
+    testResult !== null
+      ? testResult.connected
+      : site.tokenConfigured
+        ? null
+        : false;
+
+  return (
+    <Card className="flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Server className="w-4 h-4 text-muted-foreground shrink-0" />
+            <CardTitle className="text-sm font-semibold truncate">{site.siteName}</CardTitle>
+          </div>
+          {connectionStatus === true && (
+            <Badge variant="outline" className="text-green-700 border-green-300 bg-green-50 dark:text-green-400 dark:border-green-700 dark:bg-green-950/20 shrink-0 text-xs">
+              <Wifi className="w-3 h-3 mr-1" /> Online
+            </Badge>
+          )}
+          {connectionStatus === false && (
+            <Badge variant="outline" className="text-red-700 border-red-300 bg-red-50 dark:text-red-400 dark:border-red-700 dark:bg-red-950/20 shrink-0 text-xs">
+              <WifiOff className="w-3 h-3 mr-1" /> Offline
+            </Badge>
+          )}
+          {connectionStatus === null && site.tokenConfigured && (
+            <Badge variant="outline" className="text-muted-foreground shrink-0 text-xs">
+              Not tested
+            </Badge>
+          )}
+        </div>
+        <CardDescription className="text-xs mt-1">
+          {site.host}:{site.port}
+          {site.bridgeHost && (
+            <span className="block text-blue-600 dark:text-blue-400 truncate">
+              via {site.bridgeHost}
+            </span>
+          )}
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="flex-1 space-y-4">
+        {!site.tokenConfigured && (
+          <div className="flex items-start gap-2 text-xs p-2 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>API token not set in Secrets</span>
+          </div>
+        )}
+        {!site.bridgeHost && site.tokenConfigured && (
+          <div className="flex items-start gap-2 text-xs p-2 rounded-md bg-slate-50 text-slate-600 dark:bg-slate-800/30 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+            <Terminal className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>No bridge configured — set bridge URL in site settings</span>
+          </div>
+        )}
+
+        {testResult && (
+          <div className={`text-xs p-2 rounded-md border ${testResult.connected ? "bg-green-50 text-green-800 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-800/50" : "bg-red-50 text-red-800 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-800/50"}`}>
+            {testResult.message}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="text-center">
+            <div className="text-lg font-bold text-green-600 dark:text-green-500">{site.synced}</div>
+            <div className="text-xs text-muted-foreground">Synced</div>
+          </div>
+          <div className="text-center">
+            <div className="text-lg font-bold text-destructive">{site.error}</div>
+            <div className="text-xs text-muted-foreground">Errors</div>
+          </div>
+          <div className="text-center">
+            <div className="text-lg font-bold text-yellow-600 dark:text-yellow-500">{site.pending}</div>
+            <div className="text-xs text-muted-foreground">Pending</div>
+          </div>
+          <div className="text-center">
+            <div className="text-lg font-bold text-muted-foreground">{site.notSynced}</div>
+            <div className="text-xs text-muted-foreground">Not synced</div>
+          </div>
+        </div>
+
+        {total > 0 && (
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Sync progress</span>
+              <span>{syncPct}%</span>
+            </div>
+            <Progress value={syncPct} className="h-1.5" />
+          </div>
+        )}
+
+        {site.lastSyncAt && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock className="w-3 h-3" />
+            <span>Last synced {new Date(site.lastSyncAt).toLocaleString()}</span>
+          </div>
+        )}
+      </CardContent>
+
+      <div className="p-4 pt-0">
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-full text-xs"
+          onClick={handleTest}
+          disabled={isTesting || !site.tokenConfigured}
+        >
+          <Wifi className={`w-3.5 h-3.5 mr-1.5 ${isTesting ? "animate-pulse" : ""}`} />
+          {isTesting ? "Testing…" : "Test Connection"}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+// ─── Cloudflare Tunnel Setup Guide ────────────────────────────────────────────
+
+function CloudflareTunnelGuide() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Card className="border-blue-200 dark:border-blue-800/50">
+      <CardHeader
+        className="pb-3 cursor-pointer select-none"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+            <CardTitle className="text-base">Permanent Bridge Setup — Cloudflare Tunnel</CardTitle>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="text-blue-700 border-blue-300 bg-blue-50 dark:text-blue-400 dark:border-blue-700 dark:bg-blue-950/20 text-xs">
+              One-time setup
+            </Badge>
+            {open ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+          </div>
+        </div>
+        <CardDescription>
+          Run the bridge permanently on the PC at each location — replace ngrok with a free, stable Cloudflare Tunnel
+        </CardDescription>
+      </CardHeader>
+
+      {open && (
+        <CardContent className="space-y-5 pt-0">
+          <div className="rounded-md bg-slate-950 dark:bg-black p-4 font-mono text-xs text-slate-300 space-y-1">
+            <p className="text-slate-500"># Step 1 — Install Cloudflare Tunnel (once per PC)</p>
+            <p className="text-yellow-300">curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg &gt;/dev/null</p>
+            <p className="text-yellow-300">curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo gpg --dearmour -o /usr/share/keyrings/cloudflare-main.gpg</p>
+            <p className="text-yellow-300">sudo apt install cloudflared</p>
+            <br />
+            <p className="text-slate-500"># Step 2 — Authenticate with Cloudflare (browser will open)</p>
+            <p className="text-yellow-300">cloudflared tunnel login</p>
+            <br />
+            <p className="text-slate-500"># Step 3 — Create a named tunnel</p>
+            <p className="text-yellow-300">cloudflared tunnel create harpers-palmetto   <span className="text-slate-500"># for Palmetto PC</span></p>
+            <p className="text-yellow-300">cloudflared tunnel create harpers-pool-barn  <span className="text-slate-500"># for Pool Barn PC</span></p>
+            <br />
+            <p className="text-slate-500"># Step 4 — Download the bridge script</p>
+            <p className="text-yellow-300">mkdir -p ~/resisync-bridge && cd ~/resisync-bridge</p>
+            <p className="text-yellow-300">curl -O https://30d67f48-3768-49c7-a7c3-6fdc7049d0b3-00-1bvoh526v9nxo.janeway.replit.dev/api/sync/download/bridge</p>
+            <p className="text-yellow-300">mv bridge start.js</p>
+            <br />
+            <p className="text-slate-500"># Step 5 — Run the bridge (Palmetto PC example)</p>
+            <p className="text-green-400">node start.js \</p>
+            <p className="text-green-400">  --site palmetto-fabric:192.168.1.1:443 \</p>
+            <p className="text-green-400">  --site palmetto-nvr:192.168.1.107:12445</p>
+            <br />
+            <p className="text-slate-500"># Step 5 — Run the bridge (Pool Barn PC example)</p>
+            <p className="text-green-400">node start.js \</p>
+            <p className="text-green-400">  --site pool-barn-nvr:192.168.2.71:12445 \</p>
+            <p className="text-green-400">  --site pool-barn-fabric:192.168.2.1:443</p>
+            <br />
+            <p className="text-slate-500"># Step 6 — Point Cloudflare Tunnel at the bridge (port 8099)</p>
+            <p className="text-yellow-300">cloudflared tunnel route dns harpers-palmetto bridge.palmetto.harperspreserve.com</p>
+            <p className="text-yellow-300">cloudflared tunnel --url http://localhost:8099 run harpers-palmetto</p>
+            <br />
+            <p className="text-slate-500"># Step 7 — Install as a system service so it restarts on reboot</p>
+            <p className="text-yellow-300">sudo cloudflared service install</p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4 text-sm">
+            <div className="space-y-2">
+              <h4 className="font-semibold">After setup</h4>
+              <ul className="space-y-1.5 text-muted-foreground">
+                <li className="flex gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <span>Update each site's Bridge Host in Settings → Sites with the Cloudflare Tunnel hostname</span>
+                </li>
+                <li className="flex gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <span>Click <strong>Test Connection</strong> on each site card above to verify</span>
+                </li>
+                <li className="flex gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <span>The tunnel URL never changes — no more updating ngrok domains</span>
+                </li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <h4 className="font-semibold">Download bridge script</h4>
+              <p className="text-muted-foreground text-xs">
+                The bridge is a lightweight Node.js proxy — no dependencies except Node.js itself.
+                Drop it on any PC on the HOA network.
+              </p>
+              <a href="/api/sync/download/bridge" download="start.js">
+                <Button size="sm" variant="outline" className="gap-2">
+                  <Download className="w-3.5 h-3.5" />
+                  Download start.js
+                </Button>
+              </a>
+            </div>
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+// ─── Main Sync Center ─────────────────────────────────────────────────────────
 
 export default function SyncCenter() {
   const { toast } = useToast();
@@ -20,191 +289,112 @@ export default function SyncCenter() {
 
   const { data: status, isLoading: isStatusLoading } = useGetSyncStatus();
   const { data: activity, isLoading: isActivityLoading } = useGetRecentActivity({ limit: 20 });
+  const { data: sites, isLoading: isSitesLoading } = useListSites();
   const syncAllMutation = useSyncAllResidents();
-  const ldapRefreshMutation = useTriggerLdapRefresh();
-  const [ldapResult, setLdapResult] = useState<{ ok: boolean; message: string; residentCount?: number } | null>(null);
-  const [ldapLogs, setLdapLogs] = useState<{ lines: string[]; total: number } | null>(null);
-  const [ldapStatus, setLdapStatus] = useState<{ ok: boolean; cachedResidents?: number; cacheAgeMs?: number | null; message?: string } | null>(null);
-  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
 
-  const fetchLdapDiagnostics = useCallback(async () => {
-    setIsLoadingLogs(true);
-    try {
-      const [statusResp, logsResp] = await Promise.all([
-        fetch("/api/sync/ldap-status"),
-        fetch("/api/sync/ldap-logs?n=80"),
-      ]);
-      const statusData = await statusResp.json();
-      const logsData = await logsResp.json();
-      setLdapStatus(statusResp.ok ? { ok: true, ...statusData } : { ok: false, message: statusData.message });
-      setLdapLogs(logsResp.ok && logsData.lines ? logsData : null);
-    } catch {
-      setLdapStatus({ ok: false, message: "LDAP server unreachable" });
-    } finally {
-      setIsLoadingLogs(false);
-    }
-  }, []);
+  const total =
+    (status?.synced ?? 0) +
+    (status?.pending ?? 0) +
+    (status?.error ?? 0) +
+    (status?.notSynced ?? 0);
+  const progressPercent = total > 0 ? ((status?.synced ?? 0) / total) * 100 : 0;
 
-  useEffect(() => {
-    fetchLdapDiagnostics();
-    const interval = setInterval(fetchLdapDiagnostics, 15000);
-    return () => clearInterval(interval);
-  }, [fetchLdapDiagnostics]);
+  const activeSiteCount = sites?.filter((s) => s.isActive).length ?? 0;
 
   const handleBulkSync = async () => {
     try {
-      await syncAllMutation.mutateAsync();
+      const result = await syncAllMutation.mutateAsync();
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
-      toast({ title: "Bulk sync initiated" });
-    } catch (e) {
-      toast({ title: "Failed to start bulk sync", variant: "destructive" });
+      toast({
+        title: `Bulk sync complete`,
+        description: `${result.succeeded} succeeded · ${result.failed} failed · ${result.total} total`,
+      });
+    } catch {
+      toast({ title: "Bulk sync failed", variant: "destructive" });
     }
   };
-
-  const handleLdapRefresh = async () => {
-    setLdapResult(null);
-    try {
-      const result = await ldapRefreshMutation.mutateAsync();
-      setLdapResult(result as { ok: boolean; message: string; residentCount?: number });
-      toast({ title: "Site Manager LDAP refreshed", description: `${result.residentCount ?? 0} residents ready for UniFi sync` });
-    } catch (e) {
-      setLdapResult({ ok: false, message: "Could not reach LDAP server — is the bridge running?" });
-      toast({ title: "LDAP refresh failed", variant: "destructive" });
-    }
-  };
-
-  const total = (status?.synced || 0) + (status?.pending || 0) + (status?.error || 0) + (status?.notSynced || 0);
-  const progressPercent = total > 0 ? ((status?.synced || 0) / total) * 100 : 0;
 
   return (
     <Layout>
       <div className="space-y-6 max-w-5xl mx-auto">
+        {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
-          <h1 className="text-3xl font-bold tracking-tight">Sync Center</h1>
-          <div className="flex items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Sync Center</h1>
+            <p className="text-muted-foreground text-sm mt-1">
+              Push resident data to all UniFi Access consoles simultaneously
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
             {isStatusLoading ? (
               <Skeleton className="h-6 w-32" />
             ) : status?.unifiConnected ? (
               <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 border border-green-200 dark:border-green-800/50" data-testid="status-unifi-connected">
-                <CheckCircle2 className="w-4 h-4 mr-2" /> UniFi Connected
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+                {activeSiteCount} {activeSiteCount === 1 ? "Site" : "Sites"} Active
               </span>
             ) : (
               <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-destructive/10 text-destructive border border-destructive/20" data-testid="status-unifi-disconnected">
-                <ServerCrash className="w-4 h-4 mr-2" /> UniFi Disconnected
+                <ServerCrash className="w-4 h-4 mr-2" /> No Sites Configured
               </span>
             )}
-            <Button 
-              onClick={handleBulkSync} 
+            <Button
+              onClick={handleBulkSync}
               disabled={syncAllMutation.isPending || !status?.unifiConnected}
               className="min-w-[140px]"
               data-testid="btn-bulk-sync"
             >
-              <RefreshCw className={`w-4 h-4 mr-2 ${syncAllMutation.isPending ? 'animate-spin' : ''}`} />
-              {syncAllMutation.isPending ? "Syncing..." : "Sync All Data"}
+              <RefreshCw className={`w-4 h-4 mr-2 ${syncAllMutation.isPending ? "animate-spin" : ""}`} />
+              {syncAllMutation.isPending ? "Syncing…" : "Sync All Data"}
             </Button>
           </div>
         </div>
 
-        {/* Site Manager LDAP sync card */}
-        <Card className="border-blue-200 dark:border-blue-800/50 bg-blue-50/50 dark:bg-blue-950/20">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                <CardTitle className="text-base">Site Manager People Sync</CardTitle>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleLdapRefresh}
-                disabled={ldapRefreshMutation.isPending}
-                className="border-blue-300 text-blue-700 hover:bg-blue-100 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-900/30"
-                data-testid="btn-ldap-refresh"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${ldapRefreshMutation.isPending ? "animate-spin" : ""}`} />
-                {ldapRefreshMutation.isPending ? "Refreshing…" : "Force Refresh"}
-              </Button>
+        {/* Site Health Panel */}
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+            Controller Health
+          </h2>
+          {isSitesLoading || isStatusLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <Card key={i}>
+                  <CardHeader className="pb-3">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-24 mt-1" />
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-4 w-full" />
+                  </CardContent>
+                </Card>
+              ))}
             </div>
-            <CardDescription>
-              Push residents to UniFi Site Manager via LDAP directory sync
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {ldapResult ? (
-              <div className={`flex items-start gap-2 text-sm p-3 rounded-md ${ldapResult.ok ? "bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300" : "bg-destructive/10 text-destructive"}`}>
-                {ldapResult.ok ? <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> : <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />}
-                <span>
-                  {ldapResult.ok
-                    ? `${ldapResult.residentCount ?? 0} residents refreshed — UniFi will sync on its next poll`
-                    : ldapResult.message}
-                </span>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Click <strong>Force Refresh</strong> to clear the LDAP cache so UniFi Site Manager picks up the latest resident list immediately on its next scheduled sync.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+          ) : status?.sites && status.sites.length > 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {status.sites.map((site) => (
+                <SiteHealthCard key={site.siteId} site={site} />
+              ))}
+            </div>
+          ) : (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                <Server className="w-10 h-10 text-muted-foreground mb-3" />
+                <p className="font-medium">No active sites configured</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Add UniFi controller sites in Settings to enable multi-site sync.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
 
-        {/* LDAP Diagnostics card */}
-        <Card className="border-slate-200 dark:border-slate-700">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Terminal className="w-5 h-5 text-slate-600 dark:text-slate-400" />
-                <CardTitle className="text-base">LDAP Server Diagnostics</CardTitle>
-              </div>
-              <div className="flex items-center gap-2">
-                {ldapStatus && (
-                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${ldapStatus.ok ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${ldapStatus.ok ? "bg-green-500" : "bg-red-500"}`} />
-                    {ldapStatus.ok ? `Online · ${ldapStatus.cachedResidents ?? 0} residents cached` : "Offline"}
-                  </span>
-                )}
-                <Button size="sm" variant="ghost" onClick={fetchLdapDiagnostics} disabled={isLoadingLogs} className="h-7 px-2">
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLogs ? "animate-spin" : ""}`} />
-                </Button>
-              </div>
-            </div>
-            <CardDescription>
-              Live log from the LDAP directory server — shows exactly what UniFi sends when it queries for people
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="bg-slate-950 dark:bg-black rounded-md p-3 h-56 overflow-auto font-mono text-xs text-slate-300 space-y-0.5">
-              {!ldapLogs && !ldapStatus && (
-                <p className="text-slate-500 italic">Loading…</p>
-              )}
-              {ldapStatus && !ldapStatus.ok && (
-                <p className="text-red-400">⚠ {ldapStatus.message ?? "LDAP server not reachable — is it running on the PC?"}</p>
-              )}
-              {ldapLogs?.lines.length === 0 && ldapStatus?.ok && (
-                <p className="text-slate-500 italic">No log entries yet — trigger a sync in Site Manager to see activity here</p>
-              )}
-              {ldapLogs?.lines.map((line, i) => {
-                const isSearch = line.includes("SEARCH");
-                const isBind = line.includes("BIND");
-                const isError = line.includes("error") || line.includes("FAIL") || line.includes("threw");
-                const isSent = line.includes("sent ");
-                return (
-                  <div key={i} className={`leading-relaxed ${isError ? "text-red-400" : isSent ? "text-green-400" : isSearch ? "text-yellow-300" : isBind ? "text-blue-400" : "text-slate-400"}`}>
-                    {line}
-                  </div>
-                );
-              })}
-            </div>
-            {ldapLogs && ldapLogs.total > 80 && (
-              <p className="text-xs text-muted-foreground mt-1.5">Showing last 80 of {ldapLogs.total} entries</p>
-            )}
-          </CardContent>
-        </Card>
-
+        {/* Overall Sync Health + Activity Log */}
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Sync Health Overview</CardTitle>
-              <CardDescription>Current synchronization state with UniFi Access</CardDescription>
+              <CardTitle>Overall Sync Health</CardTitle>
+              <CardDescription>Resident synchronisation state across all sites</CardDescription>
             </CardHeader>
             <CardContent>
               {isStatusLoading ? (
@@ -222,29 +412,45 @@ export default function SyncCenter() {
                     </div>
                     <Progress value={progressPercent} className="h-2.5" />
                   </div>
-                  
+
                   <div className="grid grid-cols-2 gap-4 pt-2">
                     <div className="bg-card border rounded-lg p-4 flex flex-col items-center justify-center text-center">
-                      <span className="text-3xl font-bold text-green-600 dark:text-green-500">{status?.synced || 0}</span>
-                      <span className="text-sm font-medium text-muted-foreground mt-1">Successfully Synced</span>
+                      <span className="text-3xl font-bold text-green-600 dark:text-green-500">
+                        {status?.synced ?? 0}
+                      </span>
+                      <span className="text-sm font-medium text-muted-foreground mt-1">
+                        Successfully Synced
+                      </span>
                     </div>
                     <div className="bg-card border rounded-lg p-4 flex flex-col items-center justify-center text-center">
-                      <span className="text-3xl font-bold text-destructive">{status?.error || 0}</span>
-                      <span className="text-sm font-medium text-muted-foreground mt-1">Sync Errors</span>
+                      <span className="text-3xl font-bold text-destructive">
+                        {status?.error ?? 0}
+                      </span>
+                      <span className="text-sm font-medium text-muted-foreground mt-1">
+                        Sync Errors
+                      </span>
                     </div>
                     <div className="bg-card border rounded-lg p-4 flex flex-col items-center justify-center text-center">
-                      <span className="text-3xl font-bold text-yellow-600 dark:text-yellow-500">{status?.pending || 0}</span>
-                      <span className="text-sm font-medium text-muted-foreground mt-1">Pending Sync</span>
+                      <span className="text-3xl font-bold text-yellow-600 dark:text-yellow-500">
+                        {status?.pending ?? 0}
+                      </span>
+                      <span className="text-sm font-medium text-muted-foreground mt-1">
+                        Pending Sync
+                      </span>
                     </div>
                     <div className="bg-card border rounded-lg p-4 flex flex-col items-center justify-center text-center">
-                      <span className="text-3xl font-bold text-muted-foreground">{status?.notSynced || 0}</span>
-                      <span className="text-sm font-medium text-muted-foreground mt-1">Not Synced</span>
+                      <span className="text-3xl font-bold text-muted-foreground">
+                        {status?.notSynced ?? 0}
+                      </span>
+                      <span className="text-sm font-medium text-muted-foreground mt-1">
+                        Not Synced
+                      </span>
                     </div>
                   </div>
-                  
+
                   {status?.lastSyncAt && (
-                    <div className="text-sm text-center text-muted-foreground mt-4">
-                      Last successful bulk sync: {new Date(status.lastSyncAt).toLocaleString()}
+                    <div className="text-sm text-center text-muted-foreground">
+                      Last sync: {new Date(status.lastSyncAt).toLocaleString()}
                     </div>
                   )}
                 </div>
@@ -255,46 +461,66 @@ export default function SyncCenter() {
           <Card className="flex flex-col h-[500px]">
             <CardHeader>
               <CardTitle>Sync Log</CardTitle>
-              <CardDescription>Recent synchronization events and errors</CardDescription>
+              <CardDescription>Recent synchronisation events</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 overflow-auto pr-4">
               {isActivityLoading ? (
                 <div className="space-y-4">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex gap-3"><Skeleton className="h-8 w-8 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" /></div></div>
+                    <div key={i} className="flex gap-3">
+                      <Skeleton className="h-8 w-8 rounded-full" />
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-3 w-1/2" />
+                      </div>
+                    </div>
                   ))}
                 </div>
-              ) : activity?.length === 0 ? (
+              ) : !activity || activity.filter((a) => a.action === "synced" || a.action === "sync_failed").length === 0 ? (
                 <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
                   No recent sync activity
                 </div>
               ) : (
                 <div className="space-y-4 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-300 before:to-transparent">
-                  {activity?.filter(a => a.action === 'synced' || a.action === 'sync_failed').map((log, index) => (
-                    <div key={log.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active" data-testid={`sync-log-${log.id}`}>
-                      <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-slate-300 group-[.is-active]:bg-emerald-500 text-slate-500 group-[.is-active]:text-emerald-50 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2">
-                        {log.status === 'success' ? (
-                          <CheckCircle2 className="w-5 h-5 text-white" />
-                        ) : (
-                          <AlertCircle className="w-5 h-5 text-destructive" />
-                        )}
-                      </div>
-                      <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] bg-card p-4 rounded border shadow-sm">
-                        <div className="flex items-center justify-between space-x-2 mb-1">
-                          <div className="font-bold text-slate-900 dark:text-slate-100">{log.entityName}</div>
-                          <time className="text-xs font-medium text-muted-foreground">{new Date(log.createdAt).toLocaleTimeString()}</time>
+                  {activity
+                    .filter((a) => a.action === "synced" || a.action === "sync_failed")
+                    .map((log) => (
+                      <div
+                        key={log.id}
+                        className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active"
+                        data-testid={`sync-log-${log.id}`}
+                      >
+                        <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-slate-300 group-[.is-active]:bg-emerald-500 text-slate-500 group-[.is-active]:text-emerald-50 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2">
+                          {log.status === "success" ? (
+                            <CheckCircle2 className="w-5 h-5 text-white" />
+                          ) : (
+                            <AlertCircle className="w-5 h-5 text-destructive" />
+                          )}
                         </div>
-                        <div className="text-sm text-slate-500 dark:text-slate-400">
-                          {log.message || (log.status === 'success' ? 'Synced successfully' : 'Sync failed')}
+                        <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] bg-card p-4 rounded border shadow-sm">
+                          <div className="flex items-center justify-between space-x-2 mb-1">
+                            <div className="font-bold text-slate-900 dark:text-slate-100">
+                              {log.entityName}
+                            </div>
+                            <time className="text-xs font-medium text-muted-foreground">
+                              {new Date(log.createdAt).toLocaleTimeString()}
+                            </time>
+                          </div>
+                          <div className="text-sm text-slate-500 dark:text-slate-400">
+                            {log.message ||
+                              (log.status === "success" ? "Synced successfully" : "Sync failed")}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               )}
             </CardContent>
           </Card>
         </div>
+
+        {/* Cloudflare Tunnel Setup Guide */}
+        <CloudflareTunnelGuide />
       </div>
     </Layout>
   );

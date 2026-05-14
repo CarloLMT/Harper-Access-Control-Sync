@@ -264,6 +264,11 @@ export interface UnifiSite {
   host: string;
   port: number;
   tokenEnvKey: string;
+  /**
+   * Cloudflare Tunnel or ngrok hostname for this site's bridge PC
+   * @nullable
+   */
+  bridgeHost?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -334,6 +339,23 @@ export interface BulkSyncResult {
   results: SyncResult[];
 }
 
+export interface SiteSyncStatus {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  host: string;
+  port: number;
+  /** @nullable */
+  bridgeHost?: string | null;
+  tokenConfigured: boolean;
+  synced: number;
+  pending: number;
+  error: number;
+  notSynced: number;
+  /** @nullable */
+  lastSyncAt?: string | null;
+}
+
 export interface SyncStatus {
   synced: number;
   pending: number;
@@ -342,6 +364,7 @@ export interface SyncStatus {
   unifiConnected: boolean;
   /** @nullable */
   lastSyncAt?: string | null;
+  sites: SiteSyncStatus[];
 }
 
 export interface UnifiPolicy {

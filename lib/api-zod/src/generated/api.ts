@@ -223,6 +223,12 @@ export const ListResidentSiteAccessResponseItem = zod.object({
     host: zod.string(),
     port: zod.number(),
     tokenEnvKey: zod.string(),
+    bridgeHost: zod
+      .string()
+      .nullish()
+      .describe(
+        "Cloudflare Tunnel or ngrok hostname for this site's bridge PC",
+      ),
     isActive: zod.boolean(),
     createdAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
@@ -526,6 +532,22 @@ export const GetSyncStatusResponse = zod.object({
   notSynced: zod.number(),
   unifiConnected: zod.boolean(),
   lastSyncAt: zod.coerce.date().nullish(),
+  sites: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      siteName: zod.string(),
+      siteSlug: zod.string(),
+      host: zod.string(),
+      port: zod.number(),
+      bridgeHost: zod.string().nullish(),
+      tokenConfigured: zod.boolean(),
+      synced: zod.number(),
+      pending: zod.number(),
+      error: zod.number(),
+      notSynced: zod.number(),
+      lastSyncAt: zod.coerce.date().nullish(),
+    }),
+  ),
 });
 
 /**
@@ -559,6 +581,10 @@ export const ListSitesResponseItem = zod.object({
   host: zod.string(),
   port: zod.number(),
   tokenEnvKey: zod.string(),
+  bridgeHost: zod
+    .string()
+    .nullish()
+    .describe("Cloudflare Tunnel or ngrok hostname for this site's bridge PC"),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -594,6 +620,10 @@ export const GetSiteResponse = zod.object({
   host: zod.string(),
   port: zod.number(),
   tokenEnvKey: zod.string(),
+  bridgeHost: zod
+    .string()
+    .nullish()
+    .describe("Cloudflare Tunnel or ngrok hostname for this site's bridge PC"),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -622,6 +652,10 @@ export const UpdateSiteResponse = zod.object({
   host: zod.string(),
   port: zod.number(),
   tokenEnvKey: zod.string(),
+  bridgeHost: zod
+    .string()
+    .nullish()
+    .describe("Cloudflare Tunnel or ngrok hostname for this site's bridge PC"),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
