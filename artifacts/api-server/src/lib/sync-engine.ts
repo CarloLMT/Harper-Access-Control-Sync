@@ -32,6 +32,164 @@ export interface ResidentSyncResult {
   siteResults: SiteSyncOutcome[];
 }
 
+// ─── Upsert a per-site account row ───────────────────────────────────────────
+
+async function upsertAccountRow(
+  residentId: number,
+  siteId: number,
+  unifiUserId: string | null,
+  status: "synced" | "error" | "not_synced" | "pending",
+  syncError: string | null,
+  syncedAt?: Date,
+) {
+  const [existing] = await db
+    .select({ id: residentUnifiAccountsTable.id })
+    .from(residentUnifiAccountsTable)
+    .where(
+      and(
+        eq(residentUnifiAccountsTable.residentId, residentId),
+        eq(residentUnifiAccountsTable.siteId, siteId),
+      ),
+    );
+
+  if (existing) {
+    await db
+      .update(residentUnifiAccountsTable)
+      .set({
+        ...(unifiUserId !== null ? { unifiUserId } : {}),
+        syncStatus: status,
+        syncError,
+        ...(syncedAt ? { syncedAt } : {}),
+      })
+      .where(eq(residentUnifiAccountsTable.id, existing.id));
+  } else {
+    await db.insert(residentUnifiAccountsTable).values({
+      residentId,
+      siteId,
+      ...(unifiUserId !== null ? { unifiUserId } : {}),
+      syncStatus: status,
+      syncError,
+      ...(syncedAt ? { syncedAt } : {}),
+    });
+  }
+}
+
+// ─── Single-site sync (called in parallel via Promise.allSettled) ─────────────
+
+type SiteRow = typeof unifiSitesTable.$inferSelect;
+type ResidentRow = typeof residentsTable.$inferSelect;
+
+async function syncResidentToSite(
+  resident: ResidentRow,
+  site: SiteRow,
+  vehicles: { licensePlate: string }[],
+  creds: { type: string; pinValue: string | null; nfcToken: string | null }[],
+  policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
+  log: Logger,
+): Promise<SiteSyncOutcome> {
+  const token = process.env[site.tokenEnvKey];
+
+  if (!token) {
+    const errorMsg = `API token not configured (env: ${site.tokenEnvKey})`;
+    await upsertAccountRow(resident.id, site.id, null, "error", errorMsg);
+    return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errorMsg };
+  }
+
+  const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+
+  // Look up existing per-site account (never fall back to resident.unifiUserId — that's legacy)
+  const [existing] = await db
+    .select()
+    .from(residentUnifiAccountsTable)
+    .where(
+      and(
+        eq(residentUnifiAccountsTable.residentId, resident.id),
+        eq(residentUnifiAccountsTable.siteId, site.id),
+      ),
+    );
+
+  try {
+    const unifiUserId = await client.syncResident({
+      unifiUserId: existing?.unifiUserId ?? null,
+      firstName: resident.firstName,
+      lastName: resident.lastName,
+      email: resident.email,
+      phone: resident.phone ?? "",
+      role: resident.role,
+    });
+
+    const syncedAt = new Date();
+    await upsertAccountRow(resident.id, site.id, unifiUserId, "synced", null, syncedAt);
+
+    const warnings: string[] = [];
+
+    if (vehicles.length > 0) {
+      try {
+        await client.assignLicensePlates(unifiUserId, vehicles.map((v) => v.licensePlate));
+      } catch (err) {
+        warnings.push(`LPR: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, err }, "License plate sync failed (non-fatal)");
+      }
+    }
+
+    for (const cred of creds) {
+      if (cred.type === "pin" && cred.pinValue) {
+        try {
+          await client.assignPinToUser(unifiUserId, cred.pinValue);
+        } catch (err) {
+          warnings.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
+          log.warn({ site: site.slug, unifiUserId, err }, "PIN sync failed (non-fatal)");
+        }
+      }
+      if (cred.type === "nfc" && cred.nfcToken) {
+        try {
+          await client.assignNfcToUser(unifiUserId, cred.nfcToken);
+        } catch (err) {
+          warnings.push(`NFC: ${err instanceof Error ? err.message : String(err)}`);
+          log.warn({ site: site.slug, unifiUserId, err }, "NFC sync failed (non-fatal)");
+        }
+      }
+    }
+
+    for (const { policy } of policyRows) {
+      if (policy.unifiPolicyId) {
+        try {
+          await client.assignPolicyToUser(unifiUserId, policy.unifiPolicyId);
+        } catch (err) {
+          warnings.push(`Policy ${policy.name}: ${err instanceof Error ? err.message : String(err)}`);
+          log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
+        }
+      }
+    }
+
+    log.info({ site: site.slug, unifiUserId }, "Site sync complete");
+    return {
+      siteId: site.id,
+      siteName: site.name,
+      siteSlug: site.slug,
+      success: true,
+      unifiUserId,
+      message: warnings.length > 0 ? `Synced (warnings: ${warnings.join("; ")})` : "Synced",
+    };
+  } catch (err) {
+    const siteErr = err instanceof Error ? err.message : String(err);
+    const isBridgeMissing = siteErr.includes("Unknown site:") || siteErr.includes("token not configured");
+
+    if (isBridgeMissing) {
+      const msg = `Bridge not running for ${site.name}`;
+      await upsertAccountRow(resident.id, site.id, null, "not_synced", msg);
+      log.warn({ site: site.slug }, "Site bridge not connected (soft warning)");
+      return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: msg };
+    }
+
+    await upsertAccountRow(resident.id, site.id, null, "error", siteErr);
+    log.error({ site: site.slug, err }, "Site sync failed");
+    return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: siteErr };
+  }
+}
+
+// ─── Main export — syncs resident to all active sites in parallel ─────────────
+
 export async function syncResidentFull(
   residentId: number,
   log: Logger = rootLogger,
@@ -53,289 +211,42 @@ export async function syncResidentFull(
       .update(residentsTable)
       .set({ syncStatus: "error", syncError: "No active UniFi sites configured", syncedAt })
       .where(eq(residentsTable.id, residentId));
-    return {
-      success: false,
-      residentId,
-      unifiUserId: null,
-      message: "No active UniFi sites configured",
-      syncedAt,
-      siteResults: [],
-    };
+    return { success: false, residentId, unifiUserId: null, message: "No active UniFi sites configured", syncedAt, siteResults: [] };
   }
 
-  const vehicles = await db
-    .select()
-    .from(vehiclesTable)
-    .where(eq(vehiclesTable.residentId, residentId));
-  const creds = await db
-    .select()
-    .from(credentialsTable)
-    .where(eq(credentialsTable.residentId, residentId));
-  const policyRows = await db
-    .select({ policy: accessPoliciesTable })
-    .from(residentAccessPoliciesTable)
-    .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
-    .where(eq(residentAccessPoliciesTable.residentId, residentId));
+  const [vehicles, creds, policyRows] = await Promise.all([
+    db.select({ licensePlate: vehiclesTable.licensePlate }).from(vehiclesTable).where(eq(vehiclesTable.residentId, residentId)),
+    db.select().from(credentialsTable).where(eq(credentialsTable.residentId, residentId)),
+    db
+      .select({ policy: accessPoliciesTable })
+      .from(residentAccessPoliciesTable)
+      .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
+      .where(eq(residentAccessPoliciesTable.residentId, residentId)),
+  ]);
 
-  await db
-    .update(residentsTable)
-    .set({ syncStatus: "pending" })
-    .where(eq(residentsTable.id, residentId));
+  // Mark resident as pending before parallel fan-out
+  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, residentId));
 
-  const siteResults: SiteSyncOutcome[] = [];
-  const allWarnings: string[] = [];
-  let primaryUnifiUserId: string | null = null;
-  let atLeastOneSuccess = false;
-  let allFailed = true;
+  // ── Parallel fan-out ───────────────────────────────────────────────────────
+  const settled = await Promise.allSettled(
+    sites.map((site) => syncResidentToSite(resident, site, vehicles, creds, policyRows, log)),
+  );
 
-  for (const site of sites) {
-    const token = process.env[site.tokenEnvKey];
+  const siteResults: SiteSyncOutcome[] = settled.map((r, i) => {
+    if (r.status === "fulfilled") return r.value;
+    const site = sites[i];
+    const errMsg = r.reason instanceof Error ? r.reason.message : String(r.reason);
+    upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch(() => {});
+    return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg };
+  });
 
-    if (!token) {
-      const errorMsg = `API token not configured (env: ${site.tokenEnvKey})`;
-      const [existing] = await db
-        .select()
-        .from(residentUnifiAccountsTable)
-        .where(
-          and(
-            eq(residentUnifiAccountsTable.residentId, residentId),
-            eq(residentUnifiAccountsTable.siteId, site.id),
-          ),
-        );
-      if (existing) {
-        await db
-          .update(residentUnifiAccountsTable)
-          .set({ syncStatus: "error", syncError: errorMsg })
-          .where(
-            and(
-              eq(residentUnifiAccountsTable.residentId, residentId),
-              eq(residentUnifiAccountsTable.siteId, site.id),
-            ),
-          );
-      } else {
-        await db.insert(residentUnifiAccountsTable).values({
-          residentId,
-          siteId: site.id,
-          syncStatus: "error",
-          syncError: errorMsg,
-        });
-      }
-      allWarnings.push(`${site.name}: token not configured`);
-      siteResults.push({
-        siteId: site.id,
-        siteName: site.name,
-        siteSlug: site.slug,
-        success: false,
-        unifiUserId: null,
-        message: errorMsg,
-      });
-      continue;
-    }
-
-    const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
-
-    try {
-      const [existing] = await db
-        .select()
-        .from(residentUnifiAccountsTable)
-        .where(
-          and(
-            eq(residentUnifiAccountsTable.residentId, residentId),
-            eq(residentUnifiAccountsTable.siteId, site.id),
-          ),
-        );
-
-      const existingUnifiId =
-        existing?.unifiUserId ?? (site.slug === "palmetto-fabric" ? resident.unifiUserId : null);
-
-      const unifiUserId = await client.syncResident({
-        unifiUserId: existingUnifiId ?? null,
-        firstName: resident.firstName,
-        lastName: resident.lastName,
-        email: resident.email,
-        phone: resident.phone ?? "",
-        role: resident.role,
-      });
-
-      const syncedAt = new Date();
-      if (existing) {
-        await db
-          .update(residentUnifiAccountsTable)
-          .set({ unifiUserId, syncStatus: "synced", syncError: null, syncedAt })
-          .where(
-            and(
-              eq(residentUnifiAccountsTable.residentId, residentId),
-              eq(residentUnifiAccountsTable.siteId, site.id),
-            ),
-          );
-      } else {
-        await db.insert(residentUnifiAccountsTable).values({
-          residentId,
-          siteId: site.id,
-          unifiUserId,
-          syncStatus: "synced",
-          syncedAt,
-        });
-      }
-
-      if (!primaryUnifiUserId || site.slug === "palmetto-fabric") {
-        primaryUnifiUserId = unifiUserId;
-      }
-      atLeastOneSuccess = true;
-      allFailed = false;
-
-      // Sync license plates (non-fatal)
-      if (vehicles.length > 0) {
-        try {
-          await client.assignLicensePlates(
-            unifiUserId,
-            vehicles.map((v) => v.licensePlate),
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          allWarnings.push(`${site.name} LPR: ${msg}`);
-          log.warn({ site: site.slug, unifiUserId, err }, "License plate sync failed (non-fatal)");
-        }
-      }
-
-      // Sync PINs (non-fatal)
-      for (const cred of creds) {
-        if (cred.type === "pin" && cred.pinValue) {
-          try {
-            await client.assignPinToUser(unifiUserId, cred.pinValue);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            allWarnings.push(`${site.name} PIN: ${msg}`);
-            log.warn({ site: site.slug, unifiUserId, err }, "PIN sync failed (non-fatal)");
-          }
-        }
-      }
-
-      // Sync NFC cards (non-fatal)
-      for (const cred of creds) {
-        if (cred.type === "nfc" && cred.nfcToken) {
-          try {
-            await client.assignNfcToUser(unifiUserId, cred.nfcToken);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            allWarnings.push(`${site.name} NFC: ${msg}`);
-            log.warn({ site: site.slug, unifiUserId, err }, "NFC sync failed (non-fatal)");
-          }
-        }
-      }
-
-      // Sync access policies (non-fatal)
-      for (const { policy } of policyRows) {
-        if (policy.unifiPolicyId) {
-          try {
-            await client.assignPolicyToUser(unifiUserId, policy.unifiPolicyId);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            allWarnings.push(`${site.name} policy ${policy.name}: ${msg}`);
-            log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
-          }
-        }
-      }
-
-      siteResults.push({
-        siteId: site.id,
-        siteName: site.name,
-        siteSlug: site.slug,
-        success: true,
-        unifiUserId,
-        message: "Synced",
-      });
-      log.info({ site: site.slug, unifiUserId }, "Site sync complete");
-    } catch (err) {
-      const siteErr = err instanceof Error ? err.message : String(err);
-      const isBridgeNotConnected =
-        siteErr.includes("Unknown site:") || siteErr.includes("token not configured");
-
-      if (isBridgeNotConnected) {
-        const notConnectedMsg = `Bridge not running for ${site.name}`;
-        allWarnings.push(`${site.name}: bridge not connected`);
-        log.warn({ site: site.slug }, "Site bridge not connected (soft warning)");
-        const [existing] = await db
-          .select()
-          .from(residentUnifiAccountsTable)
-          .where(
-            and(
-              eq(residentUnifiAccountsTable.residentId, residentId),
-              eq(residentUnifiAccountsTable.siteId, site.id),
-            ),
-          );
-        if (existing) {
-          await db
-            .update(residentUnifiAccountsTable)
-            .set({ syncStatus: "not_synced", syncError: notConnectedMsg })
-            .where(
-              and(
-                eq(residentUnifiAccountsTable.residentId, residentId),
-                eq(residentUnifiAccountsTable.siteId, site.id),
-              ),
-            );
-        } else {
-          await db.insert(residentUnifiAccountsTable).values({
-            residentId,
-            siteId: site.id,
-            syncStatus: "not_synced",
-            syncError: notConnectedMsg,
-          });
-        }
-        siteResults.push({
-          siteId: site.id,
-          siteName: site.name,
-          siteSlug: site.slug,
-          success: false,
-          unifiUserId: null,
-          message: notConnectedMsg,
-        });
-      } else {
-        allWarnings.push(`${site.name}: ${siteErr}`);
-        log.error({ site: site.slug, err }, "Site sync failed");
-        const [existing] = await db
-          .select()
-          .from(residentUnifiAccountsTable)
-          .where(
-            and(
-              eq(residentUnifiAccountsTable.residentId, residentId),
-              eq(residentUnifiAccountsTable.siteId, site.id),
-            ),
-          );
-        if (existing) {
-          await db
-            .update(residentUnifiAccountsTable)
-            .set({ syncStatus: "error", syncError: siteErr })
-            .where(
-              and(
-                eq(residentUnifiAccountsTable.residentId, residentId),
-                eq(residentUnifiAccountsTable.siteId, site.id),
-              ),
-            );
-        } else {
-          await db.insert(residentUnifiAccountsTable).values({
-            residentId,
-            siteId: site.id,
-            syncStatus: "error",
-            syncError: siteErr,
-          });
-        }
-        allFailed = allFailed && true;
-        siteResults.push({
-          siteId: site.id,
-          siteName: site.name,
-          siteSlug: site.slug,
-          success: false,
-          unifiUserId: null,
-          message: siteErr,
-        });
-      }
-    }
-  }
-
+  const successes = siteResults.filter((r) => r.success);
+  const atLeastOneSuccess = successes.length > 0;
+  const primaryUnifiUserId = successes[0]?.unifiUserId ?? null;
   const syncedAt = new Date();
-  const overallStatus = allFailed ? "error" : "synced";
-  const overallError = allWarnings.length > 0 ? allWarnings.join("; ") : null;
+  const overallStatus = atLeastOneSuccess ? "synced" : "error";
+  const failWarnings = siteResults.filter((r) => !r.success).map((r) => `${r.siteName}: ${r.message}`);
+  const overallError = failWarnings.length > 0 ? failWarnings.join("; ") : null;
 
   await db
     .update(residentsTable)
@@ -361,8 +272,8 @@ export async function syncResidentFull(
     residentId,
     unifiUserId: primaryUnifiUserId,
     message:
-      allWarnings.length > 0
-        ? `Synced to ${sites.length} site(s) (warnings: ${allWarnings.join("; ")})`
+      failWarnings.length > 0
+        ? `Synced to ${successes.length}/${sites.length} site(s) (${failWarnings.join("; ")})`
         : `Resident synced to ${sites.length} UniFi site(s)`,
     syncedAt,
     siteResults,

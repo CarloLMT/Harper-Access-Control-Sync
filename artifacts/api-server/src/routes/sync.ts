@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray } from "drizzle-orm";
+import { eq, or, and, inArray, notInArray } from "drizzle-orm";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable } from "@workspace/db";
 import { syncResidentFull } from "../lib/sync-engine";
 
@@ -8,18 +8,19 @@ const router: IRouter = Router();
 // ─── GET /sync/status — global + per-site counts ─────────────────────────────
 
 router.get("/sync/status", async (_req, res): Promise<void> => {
-  const residents = await db
-    .select({ syncStatus: residentsTable.syncStatus, syncedAt: residentsTable.syncedAt })
+  const allResidents = await db
+    .select({ id: residentsTable.id, syncStatus: residentsTable.syncStatus, syncedAt: residentsTable.syncedAt })
     .from(residentsTable);
 
-  const counts = { synced: 0, pending: 0, error: 0, notSynced: 0 };
+  const totalResidents = allResidents.length;
+  const globalCounts = { synced: 0, pending: 0, error: 0, notSynced: 0 };
   let lastSyncAt: Date | null = null;
 
-  for (const r of residents) {
-    if (r.syncStatus === "synced") counts.synced++;
-    else if (r.syncStatus === "pending") counts.pending++;
-    else if (r.syncStatus === "error") counts.error++;
-    else counts.notSynced++;
+  for (const r of allResidents) {
+    if (r.syncStatus === "synced") globalCounts.synced++;
+    else if (r.syncStatus === "pending") globalCounts.pending++;
+    else if (r.syncStatus === "error") globalCounts.error++;
+    else globalCounts.notSynced++;
 
     if (r.syncedAt && (!lastSyncAt || r.syncedAt > lastSyncAt)) {
       lastSyncAt = r.syncedAt;
@@ -36,13 +37,18 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
     sites.map(async (site) => {
       const accounts = await db
         .select({
+          residentId: residentUnifiAccountsTable.residentId,
           syncStatus: residentUnifiAccountsTable.syncStatus,
           syncedAt: residentUnifiAccountsTable.syncedAt,
         })
         .from(residentUnifiAccountsTable)
         .where(eq(residentUnifiAccountsTable.siteId, site.id));
 
-      const siteCounts = { synced: 0, pending: 0, error: 0, notSynced: 0 };
+      // Residents with no account row for this site are not_synced
+      const accountedResidentIds = new Set(accounts.map((a) => a.residentId));
+      const missingCount = allResidents.filter((r) => !accountedResidentIds.has(r.id)).length;
+
+      const siteCounts = { synced: 0, pending: 0, error: 0, notSynced: missingCount };
       let siteLastSyncAt: Date | null = null;
 
       for (const a of accounts) {
@@ -73,7 +79,7 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
   );
 
   res.json({
-    ...counts,
+    ...globalCounts,
     unifiConnected: siteStatuses.some((s) => s.tokenConfigured),
     lastSyncAt,
     sites: siteStatuses,
@@ -83,10 +89,10 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
 // ─── POST /sync/residents — bulk sync all residents with any unsynced site ───
 
 router.post("/sync/residents", async (req, res): Promise<void> => {
-  // Residents needing sync: global status is pending/error/not_synced OR any
-  // per-site account for an active controller is still in error/not_synced/pending.
-  // The second condition catches residents who succeeded at one site but failed at
-  // another (global status would be "synced" but a site still needs attention).
+  // A resident needs syncing if ANY of these is true:
+  //   (a) their global syncStatus is pending/error/not_synced
+  //   (b) they have a per-site account row with status error/not_synced/pending
+  //   (c) they have NO per-site account row for one or more active sites
 
   const activeSites = await db
     .select({ id: unifiSitesTable.id })
@@ -94,51 +100,79 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     .where(eq(unifiSitesTable.isActive, true));
   const activeSiteIds = activeSites.map((s) => s.id);
 
-  const globalPendingRows = await db
-    .select({ id: residentsTable.id })
-    .from(residentsTable)
-    .where(
-      or(
-        eq(residentsTable.syncStatus, "pending"),
-        eq(residentsTable.syncStatus, "error"),
-        eq(residentsTable.syncStatus, "not_synced"),
-      ),
-    );
+  const allResidentIds = (await db.select({ id: residentsTable.id }).from(residentsTable)).map((r) => r.id);
 
-  const perSiteFailedRows =
+  // (a) Globally pending/error/not_synced
+  const globalPendingIds = (
+    await db
+      .select({ id: residentsTable.id })
+      .from(residentsTable)
+      .where(
+        or(
+          eq(residentsTable.syncStatus, "pending"),
+          eq(residentsTable.syncStatus, "error"),
+          eq(residentsTable.syncStatus, "not_synced"),
+        ),
+      )
+  ).map((r) => r.id);
+
+  // (b) Per-site error/not_synced/pending rows
+  const perSiteFailedIds =
     activeSiteIds.length > 0
-      ? await db
-          .select({ residentId: residentUnifiAccountsTable.residentId })
-          .from(residentUnifiAccountsTable)
-          .where(
-            and(
-              inArray(residentUnifiAccountsTable.siteId, activeSiteIds),
-              or(
-                eq(residentUnifiAccountsTable.syncStatus, "error"),
-                eq(residentUnifiAccountsTable.syncStatus, "not_synced"),
-                eq(residentUnifiAccountsTable.syncStatus, "pending"),
+      ? (
+          await db
+            .select({ residentId: residentUnifiAccountsTable.residentId })
+            .from(residentUnifiAccountsTable)
+            .where(
+              and(
+                inArray(residentUnifiAccountsTable.siteId, activeSiteIds),
+                or(
+                  eq(residentUnifiAccountsTable.syncStatus, "error"),
+                  eq(residentUnifiAccountsTable.syncStatus, "not_synced"),
+                  eq(residentUnifiAccountsTable.syncStatus, "pending"),
+                ),
               ),
-            ),
-          )
+            )
+        ).map((a) => a.residentId)
       : [];
 
-  const allIds = [
-    ...new Set([
-      ...globalPendingRows.map((r) => r.id),
-      ...perSiteFailedRows.map((a) => a.residentId),
-    ]),
+  // (c) Residents missing a row for at least one active site
+  // For each active site, find residents without an account row for that site.
+  const missingRowIds: number[] = [];
+  for (const siteId of activeSiteIds) {
+    const accountedIds = (
+      await db
+        .select({ residentId: residentUnifiAccountsTable.residentId })
+        .from(residentUnifiAccountsTable)
+        .where(eq(residentUnifiAccountsTable.siteId, siteId))
+    ).map((a) => a.residentId);
+
+    const accountedSet = new Set(accountedIds);
+    const missing = allResidentIds.filter((id) => !accountedSet.has(id));
+    missingRowIds.push(...missing);
+  }
+
+  const needsSyncIds = [
+    ...new Set([...globalPendingIds, ...perSiteFailedIds, ...missingRowIds]),
   ];
 
-  const pending =
-    allIds.length > 0
-      ? await db.select().from(residentsTable).where(inArray(residentsTable.id, allIds))
+  const pendingResidents =
+    needsSyncIds.length > 0
+      ? await db.select().from(residentsTable).where(inArray(residentsTable.id, needsSyncIds))
       : [];
 
-  const results = [];
+  const results: {
+    success: boolean;
+    residentId: number;
+    unifiUserId: string | null;
+    message: string;
+    syncedAt: Date;
+    siteResults: unknown[];
+  }[] = [];
   let succeeded = 0;
   let failed = 0;
 
-  for (const resident of pending) {
+  for (const resident of pendingResidents) {
     try {
       const result = await syncResidentFull(resident.id, req.log);
       results.push({
@@ -147,6 +181,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
         unifiUserId: result.unifiUserId,
         message: result.message,
         syncedAt: result.syncedAt,
+        siteResults: result.siteResults,
       });
       if (result.success) succeeded++;
       else failed++;
@@ -157,12 +192,12 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
         .update(residentsTable)
         .set({ syncStatus: "error", syncError: message, syncedAt })
         .where(eq(residentsTable.id, resident.id));
-      results.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt });
+      results.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt, siteResults: [] });
       failed++;
     }
   }
 
-  res.json({ total: pending.length, succeeded, failed, results });
+  res.json({ total: pendingResidents.length, succeeded, failed, results });
 });
 
 // ─── Legacy LDAP/bridge pass-through endpoints (kept for backward compat) ────

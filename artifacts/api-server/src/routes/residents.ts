@@ -262,6 +262,7 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
     unifiUserId: result.unifiUserId,
     message: result.message,
     syncedAt: result.syncedAt,
+    siteResults: result.siteResults,
   });
 });
 
