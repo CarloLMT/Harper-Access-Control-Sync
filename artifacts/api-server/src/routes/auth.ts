@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   RunSetupBody,
   LoginBody,
@@ -228,6 +228,24 @@ router.patch("/auth/users/:id", requireStaff, async (req, res): Promise<void> =>
     return;
   }
 
+  // Guard: prevent deactivating the last active staff account
+  if (isActive === false) {
+    const [target] = await db
+      .select({ role: usersTable.role })
+      .from(usersTable)
+      .where(eq(usersTable.id, id));
+    if (target?.role === "staff") {
+      const [{ count }] = await db
+        .select({ count: sql<number>`COUNT(*)::int` })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "staff"), eq(usersTable.isActive, true)));
+      if (count <= 1) {
+        res.status(409).json({ error: "Cannot deactivate the last active staff account" });
+        return;
+      }
+    }
+  }
+
   const update: Record<string, unknown> = {};
   if (password) update["passwordHash"] = await hashPassword(password);
   if (displayName !== undefined) update["displayName"] = displayName;
@@ -253,6 +271,22 @@ router.delete("/auth/users/:id", requireStaff, async (req, res): Promise<void> =
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid user ID" });
     return;
+  }
+
+  // Guard: prevent deleting the last active staff account
+  const [target] = await db
+    .select({ role: usersTable.role, isActive: usersTable.isActive })
+    .from(usersTable)
+    .where(eq(usersTable.id, id));
+  if (target?.role === "staff" && target.isActive) {
+    const [{ count }] = await db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(usersTable)
+      .where(and(eq(usersTable.role, "staff"), eq(usersTable.isActive, true)));
+    if (count <= 1) {
+      res.status(409).json({ error: "Cannot delete the last active staff account" });
+      return;
+    }
   }
 
   const [deleted] = await db
