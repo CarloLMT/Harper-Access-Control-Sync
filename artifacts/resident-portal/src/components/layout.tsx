@@ -1,13 +1,25 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Users, Shield, RefreshCw, Plug, BarChart3 } from "lucide-react";
+import {
+  LayoutDashboard,
+  Users,
+  Shield,
+  RefreshCw,
+  Plug,
+  BarChart3,
+  UserCog,
+  LogOut,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/auth-context";
+import { Button } from "@/components/ui/button";
 
 interface LayoutProps {
   children: React.ReactNode;
 }
 
 export function Layout({ children }: LayoutProps) {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
+  const { user, logout } = useAuth();
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -16,7 +28,13 @@ export function Layout({ children }: LayoutProps) {
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },
+    { href: "/users", label: "Users", icon: UserCog },
   ];
+
+  async function handleLogout() {
+    await logout();
+    navigate("/login");
+  }
 
   return (
     <div className="flex min-h-screen bg-muted/40">
@@ -44,12 +62,37 @@ export function Layout({ children }: LayoutProps) {
             </Link>
           ))}
         </nav>
+        <div className="p-4 border-t space-y-2">
+          <div className="px-3 py-1">
+            <div className="text-xs text-muted-foreground">Signed in as</div>
+            <div className="text-sm font-medium truncate">{user?.displayName ?? user?.username}</div>
+            <div className="text-xs text-muted-foreground capitalize">{user?.role}</div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full justify-start gap-2"
+            onClick={() => void handleLogout()}
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </Button>
+        </div>
       </aside>
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
         <div className="h-14 border-b bg-card flex items-center px-6 md:px-8 shadow-sm justify-between">
           <div className="font-medium md:hidden text-lg">ResiSync Ops</div>
+          <div className="hidden md:block" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 md:hidden"
+            onClick={() => void handleLogout()}
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
         </div>
         <div className="flex-1 p-6 md:p-8 overflow-auto">
           {children}

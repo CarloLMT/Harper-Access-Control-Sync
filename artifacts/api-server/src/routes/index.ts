@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
+import { requireAuth, requireStaff } from "../middleware/auth";
 import healthRouter from "./health";
+import authRouter from "./auth";
 import residentsRouter from "./residents";
 import vehiclesRouter from "./vehicles";
 import credentialsRouter from "./credentials";
@@ -12,15 +14,23 @@ import sitesRouter from "./sites";
 
 const router: IRouter = Router();
 
+// ─── Public routes (no auth required) ────────────────────────────────────────
 router.use(healthRouter);
-router.use(residentsRouter);
-router.use(vehiclesRouter);
-router.use(credentialsRouter);
-router.use(accessPoliciesRouter);
-router.use(syncRouter);
-router.use(eventsRouter);
+router.use(authRouter);
+
+// ─── Auth required (board or staff) ──────────────────────────────────────────
+router.use(requireAuth);
+
 router.use(reportsRouter);
 router.use(dashboardRouter);
-router.use(sitesRouter);
+
+// ─── Staff-only routes ────────────────────────────────────────────────────────
+router.use(requireStaff, residentsRouter);
+router.use(requireStaff, vehiclesRouter);
+router.use(requireStaff, credentialsRouter);
+router.use(requireStaff, accessPoliciesRouter);
+router.use(requireStaff, syncRouter);
+router.use(requireStaff, eventsRouter);
+router.use(requireStaff, sitesRouter);
 
 export default router;

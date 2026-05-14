@@ -28,6 +28,8 @@ tags:
     description: HOA stakeholder reports — gate activity, peak usage, credential breakdown, resident history, anomalies
   - name: dashboard
     description: Dashboard and analytics
+  - name: auth
+    description: Authentication, session management, and portal user management
 
 paths:
   /healthz:
@@ -42,6 +44,188 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── Auth ────────────────────────────────────────────────────────────────────
+  /auth/setup-needed:
+    get:
+      operationId: getSetupNeeded
+      tags: [auth]
+      summary: Check if first-run setup is needed (no users exist yet)
+      responses:
+        "200":
+          description: Setup status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupStatus"
+
+  /auth/setup:
+    post:
+      operationId: runSetup
+      tags: [auth]
+      summary: Create the initial staff account (only works when no users exist)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupBody"
+      responses:
+        "201":
+          description: First staff account created and logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "409":
+          description: Setup already completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Logged in — session cookie set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out and clear the session cookie
+      responses:
+        "200":
+          description: Logged out
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get the currently authenticated user
+      responses:
+        "200":
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/users:
+    get:
+      operationId: listPortalUsers
+      tags: [auth]
+      summary: List all portal users (staff only)
+      responses:
+        "200":
+          description: List of portal users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PortalUser"
+
+    post:
+      operationId: createPortalUser
+      tags: [auth]
+      summary: Create a portal user (staff only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePortalUserBody"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalUser"
+        "409":
+          description: Username already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/users/{id}:
+    patch:
+      operationId: updatePortalUser
+      tags: [auth]
+      summary: Update a portal user — password, display name, or active status (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePortalUserBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalUser"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deletePortalUser
+      tags: [auth]
+      summary: Delete a portal user (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   # ─── Residents ───────────────────────────────────────────────────────────────
   /residents:
@@ -2010,3 +2194,112 @@ components:
         - action
         - status
         - createdAt
+
+    # ─── Auth schemas ──────────────────────────────────────────────────────────
+
+    SetupStatus:
+      type: object
+      properties:
+        setupNeeded:
+          type: boolean
+      required:
+        - setupNeeded
+
+    SetupBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        displayName:
+          type: string
+      required:
+        - username
+        - password
+        - displayName
+
+    LoginBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+
+    AuthUser:
+      type: object
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [staff, board]
+      required:
+        - userId
+        - username
+        - displayName
+        - role
+
+    PortalUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [staff, board]
+        isActive:
+          type: boolean
+        lastLoginAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - username
+        - displayName
+        - role
+        - isActive
+        - createdAt
+
+    CreatePortalUserBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [staff, board]
+      required:
+        - username
+        - password
+        - displayName
+        - role
+
+    UpdatePortalUserBody:
+      type: object
+      properties:
+        password:
+          type: string
+        displayName:
+          type: string
+        isActive:
+          type: boolean

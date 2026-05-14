@@ -616,6 +616,75 @@ export interface ActivityLog {
   createdAt: string;
 }
 
+export interface SetupStatus {
+  setupNeeded: boolean;
+}
+
+export interface SetupBody {
+  username: string;
+  password: string;
+  displayName: string;
+}
+
+export interface LoginBody {
+  username: string;
+  password: string;
+}
+
+export type AuthUserRole = (typeof AuthUserRole)[keyof typeof AuthUserRole];
+
+export const AuthUserRole = {
+  staff: "staff",
+  board: "board",
+} as const;
+
+export interface AuthUser {
+  userId: number;
+  username: string;
+  displayName: string;
+  role: AuthUserRole;
+}
+
+export type PortalUserRole =
+  (typeof PortalUserRole)[keyof typeof PortalUserRole];
+
+export const PortalUserRole = {
+  staff: "staff",
+  board: "board",
+} as const;
+
+export interface PortalUser {
+  id: number;
+  username: string;
+  displayName: string;
+  role: PortalUserRole;
+  isActive: boolean;
+  /** @nullable */
+  lastLoginAt?: string | null;
+  createdAt: string;
+}
+
+export type CreatePortalUserBodyRole =
+  (typeof CreatePortalUserBodyRole)[keyof typeof CreatePortalUserBodyRole];
+
+export const CreatePortalUserBodyRole = {
+  staff: "staff",
+  board: "board",
+} as const;
+
+export interface CreatePortalUserBody {
+  username: string;
+  password: string;
+  displayName: string;
+  role: CreatePortalUserBodyRole;
+}
+
+export interface UpdatePortalUserBody {
+  password?: string;
+  displayName?: string;
+  isActive?: boolean;
+}
+
 export type ListResidentsParams = {
   /**
    * Search by name, email, phone, or unit

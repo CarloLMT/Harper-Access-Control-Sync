@@ -1,9 +1,12 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import NotFound from "@/pages/not-found";
 
+import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Residents from "@/pages/residents";
 import NewResident from "@/pages/residents/new";
@@ -13,21 +16,68 @@ import SyncCenter from "@/pages/sync";
 import Reports from "@/pages/reports";
 import BoardReport from "@/pages/reports/board";
 import BridgeSetup from "@/pages/bridge-setup";
+import BoardPortal from "@/pages/board-portal";
+import UsersPage from "@/pages/users";
 
 const queryClient = new QueryClient();
 
+function AuthRedirect({ to }: { to: string }) {
+  const [, navigate] = useLocation();
+  useEffect(() => { navigate(to); }, [navigate, to]);
+  return null;
+}
+
 function Router() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-muted/40">
+        <div className="text-muted-foreground text-sm">Loading…</div>
+      </div>
+    );
+  }
+
   return (
     <Switch>
-      <Route path="/" component={Dashboard} />
-      <Route path="/residents" component={Residents} />
-      <Route path="/residents/new" component={NewResident} />
-      <Route path="/residents/:id" component={ResidentDetail} />
-      <Route path="/access-policies" component={AccessPolicies} />
-      <Route path="/sync" component={SyncCenter} />
-      <Route path="/reports" component={Reports} />
+      {/* Always accessible */}
+      <Route path="/login" component={Login} />
       <Route path="/reports/board" component={BoardReport} />
-      <Route path="/bridge-setup" component={BridgeSetup} />
+
+      {/* Board-only routes */}
+      <Route path="/board">
+        {user?.role === "board" ? <BoardPortal /> : <AuthRedirect to={user ? "/" : "/login"} />}
+      </Route>
+
+      {/* Staff-only routes */}
+      <Route path="/">
+        {!user ? <AuthRedirect to="/login" /> : user.role === "board" ? <AuthRedirect to="/board" /> : <Dashboard />}
+      </Route>
+      <Route path="/residents">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <Residents />}
+      </Route>
+      <Route path="/residents/new">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <NewResident />}
+      </Route>
+      <Route path="/residents/:id">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <ResidentDetail />}
+      </Route>
+      <Route path="/access-policies">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <AccessPolicies />}
+      </Route>
+      <Route path="/sync">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <SyncCenter />}
+      </Route>
+      <Route path="/reports">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <Reports />}
+      </Route>
+      <Route path="/bridge-setup">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <BridgeSetup />}
+      </Route>
+      <Route path="/users">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <UsersPage />}
+      </Route>
+
       <Route component={NotFound} />
     </Switch>
   );
@@ -37,9 +87,11 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
+        <AuthProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+        </AuthProvider>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

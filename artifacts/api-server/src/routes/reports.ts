@@ -173,7 +173,11 @@ router.get("/reports/resident-history", async (req, res): Promise<void> => {
     return;
   }
 
-  const { dateFrom, dateTo, siteSlug, search, residentId, limit, offset } = parsed.data;
+  const isBoard = req.authUser?.role === "board";
+  const { dateFrom, dateTo, siteSlug, residentId, limit, offset } = parsed.data;
+  // Board users cannot search by resident name (would leak PII via timing)
+  const search = isBoard ? undefined : parsed.data.search;
+
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
   if (!filters.ok) {
     res.status(filters.status).json({ error: filters.error });
@@ -193,13 +197,17 @@ router.get("/reports/resident-history", async (req, res): Promise<void> => {
 
   const where = and(...conditions);
 
+  // Board users see anonymized resident identifier instead of full name
+  const residentNameExpr = isBoard
+    ? sql<string | null>`'Resident #' || ${accessEventsTable.residentId}::text`
+    : sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`;
+
   const [events, [{ total }]] = await Promise.all([
     db
       .select({
         id: accessEventsTable.id,
         residentId: accessEventsTable.residentId,
-        residentName:
-          sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`,
+        residentName: residentNameExpr,
         siteName: unifiSitesTable.name,
         doorName: accessEventsTable.doorName,
         eventTimestamp: accessEventsTable.eventTimestamp,
@@ -233,6 +241,7 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
     return;
   }
 
+  const isBoard = req.authUser?.role === "board";
   const { dateFrom, dateTo, siteSlug, quietHourStart, quietHourEnd } = parsed.data;
   const filters = await resolveFilters(siteSlug, dateFrom, dateTo);
   if (!filters.ok) {
@@ -253,11 +262,15 @@ router.get("/reports/anomalies", async (req, res): Promise<void> => {
     afterHoursHourFilter,
   )!;
 
+  // Board users see anonymized resident identifier instead of full name
+  const residentNameExpr = isBoard
+    ? sql<string | null>`'Resident #' || ${accessEventsTable.residentId}::text`
+    : sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`;
+
   const selectCols = {
     id: accessEventsTable.id,
     residentId: accessEventsTable.residentId,
-    residentName:
-      sql<string | null>`${residentsTable.firstName} || ' ' || ${residentsTable.lastName}`,
+    residentName: residentNameExpr,
     siteName: unifiSitesTable.name,
     doorName: accessEventsTable.doorName,
     eventTimestamp: accessEventsTable.eventTimestamp,

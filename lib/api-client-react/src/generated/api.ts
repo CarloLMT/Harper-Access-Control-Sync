@@ -22,9 +22,11 @@ import type {
   ActivityLog,
   AnomalyReport,
   AssignAccessPolicyBody,
+  AuthUser,
   BulkSyncResult,
   CreateAccessPolicyBody,
   CreateCredentialBody,
+  CreatePortalUserBody,
   CreateResidentBody,
   CreateUnifiSiteBody,
   CreateVehicleBody,
@@ -42,12 +44,16 @@ import type {
   HealthStatus,
   ListAccessEventsParams,
   ListResidentsParams,
+  LoginBody,
   PeakUsageReport,
+  PortalUser,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
   ResidentHistoryReport,
   ResidentSiteAccess,
+  SetupBody,
+  SetupStatus,
   SiteConnectionTest,
   SitePullStatus,
   SyncResult,
@@ -57,6 +63,7 @@ import type {
   UnifiPolicy,
   UnifiSite,
   UpdateAccessPolicyBody,
+  UpdatePortalUserBody,
   UpdateResidentBody,
   UpdateUnifiSiteBody,
   UpdateVehicleBody,
@@ -146,6 +153,727 @@ export function useHealthCheck<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Check if first-run setup is needed (no users exist yet)
+ */
+export const getGetSetupNeededUrl = () => {
+  return `/api/auth/setup-needed`;
+};
+
+export const getSetupNeeded = async (
+  options?: RequestInit,
+): Promise<SetupStatus> => {
+  return customFetch<SetupStatus>(getGetSetupNeededUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSetupNeededQueryKey = () => {
+  return [`/api/auth/setup-needed`] as const;
+};
+
+export const getGetSetupNeededQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSetupNeeded>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSetupNeeded>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSetupNeededQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSetupNeeded>>> = ({
+    signal,
+  }) => getSetupNeeded({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSetupNeeded>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSetupNeededQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSetupNeeded>>
+>;
+export type GetSetupNeededQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Check if first-run setup is needed (no users exist yet)
+ */
+
+export function useGetSetupNeeded<
+  TData = Awaited<ReturnType<typeof getSetupNeeded>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSetupNeeded>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSetupNeededQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create the initial staff account (only works when no users exist)
+ */
+export const getRunSetupUrl = () => {
+  return `/api/auth/setup`;
+};
+
+export const runSetup = async (
+  setupBody: SetupBody,
+  options?: RequestInit,
+): Promise<AuthUser> => {
+  return customFetch<AuthUser>(getRunSetupUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(setupBody),
+  });
+};
+
+export const getRunSetupMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runSetup>>,
+    TError,
+    { data: BodyType<SetupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof runSetup>>,
+  TError,
+  { data: BodyType<SetupBody> },
+  TContext
+> => {
+  const mutationKey = ["runSetup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof runSetup>>,
+    { data: BodyType<SetupBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return runSetup(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RunSetupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof runSetup>>
+>;
+export type RunSetupMutationBody = BodyType<SetupBody>;
+export type RunSetupMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create the initial staff account (only works when no users exist)
+ */
+export const useRunSetup = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runSetup>>,
+    TError,
+    { data: BodyType<SetupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof runSetup>>,
+  TError,
+  { data: BodyType<SetupBody> },
+  TContext
+> => {
+  return useMutation(getRunSetupMutationOptions(options));
+};
+
+/**
+ * @summary Log in with username and password
+ */
+export const getLoginUrl = () => {
+  return `/api/auth/login`;
+};
+
+export const login = async (
+  loginBody: LoginBody,
+  options?: RequestInit,
+): Promise<AuthUser> => {
+  return customFetch<AuthUser>(getLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(loginBody),
+  });
+};
+
+export const getLoginMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof login>>,
+    TError,
+    { data: BodyType<LoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof login>>,
+  TError,
+  { data: BodyType<LoginBody> },
+  TContext
+> => {
+  const mutationKey = ["login"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof login>>,
+    { data: BodyType<LoginBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return login(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof login>>
+>;
+export type LoginMutationBody = BodyType<LoginBody>;
+export type LoginMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Log in with username and password
+ */
+export const useLogin = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof login>>,
+    TError,
+    { data: BodyType<LoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof login>>,
+  TError,
+  { data: BodyType<LoginBody> },
+  TContext
+> => {
+  return useMutation(getLoginMutationOptions(options));
+};
+
+/**
+ * @summary Log out and clear the session cookie
+ */
+export const getLogoutUrl = () => {
+  return `/api/auth/logout`;
+};
+
+export const logout = async (options?: RequestInit): Promise<void> => {
+  return customFetch<void>(getLogoutUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getLogoutMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["logout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof logout>>,
+    void
+  > = () => {
+    return logout(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LogoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof logout>>
+>;
+
+export type LogoutMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Log out and clear the session cookie
+ */
+export const useLogout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getLogoutMutationOptions(options));
+};
+
+/**
+ * @summary Get the currently authenticated user
+ */
+export const getGetMeUrl = () => {
+  return `/api/auth/me`;
+};
+
+export const getMe = async (options?: RequestInit): Promise<AuthUser> => {
+  return customFetch<AuthUser>(getGetMeUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMeQueryKey = () => {
+  return [`/api/auth/me`] as const;
+};
+
+export const getGetMeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMeQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMe>>> = ({
+    signal,
+  }) => getMe({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMe>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>;
+export type GetMeQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get the currently authenticated user
+ */
+
+export function useGetMe<
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMeQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all portal users (staff only)
+ */
+export const getListPortalUsersUrl = () => {
+  return `/api/auth/users`;
+};
+
+export const listPortalUsers = async (
+  options?: RequestInit,
+): Promise<PortalUser[]> => {
+  return customFetch<PortalUser[]>(getListPortalUsersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListPortalUsersQueryKey = () => {
+  return [`/api/auth/users`] as const;
+};
+
+export const getListPortalUsersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPortalUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPortalUsers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListPortalUsersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listPortalUsers>>> = ({
+    signal,
+  }) => listPortalUsers({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPortalUsers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPortalUsersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPortalUsers>>
+>;
+export type ListPortalUsersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all portal users (staff only)
+ */
+
+export function useListPortalUsers<
+  TData = Awaited<ReturnType<typeof listPortalUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPortalUsers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPortalUsersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a portal user (staff only)
+ */
+export const getCreatePortalUserUrl = () => {
+  return `/api/auth/users`;
+};
+
+export const createPortalUser = async (
+  createPortalUserBody: CreatePortalUserBody,
+  options?: RequestInit,
+): Promise<PortalUser> => {
+  return customFetch<PortalUser>(getCreatePortalUserUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createPortalUserBody),
+  });
+};
+
+export const getCreatePortalUserMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPortalUser>>,
+    TError,
+    { data: BodyType<CreatePortalUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createPortalUser>>,
+  TError,
+  { data: BodyType<CreatePortalUserBody> },
+  TContext
+> => {
+  const mutationKey = ["createPortalUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createPortalUser>>,
+    { data: BodyType<CreatePortalUserBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createPortalUser(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreatePortalUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createPortalUser>>
+>;
+export type CreatePortalUserMutationBody = BodyType<CreatePortalUserBody>;
+export type CreatePortalUserMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create a portal user (staff only)
+ */
+export const useCreatePortalUser = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPortalUser>>,
+    TError,
+    { data: BodyType<CreatePortalUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createPortalUser>>,
+  TError,
+  { data: BodyType<CreatePortalUserBody> },
+  TContext
+> => {
+  return useMutation(getCreatePortalUserMutationOptions(options));
+};
+
+/**
+ * @summary Update a portal user — password, display name, or active status (staff only)
+ */
+export const getUpdatePortalUserUrl = (id: number) => {
+  return `/api/auth/users/${id}`;
+};
+
+export const updatePortalUser = async (
+  id: number,
+  updatePortalUserBody: UpdatePortalUserBody,
+  options?: RequestInit,
+): Promise<PortalUser> => {
+  return customFetch<PortalUser>(getUpdatePortalUserUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updatePortalUserBody),
+  });
+};
+
+export const getUpdatePortalUserMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePortalUser>>,
+    TError,
+    { id: number; data: BodyType<UpdatePortalUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updatePortalUser>>,
+  TError,
+  { id: number; data: BodyType<UpdatePortalUserBody> },
+  TContext
+> => {
+  const mutationKey = ["updatePortalUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updatePortalUser>>,
+    { id: number; data: BodyType<UpdatePortalUserBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updatePortalUser(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdatePortalUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updatePortalUser>>
+>;
+export type UpdatePortalUserMutationBody = BodyType<UpdatePortalUserBody>;
+export type UpdatePortalUserMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a portal user — password, display name, or active status (staff only)
+ */
+export const useUpdatePortalUser = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePortalUser>>,
+    TError,
+    { id: number; data: BodyType<UpdatePortalUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updatePortalUser>>,
+  TError,
+  { id: number; data: BodyType<UpdatePortalUserBody> },
+  TContext
+> => {
+  return useMutation(getUpdatePortalUserMutationOptions(options));
+};
+
+/**
+ * @summary Delete a portal user (staff only)
+ */
+export const getDeletePortalUserUrl = (id: number) => {
+  return `/api/auth/users/${id}`;
+};
+
+export const deletePortalUser = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeletePortalUserUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeletePortalUserMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePortalUser>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePortalUser>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deletePortalUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePortalUser>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deletePortalUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeletePortalUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePortalUser>>
+>;
+
+export type DeletePortalUserMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a portal user (staff only)
+ */
+export const useDeletePortalUser = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePortalUser>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deletePortalUser>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeletePortalUserMutationOptions(options));
+};
 
 /**
  * @summary List all residents with optional search/filter

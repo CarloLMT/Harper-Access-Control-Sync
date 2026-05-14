@@ -503,10 +503,12 @@ function ResidentHistoryTab({
   dateFrom,
   dateTo,
   siteSlug,
+  isBoard = false,
 }: {
   dateFrom: string;
   dateTo: string;
   siteSlug: string;
+  isBoard?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -516,7 +518,8 @@ function ResidentHistoryTab({
     dateFrom,
     dateTo,
     siteSlug: siteSlug || undefined,
-    search: search || undefined,
+    // Board users cannot search by name — backend ignores it anyway, but also hide the UI
+    search: isBoard ? undefined : (search || undefined),
     limit,
     offset,
   });
@@ -529,16 +532,18 @@ function ResidentHistoryTab({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
-        <Input
-          placeholder="Search by resident name…"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOffset(0);
-          }}
-          className="max-w-xs"
-        />
-        <div className="ml-auto">
+        {!isBoard && (
+          <Input
+            placeholder="Search by resident name…"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+            className="max-w-xs"
+          />
+        )}
+        <div className={isBoard ? "" : "ml-auto"}>
           <Button
             size="sm"
             variant="outline"
@@ -590,12 +595,16 @@ function ResidentHistoryTab({
                   <TableRow key={event.id}>
                     <TableCell>
                       {event.residentId && event.residentName ? (
-                        <Link
-                          href={`/residents/${event.residentId}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {event.residentName}
-                        </Link>
+                        isBoard ? (
+                          <span className="font-medium text-sm">{event.residentName}</span>
+                        ) : (
+                          <Link
+                            href={`/residents/${event.residentId}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {event.residentName}
+                          </Link>
+                        )
                       ) : (
                         <span className="text-muted-foreground text-sm">Unknown</span>
                       )}
@@ -818,9 +827,9 @@ function AnomaliesTab({
   );
 }
 
-// ─── Main Reports Page ────────────────────────────────────────────────────────
+// ─── Shared Reports Content ───────────────────────────────────────────────────
 
-export default function Reports() {
+export function ReportsContent({ isBoard = false }: { isBoard?: boolean }) {
   const today = format(new Date(), "yyyy-MM-dd");
   const thirtyDaysAgo = format(subDays(new Date(), 30), "yyyy-MM-dd");
 
@@ -837,18 +846,18 @@ export default function Reports() {
   };
 
   return (
-    <Layout>
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-              <BarChart3 className="h-7 w-7" />
-              HOA Reports
-            </h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Harpers Preserve — access event analytics for board reporting
-            </p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
+            <BarChart3 className="h-7 w-7" />
+            {isBoard ? "Community Reports" : "HOA Reports"}
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Harpers Preserve — access event analytics for board reporting
+          </p>
+        </div>
+        {!isBoard && (
           <Link
             href={`/reports/board?from=${dateFrom}&to=${dateTo}&site=${siteSlug}`}
             target="_blank"
@@ -858,88 +867,98 @@ export default function Reports() {
               Board Report
             </Button>
           </Link>
-        </div>
-
-        <Card>
-          <CardContent className="pt-4 pb-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <label className="text-sm text-muted-foreground">From</label>
-                <input
-                  type="date"
-                  value={dateFrom}
-                  max={dateTo}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="border rounded px-2 py-1 text-sm bg-background"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-sm text-muted-foreground">To</label>
-                <input
-                  type="date"
-                  value={dateTo}
-                  min={dateFrom}
-                  max={today}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="border rounded px-2 py-1 text-sm bg-background"
-                />
-              </div>
-              <div className="flex gap-1">
-                {[7, 30, 90].map((d) => (
-                  <Button
-                    key={d}
-                    size="sm"
-                    variant="outline"
-                    onClick={() => quickRange(d)}
-                    className="text-xs h-8"
-                  >
-                    {d}d
-                  </Button>
-                ))}
-              </div>
-              <Select value={siteSlug || "all"} onValueChange={(v) => setSiteSlug(v === "all" ? "" : v)}>
-                <SelectTrigger className="w-48 h-8 text-sm">
-                  <SelectValue placeholder="All sites" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All sites</SelectItem>
-                  {(sites ?? []).map((site) => (
-                    <SelectItem key={site.slug} value={site.slug}>
-                      {site.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex-wrap h-auto">
-            <TabsTrigger value="gate-activity">Gate Activity</TabsTrigger>
-            <TabsTrigger value="peak-usage">Peak Usage</TabsTrigger>
-            <TabsTrigger value="credentials">Credentials</TabsTrigger>
-            <TabsTrigger value="history">Resident History</TabsTrigger>
-            <TabsTrigger value="anomalies">Anomalies</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="gate-activity" className="mt-4">
-            <GateActivityTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
-          </TabsContent>
-          <TabsContent value="peak-usage" className="mt-4">
-            <PeakUsageTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
-          </TabsContent>
-          <TabsContent value="credentials" className="mt-4">
-            <CredentialBreakdownTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
-          </TabsContent>
-          <TabsContent value="history" className="mt-4">
-            <ResidentHistoryTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
-          </TabsContent>
-          <TabsContent value="anomalies" className="mt-4">
-            <AnomaliesTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
-          </TabsContent>
-        </Tabs>
+        )}
       </div>
+
+      <Card>
+        <CardContent className="pt-4 pb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-muted-foreground">From</label>
+              <input
+                type="date"
+                value={dateFrom}
+                max={dateTo}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="border rounded px-2 py-1 text-sm bg-background"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-muted-foreground">To</label>
+              <input
+                type="date"
+                value={dateTo}
+                min={dateFrom}
+                max={today}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="border rounded px-2 py-1 text-sm bg-background"
+              />
+            </div>
+            <div className="flex gap-1">
+              {[7, 30, 90].map((d) => (
+                <Button
+                  key={d}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => quickRange(d)}
+                  className="text-xs h-8"
+                >
+                  {d}d
+                </Button>
+              ))}
+            </div>
+            <Select value={siteSlug || "all"} onValueChange={(v) => setSiteSlug(v === "all" ? "" : v)}>
+              <SelectTrigger className="w-48 h-8 text-sm">
+                <SelectValue placeholder="All sites" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sites</SelectItem>
+                {(sites ?? []).map((site) => (
+                  <SelectItem key={site.slug} value={site.slug}>
+                    {site.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="flex-wrap h-auto">
+          <TabsTrigger value="gate-activity">Gate Activity</TabsTrigger>
+          <TabsTrigger value="peak-usage">Peak Usage</TabsTrigger>
+          <TabsTrigger value="credentials">Credentials</TabsTrigger>
+          <TabsTrigger value="history">Resident History</TabsTrigger>
+          <TabsTrigger value="anomalies">Anomalies</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="gate-activity" className="mt-4">
+          <GateActivityTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
+        </TabsContent>
+        <TabsContent value="peak-usage" className="mt-4">
+          <PeakUsageTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
+        </TabsContent>
+        <TabsContent value="credentials" className="mt-4">
+          <CredentialBreakdownTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
+        </TabsContent>
+        <TabsContent value="history" className="mt-4">
+          <ResidentHistoryTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} isBoard={isBoard} />
+        </TabsContent>
+        <TabsContent value="anomalies" className="mt-4">
+          <AnomaliesTab dateFrom={dateFrom} dateTo={dateTo} siteSlug={siteSlug} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+// ─── Main Reports Page ────────────────────────────────────────────────────────
+
+export default function Reports() {
+  return (
+    <Layout>
+      <ReportsContent />
     </Layout>
   );
 }

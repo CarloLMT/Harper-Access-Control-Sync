@@ -15,6 +15,101 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
+ * @summary Check if first-run setup is needed (no users exist yet)
+ */
+export const GetSetupNeededResponse = zod.object({
+  setupNeeded: zod.boolean(),
+});
+
+/**
+ * @summary Create the initial staff account (only works when no users exist)
+ */
+export const RunSetupBody = zod.object({
+  username: zod.string(),
+  password: zod.string(),
+  displayName: zod.string(),
+});
+
+/**
+ * @summary Log in with username and password
+ */
+export const LoginBody = zod.object({
+  username: zod.string(),
+  password: zod.string(),
+});
+
+export const LoginResponse = zod.object({
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  role: zod.enum(["staff", "board"]),
+});
+
+/**
+ * @summary Get the currently authenticated user
+ */
+export const GetMeResponse = zod.object({
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  role: zod.enum(["staff", "board"]),
+});
+
+/**
+ * @summary List all portal users (staff only)
+ */
+export const ListPortalUsersResponseItem = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  role: zod.enum(["staff", "board"]),
+  isActive: zod.boolean(),
+  lastLoginAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListPortalUsersResponse = zod.array(ListPortalUsersResponseItem);
+
+/**
+ * @summary Create a portal user (staff only)
+ */
+export const CreatePortalUserBody = zod.object({
+  username: zod.string(),
+  password: zod.string(),
+  displayName: zod.string(),
+  role: zod.enum(["staff", "board"]),
+});
+
+/**
+ * @summary Update a portal user — password, display name, or active status (staff only)
+ */
+export const UpdatePortalUserParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdatePortalUserBody = zod.object({
+  password: zod.string().optional(),
+  displayName: zod.string().optional(),
+  isActive: zod.boolean().optional(),
+});
+
+export const UpdatePortalUserResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  role: zod.enum(["staff", "board"]),
+  isActive: zod.boolean(),
+  lastLoginAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a portal user (staff only)
+ */
+export const DeletePortalUserParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary List all residents with optional search/filter
  */
 export const ListResidentsQueryParams = zod.object({
