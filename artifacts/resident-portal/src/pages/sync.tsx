@@ -222,25 +222,28 @@ function CloudflareTunnelGuide() {
             <br />
             <p className="text-slate-500"># Step 4 — Download the bridge script</p>
             <p className="text-yellow-300">mkdir -p ~/resisync-bridge && cd ~/resisync-bridge</p>
-            <p className="text-yellow-300">curl -O https://30d67f48-3768-49c7-a7c3-6fdc7049d0b3-00-1bvoh526v9nxo.janeway.replit.dev/api/sync/download/bridge</p>
-            <p className="text-yellow-300">mv bridge start.js</p>
+            <p className="text-yellow-300">{"# Download via the button below, or use curl:"}</p>
+            <p className="text-yellow-300">{"curl -O " + window.location.origin + "/api/sync/download/bridge && mv bridge start.js"}</p>
             <br />
-            <p className="text-slate-500"># Step 5 — Run the bridge (Palmetto PC example)</p>
+            <p className="text-slate-500"># Step 5 — Route a DNS hostname to your tunnel (needs a domain in your Cloudflare account)</p>
+            <p className="text-yellow-300">cloudflared tunnel route dns harpers-palmetto bridge.palmetto.harperspreserve.com</p>
+            <p className="text-yellow-300">cloudflared tunnel route dns harpers-pool-barn bridge.poolbarn.harperspreserve.com</p>
+            <br />
+            <p className="text-slate-500"># Step 6 — Run the bridge + Cloudflare Tunnel together (Palmetto PC)</p>
             <p className="text-green-400">node start.js \</p>
+            <p className="text-green-400">  --cloudflare harpers-palmetto \</p>
             <p className="text-green-400">  --site palmetto-fabric:192.168.1.1:443 \</p>
             <p className="text-green-400">  --site palmetto-nvr:192.168.1.107:12445</p>
             <br />
-            <p className="text-slate-500"># Step 5 — Run the bridge (Pool Barn PC example)</p>
+            <p className="text-slate-500"># Step 6 — Run the bridge + Cloudflare Tunnel together (Pool Barn PC)</p>
             <p className="text-green-400">node start.js \</p>
+            <p className="text-green-400">  --cloudflare harpers-pool-barn \</p>
             <p className="text-green-400">  --site pool-barn-nvr:192.168.2.71:12445 \</p>
             <p className="text-green-400">  --site pool-barn-fabric:192.168.2.1:443</p>
             <br />
-            <p className="text-slate-500"># Step 6 — Point Cloudflare Tunnel at the bridge (port 8099)</p>
-            <p className="text-yellow-300">cloudflared tunnel route dns harpers-palmetto bridge.palmetto.harperspreserve.com</p>
-            <p className="text-yellow-300">cloudflared tunnel --url http://localhost:8099 run harpers-palmetto</p>
-            <br />
-            <p className="text-slate-500"># Step 7 — Install as a system service so it restarts on reboot</p>
-            <p className="text-yellow-300">sudo cloudflared service install</p>
+            <p className="text-slate-500"># Step 7 — Install cloudflared as a service so it restarts on reboot</p>
+            <p className="text-yellow-300">sudo cloudflared service install   <span className="text-slate-500"># Linux</span></p>
+            <p className="text-yellow-300">cloudflared service install         <span className="text-slate-500"># Windows (run as Admin)</span></p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4 text-sm">

@@ -1,20 +1,57 @@
 /**
  * ResiSync — UniFi Bridge (multi-site)
  *
- * Single controller (legacy):
- *   node start.js --ngrok MY-DOMAIN.ngrok-free.app
- *   node start.js --ngrok MY-DOMAIN.ngrok-free.app --controller https://192.168.1.1:12445
+ * ─── Quick test (localtunnel, no account needed) ───────────────────────────
+ *   node start.js --site palmetto-fabric:192.168.1.1:443 \
+ *                 --site palmetto-nvr:192.168.1.107:12445
  *
- * Multiple controllers:
+ * ─── Permanent — ngrok (free account, domain changes on restart) ───────────
  *   node start.js --ngrok MY-DOMAIN.ngrok-free.app \
- *     --site palmetto:192.168.1.1:12445 \
- *     --site west-gate:10.1.10.162:443
+ *                 --site palmetto-fabric:192.168.1.1:443 \
+ *                 --site palmetto-nvr:192.168.1.107:12445
+ *
+ * ─── Permanent — Cloudflare Tunnel (recommended, stable hostname) ──────────
+ *
+ *   Setup (one time per PC):
+ *     1. Install cloudflared:
+ *          winget install --id Cloudflare.cloudflared        # Windows
+ *          brew install cloudflare/cloudflare/cloudflared    # macOS
+ *          sudo apt install cloudflared                      # Linux/Ubuntu
+ *
+ *     2. Authenticate (opens browser):
+ *          cloudflared tunnel login
+ *
+ *     3. Create a named tunnel:
+ *          cloudflared tunnel create harpers-palmetto        # Palmetto PC
+ *          cloudflared tunnel create harpers-pool-barn       # Pool Barn PC
+ *
+ *     4. Route a hostname to the tunnel (requires a domain in your Cloudflare account):
+ *          cloudflared tunnel route dns harpers-palmetto bridge.palmetto.yourdomain.com
+ *
+ *   Run the bridge with Cloudflare Tunnel:
+ *     node start.js --cloudflare harpers-palmetto \
+ *                   --site palmetto-fabric:192.168.1.1:443 \
+ *                   --site palmetto-nvr:192.168.1.107:12445
+ *
+ *   Or on Pool Barn PC:
+ *     node start.js --cloudflare harpers-pool-barn \
+ *                   --site pool-barn-nvr:192.168.2.71:12445 \
+ *                   --site pool-barn-fabric:192.168.2.1:443
+ *
+ *   After the tunnel is running, set the Bridge Host field in ResiSync →
+ *   Settings → Sites to the Cloudflare hostname (e.g. bridge.palmetto.yourdomain.com).
+ *   That hostname never changes — no more updating URLs after restarts.
+ *
+ *   Optional — install as a Windows service so it auto-starts on reboot:
+ *     cloudflared service install
+ *
+ * ─── Legacy: single controller ─────────────────────────────────────────────
+ *   node start.js --ngrok MY-DOMAIN.ngrok-free.app --controller https://192.168.1.1:12445
  *
  * Each request from ResiSync includes an X-Site-Id header.
  * The bridge routes it to the correct local controller.
  *
- * Requirements: Node.js (nothing else for the bridge itself)
- *               ngrok CLI installed and authenticated for --ngrok mode
+ * Requirements: Node.js (nothing else — cloudflared/ngrok are optional tunnels)
  */
 
 const http  = require("http");
@@ -57,11 +94,16 @@ if (Object.keys(sites).length === 0) {
 
 const defaultSiteId = Object.keys(sites)[0];
 
-// ─── Parse --ngrok flag ───────────────────────────────────────────────────────
+// ─── Parse --ngrok / --cloudflare flags ──────────────────────────────────────
 
 const ngrokIndex = argv.indexOf("--ngrok");
 const NGROK_DOMAIN = ngrokIndex !== -1 ? argv[ngrokIndex + 1] : (process.env.NGROK_DOMAIN || null);
 const USE_NGROK = !!NGROK_DOMAIN;
+
+const cfIndex = argv.indexOf("--cloudflare");
+const CLOUDFLARE_TUNNEL = cfIndex !== -1 ? argv[cfIndex + 1] : (process.env.CLOUDFLARE_TUNNEL || null);
+const USE_CLOUDFLARE = !!CLOUDFLARE_TUNNEL;
+
 const PORT = 8099;
 const agent = new https.Agent({ rejectUnauthorized: false });
 
@@ -211,10 +253,17 @@ server.listen(PORT, () => {
     const label = `  ${id}: ${s.host}:${s.port}`;
     console.log(`║  Site ${label.padEnd(46)} ║`);
   }
-  console.log(`║  Mode  → ${(USE_NGROK ? "ngrok (permanent)" : "localtunnel (quick test)").padEnd(43)} ║`);
+  const modeName = USE_CLOUDFLARE
+    ? `cloudflare: ${CLOUDFLARE_TUNNEL}`
+    : USE_NGROK
+      ? `ngrok: ${NGROK_DOMAIN}`
+      : "localtunnel (quick test)";
+  console.log(`║  Mode  → ${modeName.padEnd(43)} ║`);
   console.log("╚══════════════════════════════════════════════════════╝\n");
 
-  if (USE_NGROK) {
+  if (USE_CLOUDFLARE) {
+    startCloudflare();
+  } else if (USE_NGROK) {
     startNgrok();
   } else {
     startLocaltunnel();
@@ -260,6 +309,53 @@ function startNgrok() {
       });
     }).on("error", () => {});
   }, 1000);
+}
+
+function startCloudflare() {
+  console.log(`Starting Cloudflare Tunnel "${CLOUDFLARE_TUNNEL}" → port ${PORT} ...\n`);
+
+  const cf = spawn(
+    "cloudflared",
+    ["tunnel", "--url", `http://localhost:${PORT}`, "run", CLOUDFLARE_TUNNEL],
+    { shell: true, stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  let announced = false;
+  const announce = () => {
+    if (announced) return;
+    announced = true;
+    console.log("╔══════════════════════════════════════════════════════╗");
+    console.log("║  ✅  Cloudflare Tunnel running!                       ║");
+    console.log(`║                                                      ║`);
+    console.log(`║  Tunnel: ${CLOUDFLARE_TUNNEL.padEnd(43)} ║`);
+    console.log(`║                                                      ║`);
+    console.log("║  Hostname never changes — set it once in ResiSync.   ║");
+    console.log("╚══════════════════════════════════════════════════════╝\n");
+    console.log("Waiting for requests (leave this window open)...\n");
+  };
+
+  cf.stdout.on("data", (data) => {
+    const text = data.toString();
+    if (text.includes("connection registered") || text.includes("Connection") || text.includes("INF")) {
+      announce();
+    }
+    process.stdout.write(text);
+  });
+
+  cf.stderr.on("data", (data) => {
+    const text = data.toString();
+    if (text.includes("connection registered") || text.includes("Connection") || text.includes("INF")) {
+      announce();
+    }
+    process.stderr.write(text);
+  });
+
+  cf.on("close", (code) => {
+    console.error(`\ncloudflared stopped${code !== 0 ? " with error" : ""}. Re-run: node start.js --cloudflare ${CLOUDFLARE_TUNNEL}`);
+  });
+
+  // Announce after 5 s regardless (tunnel may already be registered)
+  setTimeout(announce, 5000);
 }
 
 function startLocaltunnel() {

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or } from "drizzle-orm";
+import { eq, or, and, inArray } from "drizzle-orm";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable } from "@workspace/db";
 import { syncResidentFull } from "../lib/sync-engine";
 
@@ -80,11 +80,22 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
   });
 });
 
-// ─── POST /sync/residents — bulk sync all pending residents ──────────────────
+// ─── POST /sync/residents — bulk sync all residents with any unsynced site ───
 
 router.post("/sync/residents", async (req, res): Promise<void> => {
-  const pending = await db
-    .select()
+  // Residents needing sync: global status is pending/error/not_synced OR any
+  // per-site account for an active controller is still in error/not_synced/pending.
+  // The second condition catches residents who succeeded at one site but failed at
+  // another (global status would be "synced" but a site still needs attention).
+
+  const activeSites = await db
+    .select({ id: unifiSitesTable.id })
+    .from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true));
+  const activeSiteIds = activeSites.map((s) => s.id);
+
+  const globalPendingRows = await db
+    .select({ id: residentsTable.id })
     .from(residentsTable)
     .where(
       or(
@@ -93,6 +104,35 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
         eq(residentsTable.syncStatus, "not_synced"),
       ),
     );
+
+  const perSiteFailedRows =
+    activeSiteIds.length > 0
+      ? await db
+          .select({ residentId: residentUnifiAccountsTable.residentId })
+          .from(residentUnifiAccountsTable)
+          .where(
+            and(
+              inArray(residentUnifiAccountsTable.siteId, activeSiteIds),
+              or(
+                eq(residentUnifiAccountsTable.syncStatus, "error"),
+                eq(residentUnifiAccountsTable.syncStatus, "not_synced"),
+                eq(residentUnifiAccountsTable.syncStatus, "pending"),
+              ),
+            ),
+          )
+      : [];
+
+  const allIds = [
+    ...new Set([
+      ...globalPendingRows.map((r) => r.id),
+      ...perSiteFailedRows.map((a) => a.residentId),
+    ]),
+  ];
+
+  const pending =
+    allIds.length > 0
+      ? await db.select().from(residentsTable).where(inArray(residentsTable.id, allIds))
+      : [];
 
   const results = [];
   let succeeded = 0;

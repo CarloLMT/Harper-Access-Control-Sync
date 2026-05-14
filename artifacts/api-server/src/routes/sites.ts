@@ -71,7 +71,7 @@ router.post("/sites/:id/test", async (req, res): Promise<void> => {
     return;
   }
 
-  const client = createSiteClient(site.slug, token);
+  const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
   const result = await client.probe();
   res.json({ ...result, siteId: site.id, siteName: site.name });
 });
