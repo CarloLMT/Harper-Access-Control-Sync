@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, notInArray } from "drizzle-orm";
+import { eq, or, and, inArray } from "drizzle-orm";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable } from "@workspace/db";
+import { createSiteClient } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 
 const router: IRouter = Router();
@@ -223,8 +224,37 @@ router.get("/sync/ldap-logs", async (_req, res): Promise<void> => {
   });
 });
 
-router.get("/sync/unifi-policies", async (_req, res): Promise<void> => {
-  res.status(503).json({ error: "Use /sites/:id/test to verify individual site connections." });
+router.get("/sync/unifi-policies", async (req, res): Promise<void> => {
+  // Fetch policies from all active sites that have a token configured, then
+  // deduplicate by policy ID (UniFi policy IDs are cluster-wide on a given site).
+  const sites = await db
+    .select()
+    .from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true));
+
+  const seenIds = new Set<string>();
+  const policies: { id: string; name: string; siteSlug: string }[] = [];
+
+  await Promise.allSettled(
+    sites.map(async (site) => {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) return;
+      try {
+        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+        const sitePolicies = await client.fetchPolicies();
+        for (const p of sitePolicies) {
+          if (!seenIds.has(p.id)) {
+            seenIds.add(p.id);
+            policies.push({ ...p, siteSlug: site.slug });
+          }
+        }
+      } catch (err) {
+        req.log.warn({ site: site.slug, err }, "Could not fetch UniFi policies from site (non-fatal)");
+      }
+    }),
+  );
+
+  res.json(policies);
 });
 
 router.get("/sync/download/:script", async (req, res): Promise<void> => {
