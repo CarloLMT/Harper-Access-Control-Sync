@@ -114,8 +114,8 @@ export default function Login() {
           <div className="flex items-center justify-center gap-2">
             <Shield className="h-8 w-8 text-primary" />
           </div>
-          <h1 className="text-2xl font-bold">ResiSync Ops</h1>
-          <p className="text-sm text-muted-foreground">Harpers Preserve HOA</p>
+          <h1 className="text-2xl font-bold">Harpers Preserve HOA</h1>
+          <p className="text-sm text-muted-foreground">Access Management Portal</p>
         </div>
 
         <Card>
@@ -200,7 +200,7 @@ export default function Login() {
         </Card>
 
         <p className="text-center text-xs text-muted-foreground">
-          Staff portal — Harpers Preserve HOA Access Management
+          Harpers Preserve HOA — secure community access portal
         </p>
       </div>
     </div>

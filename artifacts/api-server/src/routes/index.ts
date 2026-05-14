@@ -18,13 +18,13 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 
-// ─── Auth required (board or staff) ──────────────────────────────────────────
+// ─── Auth required (board or staff) — reports only ───────────────────────────
 router.use(requireAuth);
 
 router.use(reportsRouter);
-router.use(dashboardRouter);
 
 // ─── Staff-only routes ────────────────────────────────────────────────────────
+router.use(requireStaff, dashboardRouter);
 router.use(requireStaff, residentsRouter);
 router.use(requireStaff, vehiclesRouter);
 router.use(requireStaff, credentialsRouter);

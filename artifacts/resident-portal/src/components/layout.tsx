@@ -41,8 +41,11 @@ export function Layout({ children }: LayoutProps) {
       {/* Sidebar */}
       <aside className="w-64 border-r bg-card flex flex-col hidden md:flex">
         <div className="h-14 flex items-center px-4 border-b">
-          <Shield className="h-6 w-6 text-primary mr-2" />
-          <span className="font-bold text-lg">ResiSync Ops</span>
+          <Shield className="h-5 w-5 text-primary mr-2 shrink-0" />
+          <div>
+            <div className="font-bold text-sm leading-tight">Harpers Preserve HOA</div>
+            <div className="text-xs text-muted-foreground">Access Management</div>
+          </div>
         </div>
         <nav className="flex-1 p-4 space-y-1">
           {navItems.map((item) => (
@@ -83,7 +86,7 @@ export function Layout({ children }: LayoutProps) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col">
         <div className="h-14 border-b bg-card flex items-center px-6 md:px-8 shadow-sm justify-between">
-          <div className="font-medium md:hidden text-lg">ResiSync Ops</div>
+          <div className="font-medium md:hidden text-sm">Harpers Preserve HOA</div>
           <div className="hidden md:block" />
           <Button
             variant="ghost"

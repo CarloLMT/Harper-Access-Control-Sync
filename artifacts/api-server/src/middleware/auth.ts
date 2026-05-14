@@ -1,5 +1,11 @@
 import type { Request, Response, NextFunction } from "express";
-import { verifyToken, COOKIE_NAME, type TokenPayload } from "../lib/auth-utils";
+import {
+  verifyToken,
+  createToken,
+  COOKIE_NAME,
+  TOKEN_EXPIRY_MS,
+  type TokenPayload,
+} from "../lib/auth-utils";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -10,13 +16,36 @@ declare global {
   }
 }
 
-/** Attach authUser to req if a valid token cookie exists. Does not block. */
-export function attachUser(req: Request, _res: Response, next: NextFunction): void {
+function cookieOpts(maxAge: number) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env["NODE_ENV"] === "production",
+    maxAge,
+  };
+}
+
+/**
+ * Attach authUser to req if a valid token cookie exists. Does not block.
+ * Implements rolling inactivity timeout: every authenticated request issues a
+ * fresh token, resetting the 8-hour inactivity window.
+ */
+export function attachUser(req: Request, res: Response, next: NextFunction): void {
   const raw = req.cookies as Record<string, string | undefined>;
   const token = raw[COOKIE_NAME];
   if (token) {
     const payload = verifyToken(token);
-    if (payload) req.authUser = payload;
+    if (payload) {
+      req.authUser = payload;
+      // Roll the session: issue a new token so the 8h window resets on activity
+      const refreshed = createToken({
+        id: payload.userId,
+        role: payload.role,
+        username: payload.username,
+        displayName: payload.displayName,
+      });
+      res.cookie(COOKIE_NAME, refreshed, cookieOpts(TOKEN_EXPIRY_MS));
+    }
   }
   next();
 }
