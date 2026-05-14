@@ -186,7 +186,7 @@ export interface UnifiSiteClient {
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
-  fetchAccessEvents(sinceMs?: number, limit?: number): Promise<UnifiAccessEvent[]>;
+  fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
@@ -238,23 +238,20 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       return result.data ?? [];
     },
 
-    async fetchAccessEvents(sinceMs?: number, limit = 500): Promise<UnifiAccessEvent[]> {
-      const params = new URLSearchParams({ page_num: "1", page_size: limit.toString() });
-      if (sinceMs) {
+    async fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]> {
+      const params = new URLSearchParams({
+        page_num: pageNum.toString(),
+        page_size: pageSize.toString(),
+      });
+      if (sinceMs !== undefined) {
         // +1 ms so we don't re-fetch the last event we already have
         params.set("start_time", (sinceMs + 1).toString());
       }
-      try {
-        const result = await req<{ data: UnifiAccessEvent[] }>(
-          "GET",
-          `${ACCESS_API}/timeline?${params.toString()}`,
-        );
-        return result.data ?? [];
-      } catch (err) {
-        // Some firmware versions don't support the timeline endpoint — degrade gracefully
-        logger.warn({ siteSlug, err }, "fetchAccessEvents: timeline endpoint unavailable");
-        return [];
-      }
+      const result = await req<{ data: UnifiAccessEvent[] }>(
+        "GET",
+        `${ACCESS_API}/timeline?${params.toString()}`,
+      );
+      return result.data ?? [];
     },
 
     async assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void> {

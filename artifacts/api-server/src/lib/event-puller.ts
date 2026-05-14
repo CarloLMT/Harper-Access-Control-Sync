@@ -3,19 +3,28 @@
  *
  * Runs immediately on server startup, then every 15 minutes.
  * Uses pull_cursors to track the last event timestamp per site so each run
- * only fetches new events (no duplicates).
+ * only fetches new events.
  *
- * Events are stored in access_events with a UNIQUE constraint on unifi_event_id
- * so concurrent/overlapping pulls are safe.
+ * Design invariants:
+ * - Cursor only advances AFTER all fetched events are successfully persisted.
+ * - Fetch errors are NOT swallowed: they propagate to pull_cursors.last_error.
+ * - Pagination loops until the page is smaller than PAGE_SIZE (no silent drops).
+ * - ON CONFLICT DO NOTHING handles true duplicates (safe to re-run on overlap).
  */
 
-import { eq, and, inArray } from "drizzle-orm";
-import { db, unifiSitesTable, pullCursorsTable, accessEventsTable, residentUnifiAccountsTable } from "@workspace/db";
+import { eq, and, inArray, sql } from "drizzle-orm";
+import {
+  db,
+  unifiSitesTable,
+  pullCursorsTable,
+  accessEventsTable,
+  residentUnifiAccountsTable,
+} from "@workspace/db";
 import { createSiteClient, type UnifiAccessEvent } from "./unifi";
 import { logger } from "./logger";
 
 const PULL_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 200; // keep pages small so a partial failure is easy to retry
 
 // ─── Parse credential type ────────────────────────────────────────────────────
 
@@ -56,6 +65,29 @@ function parseOutcome(eventType?: string): "granted" | "denied" | "error" | "unk
   return "unknown";
 }
 
+// ─── Fetch ALL pages since cursor ─────────────────────────────────────────────
+// Throws on any fetch/auth/network error so the caller can record it in lastError.
+
+async function fetchAllPages(
+  client: ReturnType<typeof createSiteClient>,
+  sinceMs: number | undefined,
+): Promise<UnifiAccessEvent[]> {
+  const allEvents: UnifiAccessEvent[] = [];
+  let pageNum = 1;
+
+  while (true) {
+    const page = await client.fetchAccessEvents(sinceMs, pageNum, PAGE_SIZE);
+    allEvents.push(...page);
+
+    // If we got fewer results than the page size, we've exhausted available events
+    if (page.length < PAGE_SIZE) break;
+
+    pageNum++;
+  }
+
+  return allEvents;
+}
+
 // ─── Pull events for a single site ───────────────────────────────────────────
 
 async function pullEventsForSite(
@@ -63,36 +95,20 @@ async function pullEventsForSite(
   siteSlug: string,
   token: string,
   bridgeHost: string | null,
-): Promise<{ pulled: number; error?: string }> {
-  // Load or initialise the cursor for this site
+): Promise<{ pulled: number }> {
   const [cursor] = await db
     .select()
     .from(pullCursorsTable)
     .where(eq(pullCursorsTable.siteId, siteId));
 
   const sinceMs = cursor?.lastEventTimestamp ?? undefined;
+  const client = createSiteClient(siteSlug, token, bridgeHost ?? undefined);
 
   logger.info({ siteSlug, sinceMs }, "Pulling access events from UniFi site");
 
-  const client = createSiteClient(siteSlug, token, bridgeHost ?? undefined);
-  let events: UnifiAccessEvent[];
-  try {
-    events = await client.fetchAccessEvents(sinceMs, PAGE_SIZE);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.warn({ siteSlug, err }, "Failed to fetch access events from site");
-
-    // Update cursor with error
-    await db
-      .insert(pullCursorsTable)
-      .values({ siteId, lastError: message, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: pullCursorsTable.siteId,
-        set: { lastError: message, updatedAt: new Date() },
-      });
-
-    return { pulled: 0, error: message };
-  }
+  // Fetch all pages — throws on any error so we record it in lastError rather
+  // than silently treating a failed pull as "no new events".
+  const events = await fetchAllPages(client, sinceMs);
 
   if (events.length === 0) {
     logger.info({ siteSlug }, "No new events to pull");
@@ -106,7 +122,7 @@ async function pullEventsForSite(
     return { pulled: 0 };
   }
 
-  // Build upsert rows
+  // Build rows to insert
   const rows = events.map((ev) => ({
     siteId,
     unifiEventId: ev.id,
@@ -120,26 +136,21 @@ async function pullEventsForSite(
     rawPayload: JSON.stringify(ev),
   }));
 
-  // Upsert — skip duplicates (ON CONFLICT DO NOTHING via ignoreDuplicates)
-  let inserted = 0;
-  for (const row of rows) {
-    try {
-      const result = await db
-        .insert(accessEventsTable)
-        .values(row)
-        .onConflictDoNothing({ target: accessEventsTable.unifiEventId });
-      inserted += result.rowCount ?? 0;
-    } catch {
-      // Silently ignore individual row conflicts
-    }
-  }
+  // Bulk insert — ON CONFLICT DO NOTHING for true duplicates.
+  // This does NOT catch other DB errors (schema violations, connectivity) — let
+  // them propagate so the cursor is NOT advanced past un-persisted events.
+  const result = await db
+    .insert(accessEventsTable)
+    .values(rows)
+    .onConflictDoNothing({ target: accessEventsTable.unifiEventId });
+  const inserted = result.rowCount ?? 0;
 
-  // Resident matching — populate resident_id where unifi_user_id matches an account row
+  // Resident matching — populate resident_id where unifi_user_id matches an account row.
+  // Run this AFTER the inserts are committed.
   const unifiUserIds = [...new Set(rows.map((r) => r.unifiUserId).filter((id): id is string => !!id))];
   if (unifiUserIds.length > 0) {
     const accounts = await db
       .select({
-        siteId: residentUnifiAccountsTable.siteId,
         residentId: residentUnifiAccountsTable.residentId,
         unifiUserId: residentUnifiAccountsTable.unifiUserId,
       })
@@ -153,25 +164,29 @@ async function pullEventsForSite(
 
     const userIdToResidentId = new Map(
       accounts
-        .filter((a) => a.unifiUserId !== null)
-        .map((a) => [a.unifiUserId!, a.residentId]),
+        .filter((a): a is typeof a & { unifiUserId: string } => a.unifiUserId !== null)
+        .map((a) => [a.unifiUserId, a.residentId]),
     );
 
-    // Update events that have a matching resident
-    for (const [unifiUserId, residentId] of userIdToResidentId) {
-      await db
-        .update(accessEventsTable)
-        .set({ residentId })
-        .where(
-          and(
-            eq(accessEventsTable.siteId, siteId),
-            eq(accessEventsTable.unifiUserId, unifiUserId),
-          ),
-        );
+    if (userIdToResidentId.size > 0) {
+      // One update per unifi user — keeps SQL simple, avoids CASE expression complexity
+      await Promise.all(
+        [...userIdToResidentId.entries()].map(([unifiUserId, residentId]) =>
+          db
+            .update(accessEventsTable)
+            .set({ residentId })
+            .where(
+              and(
+                eq(accessEventsTable.siteId, siteId),
+                eq(accessEventsTable.unifiUserId, unifiUserId),
+              ),
+            ),
+        ),
+      );
     }
   }
 
-  // Advance cursor to the max trigger_time seen in this batch
+  // Advance cursor only now that all data is safely persisted.
   const maxTimestamp = Math.max(...events.map((e) => e.trigger_time));
   const prevTotal = cursor?.totalEventsPulled ?? 0;
 
@@ -190,7 +205,7 @@ async function pullEventsForSite(
       set: {
         lastEventTimestamp: maxTimestamp,
         lastPullAt: new Date(),
-        totalEventsPulled: prevTotal + inserted,
+        totalEventsPulled: sql`${pullCursorsTable.totalEventsPulled} + ${inserted}`,
         lastError: null,
         updatedAt: new Date(),
       },
@@ -220,7 +235,16 @@ export async function runPullCycle(): Promise<void> {
       try {
         await pullEventsForSite(site.id, site.slug, token, site.bridgeHost ?? null);
       } catch (err) {
-        logger.error({ siteSlug: site.slug, err }, "Unexpected error pulling events for site");
+        // Record the error in pull_cursors so Sync Center shows it
+        const message = err instanceof Error ? err.message : String(err);
+        logger.warn({ siteSlug: site.slug, err }, "Failed to pull events for site");
+        await db
+          .insert(pullCursorsTable)
+          .values({ siteId: site.id, lastError: message, updatedAt: new Date() })
+          .onConflictDoUpdate({
+            target: pullCursorsTable.siteId,
+            set: { lastError: message, updatedAt: new Date() },
+          });
       }
     }),
   );
@@ -234,7 +258,6 @@ export function startEventPuller(): void {
   if (started) return;
   started = true;
 
-  // Run immediately, then every 15 minutes
   void runPullCycle();
   setInterval(() => { void runPullCycle(); }, PULL_INTERVAL_MS);
 
