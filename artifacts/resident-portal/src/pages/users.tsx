@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useListPortalUsers,
   useCreatePortalUser,
   useUpdatePortalUser,
   useDeletePortalUser,
+  getListPortalUsersQueryKey,
 } from "@workspace/api-client-react";
 import { Users, PlusCircle, KeyRound, UserX, UserCheck, Trash2 } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -60,6 +62,7 @@ function CreateUserDialog({
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const createUser = useCreatePortalUser();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -92,6 +95,7 @@ function CreateUserDialog({
     }
     try {
       await createUser.mutateAsync({ data: { username, password, displayName, role } });
+      await queryClient.invalidateQueries({ queryKey: getListPortalUsersQueryKey() });
       toast({ title: "Account created", description: `${displayName} can now log in.` });
       reset();
       onClose();
@@ -176,6 +180,7 @@ function ResetPasswordDialog({
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const updateUser = useUpdatePortalUser();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -189,6 +194,7 @@ function ResetPasswordDialog({
     }
     try {
       await updateUser.mutateAsync({ id: user.id, data: { password } });
+      await queryClient.invalidateQueries({ queryKey: getListPortalUsersQueryKey() });
       toast({ title: "Password updated", description: `Password reset for ${user.displayName}.` });
       setPassword("");
       setError("");
@@ -245,6 +251,7 @@ export default function UsersPage() {
     return null;
   }
 
+  const queryClient = useQueryClient();
   const { data: users = [], isLoading } = useListPortalUsers();
   const updateUser = useUpdatePortalUser();
   const deleteUser = useDeletePortalUser();
@@ -256,6 +263,7 @@ export default function UsersPage() {
   async function toggleActive(u: PortalUser) {
     try {
       await updateUser.mutateAsync({ id: u.id, data: { isActive: !u.isActive } });
+      await queryClient.invalidateQueries({ queryKey: getListPortalUsersQueryKey() });
       toast({
         title: u.isActive ? "Account deactivated" : "Account activated",
         description: `${u.displayName}'s account is now ${u.isActive ? "deactivated" : "active"}.`,
@@ -269,6 +277,7 @@ export default function UsersPage() {
     if (!deleteTarget) return;
     try {
       await deleteUser.mutateAsync({ id: deleteTarget.id });
+      await queryClient.invalidateQueries({ queryKey: getListPortalUsersQueryKey() });
       toast({ title: "Account deleted", description: `${deleteTarget.displayName}'s account has been removed.` });
       setDeleteTarget(null);
     } catch {

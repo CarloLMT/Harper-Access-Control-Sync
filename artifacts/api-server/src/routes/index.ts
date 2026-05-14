@@ -18,10 +18,11 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 
-// ─── Auth required (board or staff) — reports only ───────────────────────────
+// ─── Auth required (board or staff) — reports + site metadata ────────────────
 router.use(requireAuth);
 
 router.use(reportsRouter);
+router.use(sitesRouter);   // board needs site list for report filtering
 
 // ─── Staff-only routes ────────────────────────────────────────────────────────
 router.use(requireStaff, dashboardRouter);
@@ -31,6 +32,5 @@ router.use(requireStaff, credentialsRouter);
 router.use(requireStaff, accessPoliciesRouter);
 router.use(requireStaff, syncRouter);
 router.use(requireStaff, eventsRouter);
-router.use(requireStaff, sitesRouter);
 
 export default router;

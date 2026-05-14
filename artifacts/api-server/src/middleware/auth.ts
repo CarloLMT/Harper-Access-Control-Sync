@@ -1,4 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
+import { eq } from "drizzle-orm";
+import { db, usersTable } from "@workspace/db";
 import {
   verifyToken,
   createToken,
@@ -27,24 +29,37 @@ function cookieOpts(maxAge: number) {
 
 /**
  * Attach authUser to req if a valid token cookie exists. Does not block.
- * Implements rolling inactivity timeout: every authenticated request issues a
- * fresh token, resetting the 8-hour inactivity window.
+ * - Validates token signature and expiry.
+ * - Re-checks the DB on every request so deactivated accounts are blocked immediately.
+ * - Implements rolling inactivity timeout: issues a fresh token on each request,
+ *   resetting the 8-hour idle window.
  */
-export function attachUser(req: Request, res: Response, next: NextFunction): void {
+export async function attachUser(req: Request, res: Response, next: NextFunction): Promise<void> {
   const raw = req.cookies as Record<string, string | undefined>;
   const token = raw[COOKIE_NAME];
   if (token) {
     const payload = verifyToken(token);
     if (payload) {
-      req.authUser = payload;
-      // Roll the session: issue a new token so the 8h window resets on activity
-      const refreshed = createToken({
-        id: payload.userId,
-        role: payload.role,
-        username: payload.username,
-        displayName: payload.displayName,
-      });
-      res.cookie(COOKIE_NAME, refreshed, cookieOpts(TOKEN_EXPIRY_MS));
+      // Re-validate against DB so deactivated / role-changed accounts are blocked immediately
+      const [dbUser] = await db
+        .select({ isActive: usersTable.isActive, role: usersTable.role })
+        .from(usersTable)
+        .where(eq(usersTable.id, payload.userId));
+
+      if (dbUser?.isActive) {
+        // Use DB role in case it was changed after the token was issued
+        req.authUser = { ...payload, role: dbUser.role };
+
+        // Roll the session: issue a new token so the 8h window resets on activity
+        const refreshed = createToken({
+          id: payload.userId,
+          role: dbUser.role,
+          username: payload.username,
+          displayName: payload.displayName,
+        });
+        res.cookie(COOKIE_NAME, refreshed, cookieOpts(TOKEN_EXPIRY_MS));
+      }
+      // If dbUser is missing or isActive=false, authUser stays undefined → 401 on protected routes
     }
   }
   next();
