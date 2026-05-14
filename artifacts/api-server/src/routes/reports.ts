@@ -62,9 +62,9 @@ router.get("/reports/gate-activity", async (req, res): Promise<void> => {
 
   const rows = await db
     .select({
-      date: sql<string>`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})::text`,
+      date: sql<string>`TO_CHAR(date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp}), 'YYYY-MM-DD')`,
       doorName: sql<string>`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
-      granted: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
+      entries: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
       denied: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'denied')::int`,
       total: sql<number>`COUNT(*)::int`,
     })
@@ -99,6 +99,7 @@ router.get("/reports/peak-usage", async (req, res): Promise<void> => {
     .select({
       hour: sql<number>`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})::int`,
       dayOfWeek: sql<number>`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})::int`,
+      doorName: sql<string>`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
       count: sql<number>`COUNT(*)::int`,
     })
     .from(accessEventsTable)
@@ -106,13 +107,16 @@ router.get("/reports/peak-usage", async (req, res): Promise<void> => {
     .groupBy(
       sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})`,
       sql`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})`,
+      sql`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
     )
     .orderBy(
+      sql`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
       sql`EXTRACT(DOW FROM ${accessEventsTable.eventTimestamp})`,
       sql`EXTRACT(HOUR FROM ${accessEventsTable.eventTimestamp})`,
     );
 
-  res.json({ cells });
+  const gates = [...new Set(cells.map((c) => c.doorName))].sort();
+  res.json({ cells, gates });
 });
 
 // ─── GET /reports/credential-breakdown ───────────────────────────────────────

@@ -52,6 +52,7 @@ import {
   Clock,
   Ban,
   BarChart3,
+  Printer,
 } from "lucide-react";
 
 const CREDENTIAL_COLORS = ["#6366f1", "#0ea5e9", "#22c55e", "#f59e0b", "#8b5cf6"];
@@ -145,9 +146,8 @@ function GateActivityTab({
   const gates = [...new Set(rows.map((r) => r.doorName))];
   const pivoted = Object.entries(
     rows.reduce<Record<string, Record<string, number>>>((acc, r) => {
-      const date = r.date.split("T")[0];
-      if (!acc[date]) acc[date] = { date_label: 0 };
-      acc[date][r.doorName] = (acc[date][r.doorName] ?? 0) + r.granted;
+      if (!acc[r.date]) acc[r.date] = {};
+      acc[r.date][r.doorName] = (acc[r.date][r.doorName] ?? 0) + r.entries;
       return acc;
     }, {}),
   ).map(([date, vals]) => ({ date, ...vals }));
@@ -183,8 +183,10 @@ function GateActivityTab({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Granted Access by Gate</CardTitle>
-          <CardDescription>Entries per gate over the selected period</CardDescription>
+          <CardTitle className="text-base">Entries by Gate</CardTitle>
+          <CardDescription>
+            Successful access events (entries) per gate over the selected period
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -266,35 +268,62 @@ function PeakUsageTab({
     siteSlug: siteSlug || undefined,
   });
 
-  const cells = data?.cells ?? [];
-  const maxCount = Math.max(...cells.map((c) => c.count), 1);
+  const allCells = data?.cells ?? [];
+  const gates = data?.gates ?? [];
+  const [selectedGate, setSelectedGate] = useState<string>("");
+
+  useEffect(() => {
+    if (gates.length && !selectedGate) setSelectedGate(gates[0]);
+  }, [gates, selectedGate]);
+
+  const filteredCells = selectedGate
+    ? allCells.filter((c) => c.doorName === selectedGate)
+    : allCells;
+
+  const maxCount = Math.max(...filteredCells.map((c) => c.count), 1);
 
   const cellMap: Record<string, number> = {};
-  for (const cell of cells) {
+  for (const cell of filteredCells) {
     cellMap[`${cell.dayOfWeek}-${cell.hour}`] = cell.count;
   }
 
   const handleExport = () => {
-    exportCsv(`peak-usage-${dateFrom}-${dateTo}.csv`, cells);
+    exportCsv(`peak-usage-${dateFrom}-${dateTo}.csv`, filteredCells);
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button size="sm" variant="outline" disabled={!cells.length} onClick={handleExport}>
-          <Download className="h-4 w-4 mr-1" /> Export CSV
-        </Button>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Gate:</span>
+          <select
+            className="border rounded px-2 py-1 text-sm bg-background"
+            value={selectedGate}
+            onChange={(e) => setSelectedGate(e.target.value)}
+          >
+            {gates.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
+        </div>
+        <div className="ml-auto">
+          <Button size="sm" variant="outline" disabled={!filteredCells.length} onClick={handleExport}>
+            <Download className="h-4 w-4 mr-1" /> Export CSV
+          </Button>
+        </div>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Activity Heatmap</CardTitle>
-          <CardDescription>Access frequency by hour of day and day of week</CardDescription>
+          <CardDescription>
+            Peak access hours at {selectedGate || "all gates"} — by hour of day and day of week
+          </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {isLoading ? (
             <Skeleton className="h-48 w-full" />
-          ) : cells.length === 0 ? (
+          ) : filteredCells.length === 0 ? (
             <p className="text-center text-muted-foreground py-12">No access events in this range.</p>
           ) : (
             <div>
@@ -819,6 +848,15 @@ export default function Reports() {
               Harpers Preserve — access event analytics for board reporting
             </p>
           </div>
+          <Link
+            href={`/reports/board?from=${dateFrom}&to=${dateTo}&site=${siteSlug}`}
+            target="_blank"
+          >
+            <Button variant="outline" className="gap-2">
+              <Printer className="h-4 w-4" />
+              Board Report
+            </Button>
+          </Link>
         </div>
 
         <Card>

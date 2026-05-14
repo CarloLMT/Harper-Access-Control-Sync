@@ -781,8 +781,10 @@ export const GetGateActivityReportResponse = zod.object({
         .string()
         .describe("Truncated date string for the granularity bucket"),
       doorName: zod.string(),
-      granted: zod.number(),
-      denied: zod.number(),
+      entries: zod
+        .number()
+        .describe("Granted (successful) access events — gate entry count"),
+      denied: zod.number().describe("Denied access attempts"),
       total: zod.number(),
     }),
   ),
@@ -802,9 +804,13 @@ export const GetPeakUsageReportResponse = zod.object({
     zod.object({
       hour: zod.number().describe("Hour of day (0-23)"),
       dayOfWeek: zod.number().describe("Day of week (0=Sunday, 6=Saturday)"),
+      doorName: zod.string().describe("Gate or door name for this cell"),
       count: zod.number(),
     }),
   ),
+  gates: zod
+    .array(zod.string())
+    .describe("Unique gate\/door names present in the result set"),
 });
 
 /**

@@ -1771,13 +1771,15 @@ components:
           description: Truncated date string for the granularity bucket
         doorName:
           type: string
-        granted:
+        entries:
           type: integer
+          description: Granted (successful) access events — gate entry count
         denied:
           type: integer
+          description: Denied access attempts
         total:
           type: integer
-      required: [date, doorName, granted, denied, total]
+      required: [date, doorName, entries, denied, total]
 
     PeakUsageReport:
       type: object
@@ -1786,7 +1788,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PeakUsageCell"
-      required: [cells]
+        gates:
+          type: array
+          items:
+            type: string
+          description: Unique gate/door names present in the result set
+      required: [cells, gates]
 
     PeakUsageCell:
       type: object
@@ -1797,9 +1804,12 @@ components:
         dayOfWeek:
           type: integer
           description: Day of week (0=Sunday, 6=Saturday)
+        doorName:
+          type: string
+          description: Gate or door name for this cell
         count:
           type: integer
-      required: [hour, dayOfWeek, count]
+      required: [hour, dayOfWeek, doorName, count]
 
     CredentialBreakdownReport:
       type: object

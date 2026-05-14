@@ -434,7 +434,9 @@ export interface GateActivityRow {
   /** Truncated date string for the granularity bucket */
   date: string;
   doorName: string;
-  granted: number;
+  /** Granted (successful) access events — gate entry count */
+  entries: number;
+  /** Denied access attempts */
   denied: number;
   total: number;
 }
@@ -448,11 +450,15 @@ export interface PeakUsageCell {
   hour: number;
   /** Day of week (0=Sunday, 6=Saturday) */
   dayOfWeek: number;
+  /** Gate or door name for this cell */
+  doorName: string;
   count: number;
 }
 
 export interface PeakUsageReport {
   cells: PeakUsageCell[];
+  /** Unique gate/door names present in the result set */
+  gates: string[];
 }
 
 export interface CredentialBreakdownItem {
