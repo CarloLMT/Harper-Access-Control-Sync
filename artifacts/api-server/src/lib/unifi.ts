@@ -259,7 +259,7 @@ export interface UnifiSiteClient {
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
-  assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void>;
+  assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
@@ -368,23 +368,31 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       return result.data ?? [];
     },
 
-    async assignPolicyToUser(unifiUserId: string, policyId: string): Promise<void> {
+    async assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void> {
+      if (policyIds.length === 0) return;
       await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}/access_policies`, {
-        access_policy_ids: [policyId],
+        access_policy_ids: policyIds,
       });
     },
 
     async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
       await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
-        pin_code: pin,
+        pin_code: { token: pin },
       });
     },
 
     async assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void> {
-      await req<void>("POST", `${ACCESS_API}/cards`, {
-        user_id: unifiUserId,
-        token: nfcToken,
-      });
+      try {
+        await req<void>("POST", `${ACCESS_API}/cards`, {
+          user_id: unifiUserId,
+          token: nfcToken,
+        });
+      } catch (err) {
+        // Card already exists in UniFi (e.g. imported) — treat as success
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.includes("DUPLICATE") && !msg.includes("already") && !msg.includes("409")) throw err;
+        logger.info({ siteSlug, unifiUserId }, "NFC card already exists in UniFi — skipping create");
+      }
     },
 
     async assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void> {

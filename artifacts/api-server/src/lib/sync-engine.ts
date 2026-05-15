@@ -151,14 +151,13 @@ async function syncResidentToSite(
       }
     }
 
-    for (const { policy } of policyRows) {
-      if (policy.unifiPolicyId) {
-        try {
-          await client.assignPolicyToUser(unifiUserId, policy.unifiPolicyId);
-        } catch (err) {
-          warnings.push(`Policy ${policy.name}: ${err instanceof Error ? err.message : String(err)}`);
-          log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
-        }
+    const policyIds = policyRows.map((r) => r.policy.unifiPolicyId).filter((id): id is string => !!id);
+    if (policyIds.length > 0) {
+      try {
+        await client.assignPoliciesToUser(unifiUserId, policyIds);
+      } catch (err) {
+        warnings.push(`Policies: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
       }
     }
 
