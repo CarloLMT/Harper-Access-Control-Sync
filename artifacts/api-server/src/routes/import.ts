@@ -102,8 +102,8 @@ router.post("/import/residents", async (req, res): Promise<void> => {
   const residents: ImportEntry[] = [];
   for (const item of body.residents) {
     const e = item as Record<string, unknown>;
-    if (!e.siteId || !e.unifiUserId || !e.firstName || !e.lastName || !e.unitNumber || !e.address) {
-      res.status(400).json({ error: "Each resident must have siteId, unifiUserId, firstName, lastName, unitNumber, address" });
+    if (!e.siteId || !e.unifiUserId || !e.firstName || !e.lastName) {
+      res.status(400).json({ error: "Each resident must have siteId, unifiUserId, firstName, and lastName" });
       return;
     }
     residents.push({
@@ -112,8 +112,8 @@ router.post("/import/residents", async (req, res): Promise<void> => {
       firstName: String(e.firstName),
       lastName: String(e.lastName),
       email: e.email ? String(e.email) : "",
-      unitNumber: String(e.unitNumber),
-      address: String(e.address),
+      unitNumber: e.unitNumber ? String(e.unitNumber) : "",
+      address: e.address ? String(e.address) : "",
     });
   }
   let imported = 0;

@@ -62,7 +62,7 @@ function UserRow({ user, siteId: _siteId, selected, onToggle, unitNumber, addres
         {selected && !user.alreadyImported && (
           <div className="flex gap-2 flex-wrap">
             <div className="flex-1 min-w-28">
-              <Label className="text-xs text-muted-foreground mb-1 block">Unit #</Label>
+              <Label className="text-xs text-muted-foreground mb-1 block">Unit # <span className="text-muted-foreground/60">(optional)</span></Label>
               <Input
                 value={unitNumber}
                 onChange={(e) => onUnitChange(user.unifiUserId, e.target.value)}
@@ -71,7 +71,7 @@ function UserRow({ user, siteId: _siteId, selected, onToggle, unitNumber, addres
               />
             </div>
             <div className="flex-[2] min-w-40">
-              <Label className="text-xs text-muted-foreground mb-1 block">Address</Label>
+              <Label className="text-xs text-muted-foreground mb-1 block">Address <span className="text-muted-foreground/60">(optional)</span></Label>
               <Input
                 value={address}
                 onChange={(e) => onAddressChange(user.unifiUserId, e.target.value)}
@@ -163,16 +163,6 @@ export default function ImportPage() {
       unitNumber: unitNumbers[s.unifiUserId] ?? s.unitNumber,
       address: addresses[s.unifiUserId] ?? s.address,
     }));
-
-    const missing = residents.filter((r) => !r.unitNumber || !r.address);
-    if (missing.length > 0) {
-      toast({
-        title: "Missing details",
-        description: `Please fill in Unit # and Address for: ${missing.map((r) => `${r.firstName} ${r.lastName}`).join(", ")}`,
-        variant: "destructive",
-      });
-      return;
-    }
 
     doImport({ data: { residents } });
   }
