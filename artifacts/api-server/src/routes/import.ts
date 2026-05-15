@@ -158,6 +158,40 @@ async function syncUserData(
   }
 }
 
+/**
+ * Sync all group memberships for a site.
+ * Strategy: fetch all groups, get each group's members, match to local residents by unifiUserId.
+ * This is more efficient than per-user group lookup and works around the missing
+ * /users/:id/groups endpoint on this firmware version.
+ */
+async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promise<void> {
+  // Build a map of unifiUserId → local residentId for this site
+  const accounts = await db
+    .select({ residentId: residentUnifiAccountsTable.residentId, unifiUserId: residentUnifiAccountsTable.unifiUserId })
+    .from(residentUnifiAccountsTable)
+    .where(eq(residentUnifiAccountsTable.siteId, siteId));
+  const unifiToResident = new Map<string, number>(
+    accounts.filter((a) => a.unifiUserId).map((a) => [a.unifiUserId!, a.residentId]),
+  );
+  if (unifiToResident.size === 0) return;
+
+  // Fetch all groups from UniFi
+  const groups = await client.listUserGroups();
+  if (groups.length === 0) return;
+
+  // For each group, get members and assign to matched local residents
+  for (const group of groups) {
+    const localGroupId = await ensureGroup(group.name, group.id);
+    const members = await client.getGroupMembers(group.id);
+    for (const member of members) {
+      const residentId = unifiToResident.get(member.id);
+      if (residentId !== undefined) {
+        await assignGroup(residentId, localGroupId);
+      }
+    }
+  }
+}
+
 // ─── GET /import/preview ──────────────────────────────────────────────────────
 
 router.get("/import/preview", async (_req, res): Promise<void> => {
@@ -352,6 +386,18 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     }
   }
 
+  // ── Sync group memberships for all imported sites ──
+  for (const site of [...siteMap.values()]) {
+    const token = process.env[site.tokenEnvKey];
+    if (!token) continue;
+    try {
+      const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+      await syncGroupsForSite(client, site.id);
+    } catch {
+      // Non-fatal — groups sync after credentials
+    }
+  }
+
   res.json({ imported, skipped, errors });
 });
 
@@ -396,6 +442,7 @@ router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
 
     const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
 
+    // Sync credentials and access policies per resident
     for (const acc of siteAccounts) {
       if (!acc.unifiUserId) continue;
       try {
@@ -406,6 +453,13 @@ router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
         failed++;
         errors.push(`Resident #${acc.residentId}: ${err instanceof Error ? err.message : String(err)}`);
       }
+    }
+
+    // Sync group memberships for the whole site in one bulk pass
+    try {
+      await syncGroupsForSite(client, siteId);
+    } catch (err) {
+      errors.push(`${site.name} groups: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

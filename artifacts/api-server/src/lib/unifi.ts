@@ -251,6 +251,7 @@ export interface UnifiSiteClient {
   slug: string;
   listUsers(): Promise<UnifiUser[]>;
   listUserGroups(): Promise<UnifiUserGroup[]>;
+  getGroupMembers(groupId: string): Promise<UnifiUser[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
   getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
@@ -287,7 +288,17 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async listUserGroups(): Promise<UnifiUserGroup[]> {
       try {
-        const result = await req<{ data: UnifiUserGroup[] }>("GET", `${ACCESS_API}/user-groups?page_size=200`);
+        // Note: UniFi Developer API uses underscores: user_groups (not user-groups)
+        const result = await req<{ data: UnifiUserGroup[] }>("GET", `${ACCESS_API}/user_groups?page_size=200`);
+        return result.data ?? [];
+      } catch {
+        return [];
+      }
+    },
+
+    async getGroupMembers(groupId: string): Promise<UnifiUser[]> {
+      try {
+        const result = await req<{ data: UnifiUser[] }>("GET", `${ACCESS_API}/user_groups/${groupId}/users`);
         return result.data ?? [];
       } catch {
         return [];
