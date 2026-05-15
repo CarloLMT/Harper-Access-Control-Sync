@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ChevronLeft, Plus, X, Key, CreditCard, Car, Shield, Users } from "lucide-react";
+import { ChevronLeft, Plus, X, Key, CreditCard, Car, Shield, Users, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -67,6 +67,13 @@ export default function NewResident() {
   const [newCred, setNewCred] = useState<{ type: "pin" | "nfc"; label: string; value: string }>({
     type: "pin", label: "", value: "",
   });
+  const [credError, setCredError] = useState<string | null>(null);
+
+  const generatePin = () => {
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    setNewCred((p) => ({ ...p, value: pin }));
+    setCredError(null);
+  };
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -77,9 +84,18 @@ export default function NewResident() {
   });
 
   const addCredential = () => {
-    if (!newCred.value.trim()) return;
-    setCredentials((prev) => [...prev, { ...newCred }]);
-    setNewCred({ type: "pin", label: "", value: "" });
+    const val = newCred.value.trim();
+    if (!val) return;
+    if (newCred.type === "pin") {
+      const duplicate = credentials.some((c) => c.type === "pin" && c.value === val);
+      if (duplicate) {
+        setCredError("That PIN is already in the list.");
+        return;
+      }
+    }
+    setCredError(null);
+    setCredentials((prev) => [...prev, { ...newCred, value: val }]);
+    setNewCred((p) => ({ ...p, label: "", value: "" }));
   };
 
   const removeCredential = (i: number) => setCredentials((prev) => prev.filter((_, idx) => idx !== i));
@@ -267,10 +283,16 @@ export default function NewResident() {
                     ))}
                   </div>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1.5fr_auto] gap-3 items-end">
                   <div>
                     <Label className="text-xs mb-1.5 block">Type</Label>
-                    <Select value={newCred.type} onValueChange={(v) => setNewCred((p) => ({ ...p, type: v as "pin" | "nfc" }))}>
+                    <Select
+                      value={newCred.type}
+                      onValueChange={(v) => {
+                        setNewCred((p) => ({ ...p, type: v as "pin" | "nfc", value: "" }));
+                        setCredError(null);
+                      }}
+                    >
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="pin">PIN Code</SelectItem>
@@ -281,18 +303,29 @@ export default function NewResident() {
                   <div>
                     <Label className="text-xs mb-1.5 block">Label <span className="text-muted-foreground">(optional)</span></Label>
                     <Input
-                      placeholder={newCred.type === "pin" ? "Main PIN" : "Front door fob"}
+                      placeholder={newCred.type === "pin" ? "e.g. Main PIN" : "e.g. Front door fob"}
                       value={newCred.label}
                       onChange={(e) => setNewCred((p) => ({ ...p, label: e.target.value }))}
                     />
                   </div>
                   <div>
-                    <Label className="text-xs mb-1.5 block">{newCred.type === "pin" ? "PIN Code" : "NFC Token"}</Label>
-                    <Input
-                      placeholder={newCred.type === "pin" ? "123456" : "04:AB:12:CD:..."}
-                      value={newCred.value}
-                      onChange={(e) => setNewCred((p) => ({ ...p, value: e.target.value }))}
-                    />
+                    <Label className="text-xs mb-1.5 block">
+                      {newCred.type === "pin" ? "PIN Code (6 digits)" : "NFC Token (hex)"}
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder={newCred.type === "pin" ? "e.g. 481729" : "e.g. 04:AB:CD:12:EF:34"}
+                        value={newCred.value}
+                        onChange={(e) => { setNewCred((p) => ({ ...p, value: e.target.value })); setCredError(null); }}
+                        className={credError ? "border-destructive" : ""}
+                      />
+                      {newCred.type === "pin" && (
+                        <Button type="button" variant="outline" size="icon" onClick={generatePin} title="Auto-generate PIN">
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                    {credError && <p className="text-xs text-destructive mt-1">{credError}</p>}
                   </div>
                   <Button type="button" variant="outline" onClick={addCredential} className="gap-1.5">
                     <Plus className="w-4 h-4" /> Add
@@ -307,11 +340,14 @@ export default function NewResident() {
                 <CardTitle className="flex items-center gap-2"><Shield className="w-4 h-4" /> Access Policies</CardTitle>
               </CardHeader>
               <CardContent>
-                {!allPolicies || allPolicies.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No access policies configured yet.</p>
-                ) : (
+                {(() => {
+                  const unifiPolicies = allPolicies?.filter((p) => p.unifiPolicyId) ?? [];
+                  if (unifiPolicies.length === 0) return (
+                    <p className="text-sm text-muted-foreground">No UniFi access policies synced yet.</p>
+                  );
+                  return (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {allPolicies.map((policy) => (
+                    {unifiPolicies.map((policy) => (
                       <label
                         key={policy.id}
                         className={`flex items-center gap-3 border rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
@@ -333,7 +369,8 @@ export default function NewResident() {
                       </label>
                     ))}
                   </div>
-                )}
+                  );
+                })()}
               </CardContent>
             </Card>
 
