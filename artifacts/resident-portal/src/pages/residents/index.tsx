@@ -13,11 +13,13 @@ import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit } from "lucide-re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ResidentSheet } from "@/components/resident-sheet";
 
 export default function Residents() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -37,6 +39,7 @@ export default function Residents() {
     try {
       await deleteMutation.mutateAsync({ id: deleteId });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      if (selectedId === deleteId) setSelectedId(null);
       toast({ title: "Resident deleted successfully" });
     } catch (e) {
       toast({ title: "Failed to delete resident", variant: "destructive" });
@@ -45,7 +48,8 @@ export default function Residents() {
     }
   };
 
-  const handleSync = async (id: number) => {
+  const handleSync = async (id: number, e: React.MouseEvent) => {
+    e.stopPropagation();
     try {
       await syncMutation.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
@@ -69,7 +73,11 @@ export default function Residents() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <h1 className="text-3xl font-bold tracking-tight">Residents</h1>
-          <Link href="/residents/new" className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2" data-testid="btn-add-resident">
+          <Link
+            href="/residents/new"
+            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+            data-testid="btn-add-resident"
+          >
             <Plus className="w-4 h-4 mr-2" /> Add Resident
           </Link>
         </div>
@@ -141,16 +149,17 @@ export default function Residents() {
                 </TableRow>
               ) : (
                 residents?.map((resident) => (
-                  <TableRow key={resident.id} data-testid={`resident-row-${resident.id}`}>
+                  <TableRow
+                    key={resident.id}
+                    data-testid={`resident-row-${resident.id}`}
+                    className={`cursor-pointer transition-colors ${selectedId === resident.id ? "bg-muted/60" : "hover:bg-muted/40"}`}
+                    onClick={() => setSelectedId(resident.id)}
+                  >
                     <TableCell>
-                      <div className="font-medium">
-                        <Link href={`/residents/${resident.id}`} className="hover:underline">
-                          {resident.firstName} {resident.lastName}
-                        </Link>
-                      </div>
+                      <div className="font-medium">{resident.firstName} {resident.lastName}</div>
                       <div className="text-sm text-muted-foreground">{resident.email}</div>
                     </TableCell>
-                    <TableCell>{resident.unitNumber}</TableCell>
+                    <TableCell>{resident.unitNumber || "—"}</TableCell>
                     <TableCell>
                       <Badge variant="secondary" className="capitalize">{resident.role}</Badge>
                     </TableCell>
@@ -158,13 +167,13 @@ export default function Residents() {
                       <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none`}>
                         {resident.syncStatus.replace('_', ' ')}
                       </Badge>
-                      {resident.syncError && (
+                      {resident.syncError && resident.syncStatus === "error" && (
                         <p className="text-xs text-destructive mt-1 max-w-[150px] truncate" title={resident.syncError}>
                           {resident.syncError}
                         </p>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" data-testid={`btn-actions-${resident.id}`}>
@@ -172,15 +181,16 @@ export default function Residents() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <Link href={`/residents/${resident.id}`}>
-                            <DropdownMenuItem className="cursor-pointer">
-                              <Edit className="h-4 w-4 mr-2" /> View & Edit
-                            </DropdownMenuItem>
-                          </Link>
-                          <DropdownMenuItem className="cursor-pointer" onClick={() => handleSync(resident.id)}>
+                          <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
+                            <Edit className="h-4 w-4 mr-2" /> View & Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="cursor-pointer" onClick={(e) => handleSync(resident.id, e)}>
                             <RefreshCw className="h-4 w-4 mr-2" /> Sync to UniFi
                           </DropdownMenuItem>
-                          <DropdownMenuItem className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive" onClick={() => setDeleteId(resident.id)}>
+                          <DropdownMenuItem
+                            className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                            onClick={() => setDeleteId(resident.id)}
+                          >
                             <Trash2 className="h-4 w-4 mr-2" /> Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -194,6 +204,9 @@ export default function Residents() {
         </div>
       </div>
 
+      {/* UniFi-style side panel */}
+      <ResidentSheet residentId={selectedId} onClose={() => setSelectedId(null)} />
+
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -204,7 +217,11 @@ export default function Residents() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid="btn-confirm-delete">
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="btn-confirm-delete"
+            >
               Delete Resident
             </AlertDialogAction>
           </AlertDialogFooter>
