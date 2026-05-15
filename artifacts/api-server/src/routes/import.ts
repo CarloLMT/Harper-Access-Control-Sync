@@ -180,8 +180,6 @@ async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promi
   if (groups.length === 0) return;
 
   // For each group, get members and assign to matched local residents
-  // Also track which groups each resident belongs to for role derivation
-  const residentGroupNames = new Map<number, Set<string>>();
   for (const group of groups) {
     const localGroupId = await ensureGroup(group.name, group.id);
     const members = await client.getGroupMembers(group.id);
@@ -189,18 +187,8 @@ async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promi
       const residentId = unifiToResident.get(member.id);
       if (residentId !== undefined) {
         await assignGroup(residentId, localGroupId);
-        if (!residentGroupNames.has(residentId)) residentGroupNames.set(residentId, new Set());
-        residentGroupNames.get(residentId)!.add(group.name.toLowerCase());
       }
     }
-  }
-
-  // Derive role from group membership and update residents
-  for (const [residentId, groupNames] of residentGroupNames) {
-    let role: "resident" | "staff" | "vendor" | "guest" = "resident";
-    if (groupNames.has("staff")) role = "staff";
-    else if (groupNames.has("maintenance")) role = "vendor";
-    await db.update(residentsTable).set({ role }).where(eq(residentsTable.id, residentId));
   }
 }
 
