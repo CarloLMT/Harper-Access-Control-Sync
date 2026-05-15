@@ -8,8 +8,10 @@ import {
   groupsTable,
   residentGroupsTable,
   credentialsTable,
+  accessPoliciesTable,
+  residentAccessPoliciesTable,
 } from "@workspace/db";
-import { createSiteClient, type UnifiUser } from "../lib/unifi";
+import { createSiteClient, type UnifiUser, type UnifiSiteClient } from "../lib/unifi";
 
 const router: IRouter = Router();
 
@@ -40,11 +42,41 @@ async function assignGroup(residentId: number, groupId: number) {
   await db.insert(residentGroupsTable).values({ residentId, groupId }).onConflictDoNothing();
 }
 
-/** Sync all data from a UniFi user object into local records for an existing resident. */
-async function syncUserData(residentId: number, user: UnifiUser) {
+/** Find-or-create a local access policy by UniFi policy ID; returns local policy id. */
+async function ensureAccessPolicy(unifiPolicyId: string, name: string): Promise<number> {
+  const existing = await db
+    .select()
+    .from(accessPoliciesTable)
+    .where(eq(accessPoliciesTable.unifiPolicyId, unifiPolicyId))
+    .limit(1);
+  if (existing[0]) return existing[0].id;
+  const [created] = await db
+    .insert(accessPoliciesTable)
+    .values({ name, unifiPolicyId, location: "all_access" })
+    .returning();
+  return created.id;
+}
+
+/** Assign a resident to an access policy (idempotent). */
+async function assignAccessPolicy(residentId: number, policyId: number) {
+  await db
+    .insert(residentAccessPoliciesTable)
+    .values({ residentId, policyId })
+    .onConflictDoNothing();
+}
+
+/**
+ * Sync all data from a UniFi user into local records for an existing resident.
+ * Handles: NFC cards, PIN code, Touch Pass (mobile), groups, and access policies.
+ */
+async function syncUserData(
+  residentId: number,
+  user: UnifiUser,
+  client: UnifiSiteClient,
+) {
   // ── Groups ──
   // Groups are only present on some UniFi controller versions/firmware.
-  // The Developer API on most controllers does NOT embed groups in the user object.
+  // The Developer API on most controllers does NOT expose group memberships.
   const userGroups = user.groups ?? [];
   for (const g of userGroups) {
     const groupId = await ensureGroup(g.name, g.id);
@@ -52,33 +84,28 @@ async function syncUserData(residentId: number, user: UnifiUser) {
   }
 
   // ── NFC Cards ──
-  // UniFi Developer API returns NFC credentials as `nfc_cards` (not nfc_tokens).
-  // Each card has { id, token } where `token` is the raw NFC token string.
+  // UniFi Developer API returns NFC credentials as `nfc_cards`.
+  // Each card has { id, token, type } where `token` is the raw NFC token string.
   const nfcCards = user.nfc_cards ?? [];
   for (const card of nfcCards) {
     const token = card.token;
     if (!token) continue;
-    const label = card.alias || "NFC Card";
+    const label = card.alias || (card.type === "id_card" ? "NFC Card" : "NFC Card");
     const existing = await db
       .select()
       .from(credentialsTable)
       .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.nfcToken, token)))
       .limit(1);
     if (!existing[0]) {
-      await db.insert(credentialsTable).values({
-        residentId,
-        type: "nfc",
-        label,
-        nfcToken: token,
-      });
+      await db.insert(credentialsTable).values({ residentId, type: "nfc", label, nfcToken: token });
     }
   }
 
   // ── PIN Code ──
   // UniFi returns pin_code as { token: "<hashed_value>" } when set, or null.
-  // We store the token value as the PIN credential identifier.
+  // We store the hashed token as the PIN credential identifier.
   const pinCode = user.pin_code;
-  if (pinCode && pinCode.token) {
+  if (pinCode?.token) {
     const existing = await db
       .select()
       .from(credentialsTable)
@@ -92,6 +119,42 @@ async function syncUserData(residentId: number, user: UnifiUser) {
         pinValue: pinCode.token,
       });
     }
+  }
+
+  // ── Touch Pass (Mobile) ──
+  // UniFi returns touch_pass with bundles for users who have the mobile app active.
+  // We sync one mobile_app credential per resident when Touch Pass is ACTIVE.
+  const touchPass = user.touch_pass;
+  if (touchPass?.status === "ACTIVE" && touchPass.id) {
+    const existing = await db
+      .select()
+      .from(credentialsTable)
+      .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.type, "mobile_app")))
+      .limit(1);
+    if (!existing[0]) {
+      const deviceCount = touchPass.bundles?.filter((b) => b.bundle_status === "ACTIVE").length ?? 0;
+      const label = deviceCount > 1 ? `Touch Pass (${deviceCount} devices)` : "Touch Pass";
+      await db.insert(credentialsTable).values({
+        residentId,
+        type: "mobile_app",
+        label,
+        nfcToken: touchPass.id, // use touch_pass.id as stable unique identifier
+      });
+    }
+  }
+
+  // ── Access Policies ──
+  // Call the dedicated per-user endpoint to get assigned access policies.
+  // This works even when the Developer API does not embed policies in the user object.
+  try {
+    const policies = await client.getUserAccessPolicies(user.id);
+    for (const policy of policies) {
+      if (!policy.id) continue;
+      const localPolicyId = await ensureAccessPolicy(policy.id, policy.name);
+      await assignAccessPolicy(residentId, localPolicyId);
+    }
+  } catch {
+    // Non-fatal — credentials already synced above
   }
 }
 
@@ -154,7 +217,8 @@ router.get("/import/preview", async (_req, res): Promise<void> => {
               groups: (u.groups ?? []).map((g) => g.name),
               credentialCount:
                 (u.nfc_cards?.length ?? 0) +
-                (u.pin_code ? 1 : 0),
+                (u.pin_code ? 1 : 0) +
+                (u.touch_pass ? 1 : 0),
               licensePlateCount: 0,
               alreadyImported,
               existingResidentId: residentBySiteUser.get(key) ?? null,
@@ -268,13 +332,13 @@ router.post("/import/residents", async (req, res): Promise<void> => {
         syncedAt: new Date(),
       });
 
-      // ── Pull full user details from UniFi and sync groups/credentials ──
+      // ── Pull full user details from UniFi and sync credentials/policies ──
       const token = process.env[site.tokenEnvKey];
       if (token) {
         try {
           const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
           const fullUser = await client.getUser(entry.unifiUserId);
-          await syncUserData(resident.id, fullUser);
+          await syncUserData(resident.id, fullUser, client);
         } catch {
           // Non-fatal — resident was created, just couldn't enrich data
         }
@@ -336,7 +400,7 @@ router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
       if (!acc.unifiUserId) continue;
       try {
         const fullUser = await client.getUser(acc.unifiUserId);
-        await syncUserData(acc.residentId, fullUser);
+        await syncUserData(acc.residentId, fullUser, client);
         synced++;
       } catch (err) {
         failed++;

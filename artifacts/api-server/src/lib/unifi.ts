@@ -63,7 +63,7 @@ function rawRequest(
 
 // ─── Per-site authenticated request ──────────────────────────────────────────
 
-async function siteRequest<T>(
+export async function siteRequest<T>(
   siteSlug: string,
   token: string,
   method: string,
@@ -167,12 +167,34 @@ export interface UnifiNfcCard {
   /** The raw NFC token string */
   token?: string;
   alias?: string;
+  type?: string;
 }
 
 export interface UnifiPinCode {
   /** Hashed token representation of the PIN */
   token?: string;
   alias?: string;
+}
+
+export interface UnifiTouchPassBundle {
+  bundle_id: string;
+  bundle_status: string;
+  device_id?: string;
+  device_name?: string;
+  device_type?: number;
+  source?: string;
+}
+
+export interface UnifiTouchPass {
+  id: string;
+  status: string;
+  card_id?: string;
+  card_name?: string;
+  user_id?: string;
+  user_name?: string;
+  bundles?: UnifiTouchPassBundle[];
+  activated_at?: unknown;
+  expired_at?: unknown;
 }
 
 export interface UnifiUser {
@@ -190,7 +212,8 @@ export interface UnifiUser {
   nfc_cards?: UnifiNfcCard[];
   /** PIN credential — actual field from UniFi Developer API */
   pin_code?: UnifiPinCode | null;
-  touch_pass?: unknown;
+  /** Mobile/Touch Pass credential — present when user has mobile access activated */
+  touch_pass?: UnifiTouchPass | null;
   /** Groups this user belongs to — only present on some controller versions */
   groups?: UnifiUserGroup[];
   /** Access policies — only present on some controller versions */
@@ -229,6 +252,7 @@ export interface UnifiSiteClient {
   listUsers(): Promise<UnifiUser[]>;
   listUserGroups(): Promise<UnifiUserGroup[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
+  getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
@@ -273,6 +297,18 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async getUser(unifiUserId: string): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser }>("GET", `${ACCESS_API}/users/${unifiUserId}`);
       return result.data;
+    },
+
+    async getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]> {
+      try {
+        const result = await req<{ data: UnifiPolicy[] }>(
+          "GET",
+          `${ACCESS_API}/users/${unifiUserId}/access_policies`,
+        );
+        return result.data ?? [];
+      } catch {
+        return [];
+      }
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
