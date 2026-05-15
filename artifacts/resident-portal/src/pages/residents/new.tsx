@@ -340,14 +340,11 @@ export default function NewResident() {
                 <CardTitle className="flex items-center gap-2"><Shield className="w-4 h-4" /> Access Policies</CardTitle>
               </CardHeader>
               <CardContent>
-                {(() => {
-                  const unifiPolicies = allPolicies?.filter((p) => p.unifiPolicyId) ?? [];
-                  if (unifiPolicies.length === 0) return (
-                    <p className="text-sm text-muted-foreground">No UniFi access policies synced yet.</p>
-                  );
-                  return (
+                {(allPolicies?.filter((p) => p.unifiPolicyId) ?? []).length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No UniFi access policies synced yet.</p>
+                ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {unifiPolicies.map((policy) => (
+                    {(allPolicies?.filter((p) => p.unifiPolicyId) ?? []).map((policy) => (
                       <label
                         key={policy.id}
                         className={`flex items-center gap-3 border rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
@@ -369,8 +366,7 @@ export default function NewResident() {
                       </label>
                     ))}
                   </div>
-                  );
-                })()}
+                )}
               </CardContent>
             </Card>
 

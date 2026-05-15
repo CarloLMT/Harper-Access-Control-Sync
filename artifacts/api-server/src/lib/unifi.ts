@@ -376,9 +376,20 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
-      await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
+      // Try nested format first (UniFi Access portal firmware)
+      let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
         pin_code: { token: pin },
       });
+      // Some NVR/UNVR firmware versions reject the nested format — retry flat
+      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID") {
+        logger.warn({ siteSlug, unifiUserId }, "assignPinToUser: nested pin_code rejected — retrying with flat format");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
+          pin_code: pin,
+        });
+      }
+      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID") {
+        throw new Error(`PIN assignment rejected by controller (CODE_PARAMS_INVALID) for both formats`);
+      }
     },
 
     async assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void> {
