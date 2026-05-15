@@ -148,10 +148,10 @@ export const createResidentBodyRoleDefault = `resident`;
 export const CreateResidentBody = zod.object({
   firstName: zod.string(),
   lastName: zod.string(),
-  unitNumber: zod.string(),
-  address: zod.string(),
-  email: zod.string().email(),
-  phone: zod.string(),
+  unitNumber: zod.string().optional(),
+  address: zod.string().optional(),
+  email: zod.string().optional(),
+  phone: zod.string().optional(),
   role: zod
     .enum(["resident", "staff", "vendor", "guest"])
     .default(createResidentBodyRoleDefault),

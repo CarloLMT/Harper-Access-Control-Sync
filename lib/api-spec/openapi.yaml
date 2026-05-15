@@ -1610,7 +1610,6 @@ components:
           type: string
         email:
           type: string
-          format: email
         phone:
           type: string
         role:
@@ -1622,10 +1621,6 @@ components:
       required:
         - firstName
         - lastName
-        - unitNumber
-        - address
-        - email
-        - phone
 
     UpdateResidentBody:
       type: object

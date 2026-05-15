@@ -146,10 +146,10 @@ export const CreateResidentBodyRole = {
 export interface CreateResidentBody {
   firstName: string;
   lastName: string;
-  unitNumber: string;
-  address: string;
-  email: string;
-  phone: string;
+  unitNumber?: string;
+  address?: string;
+  email?: string;
+  phone?: string;
   role?: CreateResidentBodyRole;
   notes?: string;
 }

@@ -76,7 +76,13 @@ router.post("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const [resident] = await db.insert(residentsTable).values(parsed.data).returning();
+  const [resident] = await db.insert(residentsTable).values({
+    unitNumber: "",
+    address: "",
+    email: "",
+    phone: "",
+    ...parsed.data,
+  }).returning();
   await logActivity(
     "resident",
     resident.id,

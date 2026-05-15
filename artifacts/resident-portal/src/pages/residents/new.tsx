@@ -1,66 +1,165 @@
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useCreateResident, getListResidentsQueryKey } from "@workspace/api-client-react";
+import {
+  useCreateResident,
+  useCreateCredential,
+  useAssignAccessPolicy,
+  useAddResidentToGroup,
+  useCreateVehicle,
+  useListAccessPolicies,
+  useListGroups,
+  getListResidentsQueryKey,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Plus, X, Key, CreditCard, Car, Shield, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 
 const formSchema = z.object({
-  firstName: z.string().min(2, "First name must be at least 2 characters"),
-  lastName: z.string().min(2, "Last name must be at least 2 characters"),
-  unitNumber: z.string().min(1, "Unit number is required"),
-  address: z.string().min(5, "Address must be at least 5 characters"),
-  email: z.string().email("Invalid email address"),
-  phone: z.string().min(10, "Phone number must be at least 10 digits"),
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  email: z.string().email("Invalid email").or(z.literal("")).optional(),
+  phone: z.string().optional(),
+  unitNumber: z.string().optional(),
+  address: z.string().optional(),
   role: z.enum(["resident", "staff", "vendor", "guest"]),
   notes: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
+interface CredentialEntry { type: "pin" | "nfc"; label: string; value: string }
+interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string }
+
 export default function NewResident() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const createMutation = useCreateResident();
+
+  const createResident = useCreateResident();
+  const createCredential = useCreateCredential();
+  const assignPolicy = useAssignAccessPolicy();
+  const addToGroup = useAddResidentToGroup();
+  const createVehicle = useCreateVehicle();
+
+  const { data: allPolicies } = useListAccessPolicies();
+  const { data: allGroups } = useListGroups();
+
+  const [credentials, setCredentials] = useState<CredentialEntry[]>([]);
+  const [selectedPolicyIds, setSelectedPolicyIds] = useState<number[]>([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
+  const [vehicle, setVehicle] = useState<VehicleEntry | null>(null);
+  const [showVehicle, setShowVehicle] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [newCred, setNewCred] = useState<{ type: "pin" | "nfc"; label: string; value: string }>({
+    type: "pin", label: "", value: "",
+  });
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      firstName: "",
-      lastName: "",
-      unitNumber: "",
-      address: "",
-      email: "",
-      phone: "",
-      role: "resident",
-      notes: "",
+      firstName: "", lastName: "", email: "", phone: "",
+      unitNumber: "", address: "", role: "resident", notes: "",
     },
   });
 
+  const addCredential = () => {
+    if (!newCred.value.trim()) return;
+    setCredentials((prev) => [...prev, { ...newCred }]);
+    setNewCred({ type: "pin", label: "", value: "" });
+  };
+
+  const removeCredential = (i: number) => setCredentials((prev) => prev.filter((_, idx) => idx !== i));
+
+  const togglePolicy = (id: number) =>
+    setSelectedPolicyIds((prev) => prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]);
+
+  const toggleGroup = (id: number) =>
+    setSelectedGroupIds((prev) => prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]);
+
   const onSubmit = async (values: FormValues) => {
+    setIsSubmitting(true);
     try {
-      const result = await createMutation.mutateAsync({ data: values });
+      const resident = await createResident.mutateAsync({
+        data: {
+          firstName: values.firstName,
+          lastName: values.lastName,
+          email: values.email || "",
+          phone: values.phone || "",
+          unitNumber: values.unitNumber || "",
+          address: values.address || "",
+          role: values.role,
+          notes: values.notes || "",
+        },
+      });
+
+      const id = resident.id;
+      const tasks: Promise<unknown>[] = [];
+
+      for (const cred of credentials) {
+        tasks.push(
+          createCredential.mutateAsync({
+            residentId: id,
+            data: {
+              type: cred.type,
+              label: cred.label || undefined,
+              pinValue: cred.type === "pin" ? cred.value : undefined,
+              nfcToken: cred.type === "nfc" ? cred.value : undefined,
+            },
+          }).catch(() => {}),
+        );
+      }
+
+      for (const policyId of selectedPolicyIds) {
+        tasks.push(assignPolicy.mutateAsync({ id, data: { policyId } }).catch(() => {}));
+      }
+
+      for (const groupId of selectedGroupIds) {
+        tasks.push(addToGroup.mutateAsync({ id, data: { groupId } }).catch(() => {}));
+      }
+
+      if (vehicle && vehicle.licensePlate) {
+        tasks.push(
+          createVehicle.mutateAsync({
+            residentId: id,
+            data: {
+              licensePlate: vehicle.licensePlate,
+              make: vehicle.make || "",
+              model: vehicle.model || "",
+              color: vehicle.color || "",
+              state: vehicle.state || "",
+            },
+          }).catch(() => {}),
+        );
+      }
+
+      await Promise.all(tasks);
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({ title: "Resident created successfully" });
-      setLocation(`/residents/${result.id}`);
-    } catch (error) {
+      toast({ title: "Resident created", description: `${values.firstName} ${values.lastName} has been added.` });
+      setLocation(`/residents/${id}`);
+    } catch {
       toast({ title: "Failed to create resident", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-3xl mx-auto space-y-6 pb-12">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => setLocation("/residents")} data-testid="btn-back">
             <ChevronLeft className="h-4 w-4" />
@@ -68,143 +167,296 @@ export default function NewResident() {
           <h1 className="text-3xl font-bold tracking-tight">Add New Resident</h1>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Personal Information</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+
+            {/* ── Personal Information ── */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Personal Information</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="firstName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>First Name</FormLabel>
+                  <FormField control={form.control} name="firstName" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>First Name <span className="text-destructive">*</span></FormLabel>
+                      <FormControl><Input placeholder="John" {...field} data-testid="input-firstname" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="lastName" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Last Name <span className="text-destructive">*</span></FormLabel>
+                      <FormControl><Input placeholder="Doe" {...field} data-testid="input-lastname" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="email" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Email <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormControl><Input type="email" placeholder="john@example.com" {...field} data-testid="input-email" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="phone" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Phone <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormControl><Input placeholder="(555) 123-4567" {...field} data-testid="input-phone" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="unitNumber" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unit / Lot <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormControl><Input placeholder="A101" {...field} data-testid="input-unit" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="role" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Role</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
-                          <Input placeholder="John" {...field} data-testid="input-firstname" />
+                          <SelectTrigger data-testid="select-role"><SelectValue /></SelectTrigger>
                         </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="lastName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Last Name</FormLabel>
-                        <FormControl>
-                          <Input placeholder="Doe" {...field} data-testid="input-lastname" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input type="email" placeholder="john@example.com" {...field} data-testid="input-email" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="phone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Phone Number</FormLabel>
-                        <FormControl>
-                          <Input placeholder="(555) 123-4567" {...field} data-testid="input-phone" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="unitNumber"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Unit / Lot Number</FormLabel>
-                        <FormControl>
-                          <Input placeholder="A101" {...field} data-testid="input-unit" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="role"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Role</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger data-testid="select-role">
-                              <SelectValue placeholder="Select role" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="resident">Resident</SelectItem>
-                            <SelectItem value="staff">Staff</SelectItem>
-                            <SelectItem value="vendor">Vendor</SelectItem>
-                            <SelectItem value="guest">Guest</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="address"
-                    render={({ field }) => (
-                      <FormItem className="md:col-span-2">
-                        <FormLabel>Full Address</FormLabel>
-                        <FormControl>
-                          <Input placeholder="123 Main St, Apt 101, City, State, ZIP" {...field} data-testid="input-address" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="notes"
-                    render={({ field }) => (
-                      <FormItem className="md:col-span-2">
-                        <FormLabel>Notes (Optional)</FormLabel>
-                        <FormControl>
-                          <Textarea placeholder="Any special requirements..." {...field} data-testid="input-notes" />
-                        </FormControl>
-                        <FormDescription>Internal use only.</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                        <SelectContent>
+                          <SelectItem value="resident">Resident</SelectItem>
+                          <SelectItem value="staff">Staff</SelectItem>
+                          <SelectItem value="vendor">Vendor</SelectItem>
+                          <SelectItem value="guest">Guest</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="address" render={({ field }) => (
+                    <FormItem className="md:col-span-2">
+                      <FormLabel>Address <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormControl><Input placeholder="123 Main St, Harpers Preserve" {...field} data-testid="input-address" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="notes" render={({ field }) => (
+                    <FormItem className="md:col-span-2">
+                      <FormLabel>Notes <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormControl><Textarea placeholder="Any special requirements..." rows={3} {...field} data-testid="input-notes" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
                 </div>
-                
-                <div className="flex justify-end gap-4">
-                  <Button type="button" variant="outline" onClick={() => setLocation("/residents")} data-testid="btn-cancel">
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={createMutation.isPending} data-testid="btn-submit">
-                    {createMutation.isPending ? "Creating..." : "Create Resident"}
+              </CardContent>
+            </Card>
+
+            {/* ── Access Credentials ── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Key className="w-4 h-4" /> Access Credentials</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {credentials.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {credentials.map((c, i) => (
+                      <Badge key={i} variant="secondary" className="flex items-center gap-1.5 py-1 px-2.5">
+                        {c.type === "pin" ? <Key className="w-3 h-3" /> : <CreditCard className="w-3 h-3" />}
+                        <span className="capitalize">{c.type}</span>
+                        {c.label && <span className="text-muted-foreground">· {c.label}</span>}
+                        <button type="button" onClick={() => removeCredential(i)} className="ml-1 hover:text-destructive">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <Label className="text-xs mb-1.5 block">Type</Label>
+                    <Select value={newCred.type} onValueChange={(v) => setNewCred((p) => ({ ...p, type: v as "pin" | "nfc" }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="pin">PIN Code</SelectItem>
+                        <SelectItem value="nfc">NFC Card / Fob</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1.5 block">Label <span className="text-muted-foreground">(optional)</span></Label>
+                    <Input
+                      placeholder={newCred.type === "pin" ? "Main PIN" : "Front door fob"}
+                      value={newCred.label}
+                      onChange={(e) => setNewCred((p) => ({ ...p, label: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1.5 block">{newCred.type === "pin" ? "PIN Code" : "NFC Token"}</Label>
+                    <Input
+                      placeholder={newCred.type === "pin" ? "123456" : "04:AB:12:CD:..."}
+                      value={newCred.value}
+                      onChange={(e) => setNewCred((p) => ({ ...p, value: e.target.value }))}
+                    />
+                  </div>
+                  <Button type="button" variant="outline" onClick={addCredential} className="gap-1.5">
+                    <Plus className="w-4 h-4" /> Add
                   </Button>
                 </div>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+
+            {/* ── Access Policies ── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Shield className="w-4 h-4" /> Access Policies</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {!allPolicies || allPolicies.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No access policies configured yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {allPolicies.map((policy) => (
+                      <label
+                        key={policy.id}
+                        className={`flex items-center gap-3 border rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
+                          selectedPolicyIds.includes(policy.id)
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:bg-muted/40"
+                        }`}
+                      >
+                        <Checkbox
+                          checked={selectedPolicyIds.includes(policy.id)}
+                          onCheckedChange={() => togglePolicy(policy.id)}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{policy.name}</p>
+                          {policy.description && (
+                            <p className="text-xs text-muted-foreground truncate">{policy.description}</p>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* ── Groups ── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Users className="w-4 h-4" /> Groups</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {!allGroups || allGroups.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No groups configured yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {allGroups.map((group) => {
+                      const selected = selectedGroupIds.includes(group.id);
+                      return (
+                        <button
+                          key={group.id}
+                          type="button"
+                          onClick={() => toggleGroup(group.id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm transition-colors ${
+                            selected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border hover:bg-muted/60"
+                          }`}
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          {group.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* ── Vehicle ── */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2"><Car className="w-4 h-4" /> Vehicle</CardTitle>
+                  {!showVehicle && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setShowVehicle(true)} className="gap-1.5">
+                      <Plus className="w-3.5 h-3.5" /> Add Vehicle
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
+              {showVehicle && (
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-xs mb-1.5 block">License Plate <span className="text-destructive">*</span></Label>
+                      <Input
+                        placeholder="ABC-1234"
+                        value={vehicle?.licensePlate ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { make: "", model: "", color: "", state: "" }), licensePlate: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1.5 block">State</Label>
+                      <Input
+                        placeholder="TX"
+                        value={vehicle?.state ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "" }), state: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1.5 block">Make</Label>
+                      <Input
+                        placeholder="Toyota"
+                        value={vehicle?.make ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "" }), make: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1.5 block">Model</Label>
+                      <Input
+                        placeholder="Camry"
+                        value={vehicle?.model ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "" }), model: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1.5 block">Color</Label>
+                      <Input
+                        placeholder="Silver"
+                        value={vehicle?.color ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", state: "" }), color: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    onClick={() => { setShowVehicle(false); setVehicle(null); }}
+                  >
+                    <X className="w-3.5 h-3.5 mr-1" /> Remove vehicle
+                  </Button>
+                </CardContent>
+              )}
+            </Card>
+
+            {/* ── Actions ── */}
+            <div className="flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLocation("/residents")}
+                data-testid="btn-cancel"
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting} data-testid="btn-submit">
+                {isSubmitting ? "Creating…" : "Create Resident"}
+              </Button>
+            </div>
+
+          </form>
+        </Form>
       </div>
     </Layout>
   );
