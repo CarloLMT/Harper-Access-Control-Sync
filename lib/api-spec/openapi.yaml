@@ -1163,6 +1163,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /import/pull-from-unifi:
+    post:
+      operationId: pullFromUnifi
+      tags: [import]
+      summary: Re-sync groups, credentials, and license plates for all imported residents
+      description: >
+        For every resident already linked to a UniFi account, fetches the latest
+        user data from UniFi and updates local groups, credentials, and vehicles.
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PullFromUnifiResult"
+        "500":
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── Events ──────────────────────────────────────────────────────────────────
   /events:
     get:
@@ -1871,6 +1893,17 @@ components:
           type: string
         email:
           type: string
+        groups:
+          type: array
+          items:
+            type: string
+          description: UniFi group names the user belongs to
+        credentialCount:
+          type: integer
+          description: Number of credentials (NFC + PIN + mobile) assigned in UniFi
+        licensePlateCount:
+          type: integer
+          description: Number of license plates registered in UniFi
         alreadyImported:
           type: boolean
         existingResidentId:
@@ -1880,6 +1913,9 @@ components:
         - firstName
         - lastName
         - alreadyImported
+        - groups
+        - credentialCount
+        - licensePlateCount
 
     UnifiImportSitePreview:
       type: object
@@ -1936,6 +1972,22 @@ components:
             $ref: "#/components/schemas/ImportResidentEntry"
       required:
         - residents
+
+    PullFromUnifiResult:
+      type: object
+      properties:
+        synced:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+        - synced
+        - failed
+        - errors
 
     ImportResidentsResult:
       type: object

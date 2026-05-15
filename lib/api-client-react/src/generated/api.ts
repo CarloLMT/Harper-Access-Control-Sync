@@ -51,6 +51,7 @@ import type {
   LoginBody,
   PeakUsageReport,
   PortalUser,
+  PullFromUnifiResult,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
@@ -4242,6 +4243,89 @@ export const useImportResidents = <
   TContext
 > => {
   return useMutation(getImportResidentsMutationOptions(options));
+};
+
+/**
+ * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.
+
+ * @summary Re-sync groups, credentials, and license plates for all imported residents
+ */
+export const getPullFromUnifiUrl = () => {
+  return `/api/import/pull-from-unifi`;
+};
+
+export const pullFromUnifi = async (
+  options?: RequestInit,
+): Promise<PullFromUnifiResult> => {
+  return customFetch<PullFromUnifiResult>(getPullFromUnifiUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPullFromUnifiMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof pullFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof pullFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["pullFromUnifi"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof pullFromUnifi>>,
+    void
+  > = () => {
+    return pullFromUnifi(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PullFromUnifiMutationResult = NonNullable<
+  Awaited<ReturnType<typeof pullFromUnifi>>
+>;
+
+export type PullFromUnifiMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Re-sync groups, credentials, and license plates for all imported residents
+ */
+export const usePullFromUnifi = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof pullFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof pullFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getPullFromUnifiMutationOptions(options));
 };
 
 /**

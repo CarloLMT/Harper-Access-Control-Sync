@@ -147,11 +147,47 @@ function isRealEmail(email: string): boolean {
   return !blocked.includes(domain);
 }
 
+export interface UnifiUserGroup {
+  id: string;
+  name: string;
+  system_name?: string;
+}
+
+export interface UnifiCredential {
+  id?: string;
+  token?: string;
+  alias?: string;
+  pin_code?: string;
+  card_number?: string;
+  nfc_token?: string;
+}
+
 export interface UnifiUser {
   id: string;
   first_name: string;
   last_name: string;
   email?: string;
+  phone?: string;
+  employee_number?: string;
+  user_type?: string;
+  status?: string;
+  // Groups this user belongs to
+  groups?: UnifiUserGroup[];
+  // Access policies assigned to the user
+  access_policies?: { policy_id?: string; id?: string; name?: string }[];
+  // Credentials: NFC, PIN, mobile, license plates
+  credentials?: {
+    nfc_tokens?: UnifiCredential[];
+    pin_code?: UnifiCredential | null;
+    mobile_tokens?: UnifiCredential[];
+    license_plates?: { id?: string; license_plate_number?: string }[];
+  };
+  // Some versions return these at the top level
+  nfc_tokens?: UnifiCredential[];
+  pin_code?: UnifiCredential | null;
+  mobile_tokens?: UnifiCredential[];
+  license_plates?: { id?: string; license_plate_number?: string }[];
+  [key: string]: unknown;
 }
 
 export interface UnifiPolicy {
@@ -183,6 +219,8 @@ export interface UnifiAccessEvent {
 export interface UnifiSiteClient {
   slug: string;
   listUsers(): Promise<UnifiUser[]>;
+  listUserGroups(): Promise<UnifiUserGroup[]>;
+  getUser(unifiUserId: string): Promise<UnifiUser>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
@@ -213,6 +251,20 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async listUsers(): Promise<UnifiUser[]> {
       const result = await req<{ data: UnifiUser[] }>("GET", `${ACCESS_API}/users?page_size=1000`);
       return result.data ?? [];
+    },
+
+    async listUserGroups(): Promise<UnifiUserGroup[]> {
+      try {
+        const result = await req<{ data: UnifiUserGroup[] }>("GET", `${ACCESS_API}/user-groups?page_size=200`);
+        return result.data ?? [];
+      } catch {
+        return [];
+      }
+    },
+
+    async getUser(unifiUserId: string): Promise<UnifiUser> {
+      const result = await req<{ data: UnifiUser }>("GET", `${ACCESS_API}/users/${unifiUserId}`);
+      return result.data;
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {

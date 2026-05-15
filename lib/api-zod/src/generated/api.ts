@@ -876,6 +876,17 @@ export const GetImportPreviewResponseItem = zod.object({
       firstName: zod.string(),
       lastName: zod.string(),
       email: zod.string().optional(),
+      groups: zod
+        .array(zod.string())
+        .describe("UniFi group names the user belongs to"),
+      credentialCount: zod
+        .number()
+        .describe(
+          "Number of credentials (NFC + PIN + mobile) assigned in UniFi",
+        ),
+      licensePlateCount: zod
+        .number()
+        .describe("Number of license plates registered in UniFi"),
       alreadyImported: zod.boolean(),
       existingResidentId: zod.number().nullish(),
     }),
@@ -904,6 +915,17 @@ export const ImportResidentsBody = zod.object({
 export const ImportResidentsResponse = zod.object({
   imported: zod.number(),
   skipped: zod.number(),
+  errors: zod.array(zod.string()),
+});
+
+/**
+ * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.
+
+ * @summary Re-sync groups, credentials, and license plates for all imported residents
+ */
+export const PullFromUnifiResponse = zod.object({
+  synced: zod.number(),
+  failed: zod.number(),
   errors: zod.array(zod.string()),
 });
 

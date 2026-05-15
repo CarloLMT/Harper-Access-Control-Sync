@@ -282,6 +282,12 @@ export interface UnifiImportCandidate {
   firstName: string;
   lastName: string;
   email?: string;
+  /** UniFi group names the user belongs to */
+  groups: string[];
+  /** Number of credentials (NFC + PIN + mobile) assigned in UniFi */
+  credentialCount: number;
+  /** Number of license plates registered in UniFi */
+  licensePlateCount: number;
   alreadyImported: boolean;
   /** @nullable */
   existingResidentId?: number | null;
@@ -308,6 +314,12 @@ export interface ImportResidentEntry {
 
 export interface ImportResidentsBody {
   residents: ImportResidentEntry[];
+}
+
+export interface PullFromUnifiResult {
+  synced: number;
+  failed: number;
+  errors: string[];
 }
 
 export interface ImportResidentsResult {

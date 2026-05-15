@@ -1,17 +1,144 @@
 import { Router, type IRouter } from "express";
-import { eq, inArray } from "drizzle-orm";
-import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable } from "@workspace/db";
-import { createSiteClient } from "../lib/unifi";
+import { eq, inArray, and } from "drizzle-orm";
+import {
+  db,
+  residentsTable,
+  unifiSitesTable,
+  residentUnifiAccountsTable,
+  groupsTable,
+  residentGroupsTable,
+  credentialsTable,
+  vehiclesTable,
+} from "@workspace/db";
+import { createSiteClient, type UnifiUser } from "../lib/unifi";
+
 const router: IRouter = Router();
 
-// GET /import/preview — fetch all UniFi users across active sites, mark already-imported ones
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Find-or-create a local group by name; returns local group id. */
+async function ensureGroup(name: string, unifiGroupId?: string): Promise<number> {
+  const existing = await db
+    .select()
+    .from(groupsTable)
+    .where(eq(groupsTable.name, name))
+    .limit(1);
+  if (existing[0]) {
+    if (unifiGroupId && !existing[0].unifiGroupId) {
+      await db.update(groupsTable).set({ unifiGroupId }).where(eq(groupsTable.id, existing[0].id));
+    }
+    return existing[0].id;
+  }
+  const [created] = await db
+    .insert(groupsTable)
+    .values({ name, unifiGroupId: unifiGroupId ?? null })
+    .returning();
+  return created.id;
+}
+
+/** Assign a resident to a group (idempotent). */
+async function assignGroup(residentId: number, groupId: number) {
+  await db.insert(residentGroupsTable).values({ residentId, groupId }).onConflictDoNothing();
+}
+
+/** Sync all data from a UniFi user object into local records for an existing resident. */
+async function syncUserData(residentId: number, user: UnifiUser) {
+  // ── Groups ──
+  const userGroups = user.groups ?? [];
+  for (const g of userGroups) {
+    const groupId = await ensureGroup(g.name, g.id);
+    await assignGroup(residentId, groupId);
+  }
+
+  // ── Credentials ──
+  // Normalize: credentials may be nested under .credentials or at top level
+  const creds = user.credentials ?? {};
+  const nfcTokens = creds.nfc_tokens ?? user.nfc_tokens ?? [];
+  const pinCode = creds.pin_code ?? user.pin_code ?? null;
+  const mobileTokens = creds.mobile_tokens ?? user.mobile_tokens ?? [];
+  const licensePlates = creds.license_plates ?? user.license_plates ?? [];
+
+  for (const nfc of nfcTokens) {
+    if (!nfc.token && !nfc.nfc_token) continue;
+    const token = nfc.token ?? nfc.nfc_token ?? "";
+    const label = nfc.alias ?? "NFC Card";
+    // Only insert if not already present
+    const existing = await db
+      .select()
+      .from(credentialsTable)
+      .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.nfcToken, token)))
+      .limit(1);
+    if (!existing[0]) {
+      await db.insert(credentialsTable).values({
+        residentId,
+        type: "nfc",
+        label,
+        nfcToken: token,
+      });
+    }
+  }
+
+  if (pinCode && pinCode.pin_code) {
+    const existing = await db
+      .select()
+      .from(credentialsTable)
+      .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.type, "pin")))
+      .limit(1);
+    if (!existing[0]) {
+      await db.insert(credentialsTable).values({
+        residentId,
+        type: "pin",
+        label: "PIN",
+        pinValue: pinCode.pin_code,
+      });
+    }
+  }
+
+  for (const _mobile of mobileTokens) {
+    const existing = await db
+      .select()
+      .from(credentialsTable)
+      .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.type, "mobile_app")))
+      .limit(1);
+    if (!existing[0]) {
+      await db.insert(credentialsTable).values({
+        residentId,
+        type: "mobile_app",
+        label: "Mobile App",
+      });
+    }
+  }
+
+  // ── Vehicles (license plates from UniFi LPR) ──
+  for (const lp of licensePlates) {
+    const plate = lp.license_plate_number;
+    if (!plate) continue;
+    const existing = await db
+      .select()
+      .from(vehiclesTable)
+      .where(and(eq(vehiclesTable.residentId, residentId), eq(vehiclesTable.licensePlate, plate)))
+      .limit(1);
+    if (!existing[0]) {
+      await db.insert(vehiclesTable).values({
+        residentId,
+        licensePlate: plate,
+        make: "",
+        model: "",
+        color: "",
+        state: "",
+      });
+    }
+  }
+}
+
+// ─── GET /import/preview ──────────────────────────────────────────────────────
+
 router.get("/import/preview", async (_req, res): Promise<void> => {
   const sites = await db
     .select()
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
 
-  // Build set of already-linked unifi user IDs per site
   const accounts = await db.select().from(residentUnifiAccountsTable);
   const linkedBySite = new Map<number, Set<string>>();
   const residentBySiteUser = new Map<string, number>();
@@ -23,7 +150,6 @@ router.get("/import/preview", async (_req, res): Promise<void> => {
     }
   }
 
-  // Also check legacy single-site unifiUserId column
   const residentsWithLegacyId = await db
     .select({ id: residentsTable.id, unifiUserId: residentsTable.unifiUserId })
     .from(residentsTable);
@@ -61,6 +187,12 @@ router.get("/import/preview", async (_req, res): Promise<void> => {
               firstName: u.first_name ?? "",
               lastName: u.last_name ?? "",
               email: u.email ?? "",
+              groups: (u.groups ?? []).map((g) => g.name),
+              credentialCount:
+                (u.credentials?.nfc_tokens?.length ?? u.nfc_tokens?.length ?? 0) +
+                (u.credentials?.pin_code ?? u.pin_code ? 1 : 0) +
+                (u.credentials?.mobile_tokens?.length ?? u.mobile_tokens?.length ?? 0),
+              licensePlateCount: (u.credentials?.license_plates?.length ?? u.license_plates?.length ?? 0),
               alreadyImported,
               existingResidentId: residentBySiteUser.get(key) ?? null,
             };
@@ -81,6 +213,8 @@ router.get("/import/preview", async (_req, res): Promise<void> => {
   res.json(results);
 });
 
+// ─── POST /import/residents ───────────────────────────────────────────────────
+
 interface ImportEntry {
   siteId: number;
   unifiUserId: string;
@@ -91,7 +225,6 @@ interface ImportEntry {
   address: string;
 }
 
-// POST /import/residents — create resident records from selected UniFi users
 router.post("/import/residents", async (req, res): Promise<void> => {
   const body = req.body as { residents?: unknown[] };
   if (!Array.isArray(body?.residents) || body.residents.length === 0) {
@@ -116,11 +249,11 @@ router.post("/import/residents", async (req, res): Promise<void> => {
       address: e.address ? String(e.address) : "",
     });
   }
+
   let imported = 0;
   let skipped = 0;
   const errors: string[] = [];
 
-  // Validate all siteIds exist
   const siteIds: number[] = [...new Set(residents.map((r) => r.siteId))];
   const sites = await db
     .select()
@@ -128,7 +261,6 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     .where(inArray(unifiSitesTable.id, siteIds));
   const siteMap = new Map(sites.map((s) => [s.id, s]));
 
-  // Check already-imported unifi user IDs
   const accounts = await db.select().from(residentUnifiAccountsTable);
   const alreadyLinked = new Set(
     accounts
@@ -147,6 +279,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
       errors.push(`Site ${entry.siteId} not found for user ${entry.unifiUserId}`);
       continue;
     }
+
     try {
       const [resident] = await db
         .insert(residentsTable)
@@ -172,6 +305,18 @@ router.post("/import/residents", async (req, res): Promise<void> => {
         syncedAt: new Date(),
       });
 
+      // ── Pull full user details from UniFi and sync groups/credentials ──
+      const token = process.env[site.tokenEnvKey];
+      if (token) {
+        try {
+          const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+          const fullUser = await client.getUser(entry.unifiUserId);
+          await syncUserData(resident.id, fullUser);
+        } catch {
+          // Non-fatal — resident was created, just couldn't enrich data
+        }
+      }
+
       imported++;
     } catch (err) {
       errors.push(
@@ -181,6 +326,63 @@ router.post("/import/residents", async (req, res): Promise<void> => {
   }
 
   res.json({ imported, skipped, errors });
+});
+
+// ─── POST /import/pull-from-unifi ─────────────────────────────────────────────
+// Re-syncs groups, credentials, and license plates for ALL already-imported
+// residents from their respective UniFi sites.
+
+router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
+  const accounts = await db
+    .select({
+      residentId: residentUnifiAccountsTable.residentId,
+      siteId: residentUnifiAccountsTable.siteId,
+      unifiUserId: residentUnifiAccountsTable.unifiUserId,
+    })
+    .from(residentUnifiAccountsTable)
+    .where(eq(residentUnifiAccountsTable.syncStatus, "synced"));
+
+  const sites = await db.select().from(unifiSitesTable).where(eq(unifiSitesTable.isActive, true));
+  const siteMap = new Map(sites.map((s) => [s.id, s]));
+
+  // Group accounts by site so we only create one client per site
+  const bySite = new Map<number, typeof accounts>();
+  for (const acc of accounts) {
+    if (!acc.unifiUserId) continue;
+    if (!bySite.has(acc.siteId)) bySite.set(acc.siteId, []);
+    bySite.get(acc.siteId)!.push(acc);
+  }
+
+  let synced = 0;
+  let failed = 0;
+  const errors: string[] = [];
+
+  for (const [siteId, siteAccounts] of bySite) {
+    const site = siteMap.get(siteId);
+    if (!site) continue;
+    const token = process.env[site.tokenEnvKey];
+    if (!token) {
+      errors.push(`${site.name}: token not configured`);
+      failed += siteAccounts.length;
+      continue;
+    }
+
+    const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+
+    for (const acc of siteAccounts) {
+      if (!acc.unifiUserId) continue;
+      try {
+        const fullUser = await client.getUser(acc.unifiUserId);
+        await syncUserData(acc.residentId, fullUser);
+        synced++;
+      } catch (err) {
+        failed++;
+        errors.push(`Resident #${acc.residentId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  res.json({ synced, failed, errors });
 });
 
 export default router;

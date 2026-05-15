@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   useGetImportPreview,
   useImportResidents,
+  usePullFromUnifi,
 } from "@workspace/api-client-react";
 import type { UnifiImportCandidate } from "@workspace/api-client-react";
 import {
@@ -21,6 +22,9 @@ import {
   Users,
   ChevronDown,
   ChevronUp,
+  CloudDownload,
+  Key,
+  Car,
 } from "lucide-react";
 
 interface SelectedUser {
@@ -45,6 +49,10 @@ interface UserRowProps {
 }
 
 function UserRow({ user, siteId: _siteId, selected, onToggle, unitNumber, address, onUnitChange, onAddressChange }: UserRowProps) {
+  const hasGroups = user.groups.length > 0;
+  const hasCredentials = user.credentialCount > 0;
+  const hasPlates = user.licensePlateCount > 0;
+
   return (
     <div className={`flex items-start gap-3 py-3 border-b last:border-0 ${user.alreadyImported ? "opacity-50" : ""}`}>
       <Checkbox
@@ -59,6 +67,35 @@ function UserRow({ user, siteId: _siteId, selected, onToggle, unitNumber, addres
           {user.email && <span className="text-xs text-muted-foreground">{user.email}</span>}
           {user.alreadyImported && <Badge variant="secondary" className="text-xs">Already imported</Badge>}
         </div>
+
+        {/* UniFi data preview */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {hasGroups && (
+            <div className="flex items-center gap-1 flex-wrap">
+              {user.groups.map((g) => (
+                <Badge key={g} variant="outline" className="text-xs h-5 font-normal">
+                  {g}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {hasCredentials && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Key className="w-3 h-3" />
+              {user.credentialCount} credential{user.credentialCount !== 1 ? "s" : ""}
+            </span>
+          )}
+          {hasPlates && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Car className="w-3 h-3" />
+              {user.licensePlateCount} plate{user.licensePlateCount !== 1 ? "s" : ""}
+            </span>
+          )}
+          {!hasGroups && !hasCredentials && !hasPlates && !user.alreadyImported && (
+            <span className="text-xs text-muted-foreground">No groups or credentials in UniFi</span>
+          )}
+        </div>
+
         {selected && !user.alreadyImported && (
           <div className="flex gap-2 flex-wrap">
             <div className="flex-1 min-w-28">
@@ -92,13 +129,15 @@ export default function ImportPage() {
   const [selected, setSelected] = useState<Map<string, SelectedUser>>(new Map());
   const [unitNumbers, setUnitNumbers] = useState<Record<string, string>>({});
   const [addresses, setAddresses] = useState<Record<string, string>>({});
-  const [result, setResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [pullResult, setPullResult] = useState<{ synced: number; failed: number; errors: string[] } | null>(null);
 
   const { data: sites, isLoading, error, refetch, isRefetching } = useGetImportPreview();
   const { mutate: doImport, isPending: isImporting } = useImportResidents({
     mutation: {
       onSuccess: (data) => {
-        setResult(data);
+        setImportResult(data);
+        setPullResult(null);
         setSelected(new Map());
         void refetch();
         toast({
@@ -108,6 +147,24 @@ export default function ImportPage() {
       },
       onError: (err) => {
         toast({ title: "Import failed", description: err.message, variant: "destructive" });
+      },
+    },
+  });
+
+  const { mutate: doPull, isPending: isPulling } = usePullFromUnifi({
+    mutation: {
+      onSuccess: (data) => {
+        setPullResult(data);
+        setImportResult(null);
+        void refetch();
+        toast({
+          title: "Pull from UniFi complete",
+          description: `${data.synced} residents synced${data.failed > 0 ? `, ${data.failed} failed` : ""}`,
+          variant: data.failed > 0 ? "destructive" : "default",
+        });
+      },
+      onError: (err) => {
+        toast({ title: "Pull from UniFi failed", description: err.message, variant: "destructive" });
       },
     },
   });
@@ -163,11 +220,14 @@ export default function ImportPage() {
       unitNumber: unitNumbers[s.unifiUserId] ?? s.unitNumber,
       address: addresses[s.unifiUserId] ?? s.address,
     }));
-
     doImport({ data: { residents } });
   }
 
   const totalSelected = selected.size;
+  const totalAlreadyImported = sites?.reduce(
+    (sum, s) => sum + s.users.filter((u) => u.alreadyImported).length,
+    0
+  ) ?? 0;
   const totalImportable = sites?.reduce(
     (sum, s) => sum + s.users.filter((u) => !u.alreadyImported).length,
     0
@@ -180,26 +240,70 @@ export default function ImportPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Import from UniFi</h1>
             <p className="text-muted-foreground mt-2">
-              Pull existing UniFi users into ResiSync as residents. Once imported, ResiSync becomes the source of truth.
+              Pull existing UniFi users into ResiSync as residents. Groups, credentials, and license plates are synced automatically.
             </p>
           </div>
-          <Button variant="outline" size="sm" className="gap-2" onClick={() => void refetch()} disabled={isRefetching}>
-            {isRefetching ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {totalAlreadyImported > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => doPull()}
+                disabled={isPulling}
+                title="Re-fetch groups, credentials, and license plates for all imported residents from UniFi"
+              >
+                {isPulling ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
+                Pull from UniFi
+              </Button>
+            )}
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => void refetch()} disabled={isRefetching}>
+              {isRefetching ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Refresh
+            </Button>
+          </div>
         </div>
 
-        {result && (
+        {/* Result banners */}
+        {importResult && (
           <Card className="border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-900">
             <CardContent className="pt-4 pb-3">
               <div className="flex items-start gap-2 text-sm text-green-800 dark:text-green-300">
                 <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold">Import complete</p>
-                  <p>{result.imported} resident{result.imported !== 1 ? "s" : ""} imported, {result.skipped} skipped.</p>
-                  {result.errors.length > 0 && (
+                  <p>{importResult.imported} resident{importResult.imported !== 1 ? "s" : ""} imported, {importResult.skipped} skipped.</p>
+                  <p className="text-xs mt-0.5 opacity-80">Groups, credentials, and license plates were pulled from UniFi automatically.</p>
+                  {importResult.errors.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-red-700 dark:text-red-400">
-                      {result.errors.map((e, i) => <li key={i}>⚠ {e}</li>)}
+                      {importResult.errors.map((e, i) => <li key={i}>⚠ {e}</li>)}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {pullResult && (
+          <Card className={pullResult.failed > 0 ? "border-amber-200 bg-amber-50 dark:bg-amber-950/20" : "border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-900"}>
+            <CardContent className="pt-4 pb-3">
+              <div className={`flex items-start gap-2 text-sm ${pullResult.failed > 0 ? "text-amber-800 dark:text-amber-300" : "text-green-800 dark:text-green-300"}`}>
+                {pullResult.failed > 0
+                  ? <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                  : <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                }
+                <div>
+                  <p className="font-semibold">Pull from UniFi complete</p>
+                  <p>
+                    {pullResult.synced} resident{pullResult.synced !== 1 ? "s" : ""} synced
+                    {pullResult.failed > 0 ? `, ${pullResult.failed} failed` : ""}.
+                  </p>
+                  <p className="text-xs mt-0.5 opacity-80">Groups, credentials, and license plates updated from UniFi.</p>
+                  {pullResult.errors.length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-red-700 dark:text-red-400">
+                      {pullResult.errors.slice(0, 5).map((e, i) => <li key={i}>⚠ {e}</li>)}
+                      {pullResult.errors.length > 5 && <li>…and {pullResult.errors.length - 5} more</li>}
                     </ul>
                   )}
                 </div>
@@ -303,8 +407,9 @@ export default function ImportPage() {
               <div className="sticky bottom-4 z-10">
                 <Card className="border-primary shadow-lg">
                   <CardContent className="py-3 flex items-center justify-between gap-4 flex-wrap">
-                    <div className="text-sm font-medium">
-                      {totalSelected} of {totalImportable} user{totalImportable !== 1 ? "s" : ""} selected
+                    <div className="text-sm">
+                      <span className="font-medium">{totalSelected} of {totalImportable} selected</span>
+                      <span className="text-muted-foreground ml-2 text-xs">Groups &amp; credentials will be pulled from UniFi automatically</span>
                     </div>
                     <Button onClick={handleImport} disabled={isImporting} className="gap-2">
                       {isImporting
