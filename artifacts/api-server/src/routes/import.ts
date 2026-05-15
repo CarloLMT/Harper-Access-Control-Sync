@@ -8,7 +8,6 @@ import {
   groupsTable,
   residentGroupsTable,
   credentialsTable,
-  vehiclesTable,
 } from "@workspace/db";
 import { createSiteClient, type UnifiUser } from "../lib/unifi";
 
@@ -44,25 +43,22 @@ async function assignGroup(residentId: number, groupId: number) {
 /** Sync all data from a UniFi user object into local records for an existing resident. */
 async function syncUserData(residentId: number, user: UnifiUser) {
   // ── Groups ──
+  // Groups are only present on some UniFi controller versions/firmware.
+  // The Developer API on most controllers does NOT embed groups in the user object.
   const userGroups = user.groups ?? [];
   for (const g of userGroups) {
     const groupId = await ensureGroup(g.name, g.id);
     await assignGroup(residentId, groupId);
   }
 
-  // ── Credentials ──
-  // Normalize: credentials may be nested under .credentials or at top level
-  const creds = user.credentials ?? {};
-  const nfcTokens = creds.nfc_tokens ?? user.nfc_tokens ?? [];
-  const pinCode = creds.pin_code ?? user.pin_code ?? null;
-  const mobileTokens = creds.mobile_tokens ?? user.mobile_tokens ?? [];
-  const licensePlates = creds.license_plates ?? user.license_plates ?? [];
-
-  for (const nfc of nfcTokens) {
-    if (!nfc.token && !nfc.nfc_token) continue;
-    const token = nfc.token ?? nfc.nfc_token ?? "";
-    const label = nfc.alias ?? "NFC Card";
-    // Only insert if not already present
+  // ── NFC Cards ──
+  // UniFi Developer API returns NFC credentials as `nfc_cards` (not nfc_tokens).
+  // Each card has { id, token } where `token` is the raw NFC token string.
+  const nfcCards = user.nfc_cards ?? [];
+  for (const card of nfcCards) {
+    const token = card.token;
+    if (!token) continue;
+    const label = card.alias || "NFC Card";
     const existing = await db
       .select()
       .from(credentialsTable)
@@ -78,7 +74,11 @@ async function syncUserData(residentId: number, user: UnifiUser) {
     }
   }
 
-  if (pinCode && pinCode.pin_code) {
+  // ── PIN Code ──
+  // UniFi returns pin_code as { token: "<hashed_value>" } when set, or null.
+  // We store the token value as the PIN credential identifier.
+  const pinCode = user.pin_code;
+  if (pinCode && pinCode.token) {
     const existing = await db
       .select()
       .from(credentialsTable)
@@ -89,43 +89,7 @@ async function syncUserData(residentId: number, user: UnifiUser) {
         residentId,
         type: "pin",
         label: "PIN",
-        pinValue: pinCode.pin_code,
-      });
-    }
-  }
-
-  for (const _mobile of mobileTokens) {
-    const existing = await db
-      .select()
-      .from(credentialsTable)
-      .where(and(eq(credentialsTable.residentId, residentId), eq(credentialsTable.type, "mobile_app")))
-      .limit(1);
-    if (!existing[0]) {
-      await db.insert(credentialsTable).values({
-        residentId,
-        type: "mobile_app",
-        label: "Mobile App",
-      });
-    }
-  }
-
-  // ── Vehicles (license plates from UniFi LPR) ──
-  for (const lp of licensePlates) {
-    const plate = lp.license_plate_number;
-    if (!plate) continue;
-    const existing = await db
-      .select()
-      .from(vehiclesTable)
-      .where(and(eq(vehiclesTable.residentId, residentId), eq(vehiclesTable.licensePlate, plate)))
-      .limit(1);
-    if (!existing[0]) {
-      await db.insert(vehiclesTable).values({
-        residentId,
-        licensePlate: plate,
-        make: "",
-        model: "",
-        color: "",
-        state: "",
+        pinValue: pinCode.token,
       });
     }
   }
@@ -189,10 +153,9 @@ router.get("/import/preview", async (_req, res): Promise<void> => {
               email: u.email ?? "",
               groups: (u.groups ?? []).map((g) => g.name),
               credentialCount:
-                (u.credentials?.nfc_tokens?.length ?? u.nfc_tokens?.length ?? 0) +
-                (u.credentials?.pin_code ?? u.pin_code ? 1 : 0) +
-                (u.credentials?.mobile_tokens?.length ?? u.mobile_tokens?.length ?? 0),
-              licensePlateCount: (u.credentials?.license_plates?.length ?? u.license_plates?.length ?? 0),
+                (u.nfc_cards?.length ?? 0) +
+                (u.pin_code ? 1 : 0),
+              licensePlateCount: 0,
               alreadyImported,
               existingResidentId: residentBySiteUser.get(key) ?? null,
             };

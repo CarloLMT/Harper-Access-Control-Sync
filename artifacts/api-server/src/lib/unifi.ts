@@ -162,6 +162,19 @@ export interface UnifiCredential {
   nfc_token?: string;
 }
 
+export interface UnifiNfcCard {
+  id?: string;
+  /** The raw NFC token string */
+  token?: string;
+  alias?: string;
+}
+
+export interface UnifiPinCode {
+  /** Hashed token representation of the PIN */
+  token?: string;
+  alias?: string;
+}
+
 export interface UnifiUser {
   id: string;
   first_name: string;
@@ -171,22 +184,17 @@ export interface UnifiUser {
   employee_number?: string;
   user_type?: string;
   status?: string;
-  // Groups this user belongs to
+  username?: string;
+  full_name?: string;
+  /** NFC cards — actual field name from UniFi Developer API */
+  nfc_cards?: UnifiNfcCard[];
+  /** PIN credential — actual field from UniFi Developer API */
+  pin_code?: UnifiPinCode | null;
+  touch_pass?: unknown;
+  /** Groups this user belongs to — only present on some controller versions */
   groups?: UnifiUserGroup[];
-  // Access policies assigned to the user
+  /** Access policies — only present on some controller versions */
   access_policies?: { policy_id?: string; id?: string; name?: string }[];
-  // Credentials: NFC, PIN, mobile, license plates
-  credentials?: {
-    nfc_tokens?: UnifiCredential[];
-    pin_code?: UnifiCredential | null;
-    mobile_tokens?: UnifiCredential[];
-    license_plates?: { id?: string; license_plate_number?: string }[];
-  };
-  // Some versions return these at the top level
-  nfc_tokens?: UnifiCredential[];
-  pin_code?: UnifiCredential | null;
-  mobile_tokens?: UnifiCredential[];
-  license_plates?: { id?: string; license_plate_number?: string }[];
   [key: string]: unknown;
 }
 
