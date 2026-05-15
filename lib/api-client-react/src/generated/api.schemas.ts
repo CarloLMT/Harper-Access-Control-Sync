@@ -257,6 +257,26 @@ export interface AssignAccessPolicyBody {
   policyId: number;
 }
 
+export interface Group {
+  id: number;
+  name: string;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  unifiGroupId?: string | null;
+  createdAt: string;
+}
+
+export interface CreateGroupBody {
+  name: string;
+  description?: string;
+  unifiGroupId?: string;
+}
+
+export interface ResidentGroupBody {
+  groupId: number;
+}
+
 export interface UnifiImportCandidate {
   unifiUserId: string;
   firstName: string;

@@ -600,6 +600,92 @@ export const DeleteAccessPolicyParams = zod.object({
 });
 
 /**
+ * @summary List all groups
+ */
+export const ListGroupsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().nullish(),
+  unifiGroupId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListGroupsResponse = zod.array(ListGroupsResponseItem);
+
+/**
+ * @summary Create a group
+ */
+export const CreateGroupBody = zod.object({
+  name: zod.string(),
+  description: zod.string().optional(),
+  unifiGroupId: zod.string().optional(),
+});
+
+/**
+ * @summary Update a group
+ */
+export const UpdateGroupParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateGroupBody = zod.object({
+  name: zod.string(),
+  description: zod.string().optional(),
+  unifiGroupId: zod.string().optional(),
+});
+
+export const UpdateGroupResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().nullish(),
+  unifiGroupId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a group
+ */
+export const DeleteGroupParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary List groups a resident belongs to
+ */
+export const ListResidentGroupsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ListResidentGroupsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().nullish(),
+  unifiGroupId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListResidentGroupsResponse = zod.array(
+  ListResidentGroupsResponseItem,
+);
+
+/**
+ * @summary Add a resident to a group
+ */
+export const AddResidentToGroupParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const AddResidentToGroupBody = zod.object({
+  groupId: zod.number(),
+});
+
+/**
+ * @summary Remove a resident from a group
+ */
+export const RemoveResidentFromGroupParams = zod.object({
+  id: zod.coerce.number(),
+  groupId: zod.coerce.number(),
+});
+
+/**
  * @summary Bulk sync all pending/errored residents to UniFi Access
  */
 export const SyncAllResidentsResponse = zod.object({
