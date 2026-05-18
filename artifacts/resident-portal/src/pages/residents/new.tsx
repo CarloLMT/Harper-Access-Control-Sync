@@ -92,6 +92,16 @@ export default function NewResident() {
         setCredError("That PIN is already in the list.");
         return;
       }
+      if (!/^\d{4,8}$/.test(val)) {
+        setCredError("PIN must be 4–8 digits.");
+        return;
+      }
+    }
+    if (newCred.type === "nfc") {
+      if (!/^[0-9a-fA-F:]+$/.test(val)) {
+        setCredError("NFC token must be hex characters only (e.g. 04:AB:CD:12:EF:34).");
+        return;
+      }
     }
     setCredError(null);
     setCredentials((prev) => [...prev, { ...newCred, value: val }]);
@@ -135,16 +145,16 @@ export default function NewResident() {
               pinValue: cred.type === "pin" ? cred.value : undefined,
               nfcToken: cred.type === "nfc" ? cred.value : undefined,
             },
-          }).catch(() => {}),
+          }),
         );
       }
 
       for (const policyId of selectedPolicyIds) {
-        tasks.push(assignPolicy.mutateAsync({ id, data: { policyId } }).catch(() => {}));
+        tasks.push(assignPolicy.mutateAsync({ id, data: { policyId } }));
       }
 
       for (const groupId of selectedGroupIds) {
-        tasks.push(addToGroup.mutateAsync({ id, data: { groupId } }).catch(() => {}));
+        tasks.push(addToGroup.mutateAsync({ id, data: { groupId } }));
       }
 
       if (vehicle && vehicle.licensePlate) {
@@ -158,13 +168,23 @@ export default function NewResident() {
               color: vehicle.color || "",
               state: vehicle.state || "",
             },
-          }).catch(() => {}),
+          }),
         );
       }
 
-      await Promise.all(tasks);
+      const results = await Promise.allSettled(tasks);
+      const failed = results.filter((r) => r.status === "rejected").length;
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({ title: "Resident created", description: `${values.firstName} ${values.lastName} has been added.` });
+
+      if (failed > 0) {
+        toast({
+          title: "Resident created with some issues",
+          description: `${failed} item${failed > 1 ? "s" : ""} (credential, vehicle, or policy) couldn't be saved — check the detail page.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Resident created", description: `${values.firstName} ${values.lastName} has been added.` });
+      }
       setLocation(`/residents/${id}`);
     } catch {
       toast({ title: "Failed to create resident", variant: "destructive" });

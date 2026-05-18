@@ -217,6 +217,10 @@ async function pullEventsForSite(
 
 // ─── Run a full pull cycle across all active sites ────────────────────────────
 
+// Sites whose firmware does not support the /timeline endpoint — detected at
+// runtime and suppressed for the lifetime of the process to avoid log spam.
+const eventsUnsupported = new Set<string>();
+
 export async function runPullCycle(): Promise<void> {
   logger.info("Running access event pull cycle");
 
@@ -232,11 +236,30 @@ export async function runPullCycle(): Promise<void> {
         logger.debug({ siteSlug: site.slug }, "No token configured for site — skipping event pull");
         return;
       }
+      // Skip sites already known to not support the timeline API
+      if (eventsUnsupported.has(site.slug)) {
+        logger.debug({ siteSlug: site.slug }, "Timeline API unsupported on this firmware — skipping");
+        return;
+      }
       try {
         await pullEventsForSite(site.id, site.slug, token, site.bridgeHost ?? null);
       } catch (err) {
-        // Record the error in pull_cursors so Sync Center shows it
         const message = err instanceof Error ? err.message : String(err);
+        // 404 = firmware doesn't support the timeline endpoint (e.g. NVR Access firmware).
+        // Mark as unsupported so we stop retrying, record a friendly status, and move on.
+        if (message.includes("→ 404:")) {
+          eventsUnsupported.add(site.slug);
+          logger.info({ siteSlug: site.slug }, "Timeline API not supported on this firmware — disabling event pull for this site");
+          await db
+            .insert(pullCursorsTable)
+            .values({ siteId: site.id, lastError: "Timeline API not supported on this firmware version", updatedAt: new Date() })
+            .onConflictDoUpdate({
+              target: pullCursorsTable.siteId,
+              set: { lastError: "Timeline API not supported on this firmware version", updatedAt: new Date() },
+            });
+          return;
+        }
+        // All other errors (connectivity, auth, etc.) — record and warn as before
         logger.warn({ siteSlug: site.slug, err }, "Failed to pull events for site");
         await db
           .insert(pullCursorsTable)

@@ -136,15 +136,28 @@ export default function ResidentDetail() {
   const handleAddCredential = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const type = fd.get("type") as any;
+    const type = fd.get("type") as "pin" | "nfc" | "mobile_app";
+    const rawValue = (fd.get("pinValue") as string ?? "").trim();
+    if (type === "pin") {
+      if (!/^\d{4,8}$/.test(rawValue)) {
+        toast({ title: "PIN must be 4–8 digits", variant: "destructive" });
+        return;
+      }
+    }
+    if (type === "nfc") {
+      if (rawValue && !/^[0-9a-fA-F:]+$/.test(rawValue)) {
+        toast({ title: "NFC token must be hex characters only (e.g. 04:AB:CD:12:EF:34)", variant: "destructive" });
+        return;
+      }
+    }
     try {
       await createCredential.mutateAsync({
         residentId: id,
         data: {
           type,
           label: fd.get("label") as string,
-          pinValue: type === "pin" ? fd.get("pinValue") as string : undefined,
-          nfcToken: type === "nfc" ? fd.get("nfcToken") as string : undefined,
+          pinValue: type === "pin" ? rawValue : undefined,
+          nfcToken: type === "nfc" ? rawValue : undefined,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
@@ -254,19 +267,19 @@ export default function ResidentDetail() {
 
         {resident.syncError && resident.syncStatus === "error" && (
           <div className="bg-destructive/10 text-destructive px-4 py-3 rounded-md text-sm flex items-start border border-destructive/20">
-            <Shield className="w-5 h-5 mr-2 shrink-0" />
-            <div>
+            <Shield className="w-5 h-5 mr-2 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
               <p className="font-semibold">Sync Error</p>
-              <p>{resident.syncError}</p>
+              <p className="line-clamp-3 break-all text-xs mt-0.5 opacity-80" title={resident.syncError}>{resident.syncError}</p>
             </div>
           </div>
         )}
         {resident.syncError && resident.syncStatus === "synced" && (
           <div className="bg-yellow-50 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300 px-4 py-3 rounded-md text-sm flex items-start border border-yellow-200 dark:border-yellow-800">
-            <AlertTriangle className="w-5 h-5 mr-2 shrink-0" />
-            <div>
+            <AlertTriangle className="w-5 h-5 mr-2 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
               <p className="font-semibold">Partial Sync — Some Sites Not Connected</p>
-              <p>{resident.syncError}</p>
+              <p className="line-clamp-3 break-all text-xs mt-0.5 opacity-80" title={resident.syncError}>{resident.syncError}</p>
             </div>
           </div>
         )}

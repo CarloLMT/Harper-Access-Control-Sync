@@ -258,6 +258,14 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   };
 
   const handleSave = async () => {
+    if (!formData.firstName?.trim() || !formData.lastName?.trim()) {
+      toast({ title: "First and last name are required", variant: "destructive" });
+      return;
+    }
+    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      toast({ title: "Invalid email address", variant: "destructive" });
+      return;
+    }
     try {
       await updateMutation.mutateAsync({ id, data: formData as any });
       qc.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
