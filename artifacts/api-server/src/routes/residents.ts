@@ -206,9 +206,23 @@ router.delete("/residents/:id", async (req, res): Promise<void> => {
   // Only attempt deletion for accounts that were actually synced (have a UniFi ID)
   const syncedAccounts = unifiAccounts.filter((a) => !!a.unifiUserId);
 
-  if (syncedAccounts.length > 0) {
+  // Fallback: if no per-site rows exist but the resident has a top-level unifiUserId
+  // (e.g. imported from UniFi or synced before per-site tracking was added),
+  // try all active sites with that ID so the user isn't orphaned in UniFi.
+  const deletionTargets: { unifiUserId: string; siteSlug: string; tokenEnvKey: string; bridgeHost: string | null }[] =
+    syncedAccounts.length > 0
+      ? (syncedAccounts as { unifiUserId: string; siteSlug: string; tokenEnvKey: string; bridgeHost: string | null }[])
+      : resident.unifiUserId
+        ? await db
+            .select({ siteSlug: unifiSitesTable.slug, tokenEnvKey: unifiSitesTable.tokenEnvKey, bridgeHost: unifiSitesTable.bridgeHost })
+            .from(unifiSitesTable)
+            .where(eq(unifiSitesTable.isActive, true))
+            .then((sites) => sites.map((s) => ({ unifiUserId: resident.unifiUserId!, ...s })))
+        : [];
+
+  if (deletionTargets.length > 0) {
     await Promise.allSettled(
-      syncedAccounts.map(async (account) => {
+      deletionTargets.map(async (account) => {
         const token = process.env[account.tokenEnvKey];
         if (!token) {
           logger.warn({ siteSlug: account.siteSlug }, "No token configured for site — skipping UniFi delete");
@@ -216,7 +230,7 @@ router.delete("/residents/:id", async (req, res): Promise<void> => {
         }
         try {
           const client = createSiteClient(account.siteSlug, token, account.bridgeHost ?? undefined);
-          await client.deleteUser(account.unifiUserId!);
+          await client.deleteUser(account.unifiUserId);
           logger.info({ siteSlug: account.siteSlug, unifiUserId: account.unifiUserId }, "Deleted UniFi user");
         } catch (err) {
           // Log and continue — never block a local delete due to UniFi connectivity
