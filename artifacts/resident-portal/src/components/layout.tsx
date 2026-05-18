@@ -41,7 +41,7 @@ export function Layout({ children }: LayoutProps) {
   return (
     <div className="flex min-h-screen bg-muted/40">
       {/* Sidebar */}
-      <aside className="w-64 border-r bg-card flex flex-col hidden md:flex">
+      <aside className="w-64 border-r bg-card flex flex-col hidden md:flex h-screen sticky top-0">
         <div className="h-14 flex items-center px-4 border-b">
           <Shield className="h-5 w-5 text-primary mr-2 shrink-0" />
           <div>
