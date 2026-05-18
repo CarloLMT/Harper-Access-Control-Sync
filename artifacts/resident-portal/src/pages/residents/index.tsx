@@ -130,7 +130,7 @@ export default function Residents() {
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-[80px]"></TableHead>
+                <TableHead className="w-[96px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
