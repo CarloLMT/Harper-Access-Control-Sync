@@ -10,6 +10,7 @@ export const residentUnifiAccountsTable = pgTable("resident_unifi_accounts", {
   syncStatus: syncStatusEnum("sync_status").notNull().default("not_synced"),
   syncError: text("sync_error"),
   syncedAt: timestamp("synced_at", { withTimezone: true }),
+  touchPassSentAt: timestamp("touch_pass_sent_at", { withTimezone: true }),
 }, (t) => [unique().on(t.residentId, t.siteId)]);
 
 export type ResidentUnifiAccount = typeof residentUnifiAccountsTable.$inferSelect;

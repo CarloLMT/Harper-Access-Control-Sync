@@ -424,9 +424,13 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async sendTouchPassInvite(unifiUserId: string, email: string): Promise<void> {
       // Sends an invite to the UniFi Access endpoint (mobile) app.
-      // Pass email in the touch_pass body — do NOT PUT email onto the user record first,
-      // as that triggers an unwanted Site Manager invite.
-      await req<unknown>("POST", `${ACCESS_API}/users/${unifiUserId}/touch_pass`, { email });
+      // This firmware requires email to be set on the user record before touch_pass responds (returns
+      // 404 otherwise). Setting email is also what triggers the Site Manager invite — the two are
+      // inseparable on this firmware. We mitigate by only calling this ONCE per resident per site
+      // (tracked via touchPassSentAt in residentUnifiAccountsTable) so the Site Manager invite
+      // fires exactly once and never repeats on subsequent re-syncs.
+      await req<unknown>("PUT", `${ACCESS_API}/users/${unifiUserId}`, { email });
+      await req<unknown>("POST", `${ACCESS_API}/users/${unifiUserId}/touch_pass`, {});
       logger.info({ siteSlug, unifiUserId, email }, "Touch Pass (endpoint app) invite sent");
     },
 

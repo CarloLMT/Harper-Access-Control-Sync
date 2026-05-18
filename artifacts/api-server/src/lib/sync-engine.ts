@@ -150,11 +150,26 @@ async function syncResidentToSite(
         }
       }
       if (cred.type === "mobile_app" && isRealEmail(resident.email)) {
-        try {
-          await client.sendTouchPassInvite(unifiUserId, resident.email);
-        } catch (err) {
-          warnings.push(`Touch Pass invite: ${err instanceof Error ? err.message : String(err)}`);
-          log.warn({ site: site.slug, unifiUserId, err }, "Touch Pass invite failed (non-fatal)");
+        // Only send once per resident per site — re-syncing should NOT re-trigger the invite
+        // (which would also re-trigger the Site Manager invite as a firmware side-effect)
+        if (!existing?.touchPassSentAt) {
+          try {
+            await client.sendTouchPassInvite(unifiUserId, resident.email);
+            await db
+              .update(residentUnifiAccountsTable)
+              .set({ touchPassSentAt: new Date() })
+              .where(
+                and(
+                  eq(residentUnifiAccountsTable.residentId, resident.id),
+                  eq(residentUnifiAccountsTable.siteId, site.id),
+                ),
+              );
+          } catch (err) {
+            warnings.push(`Touch Pass invite: ${err instanceof Error ? err.message : String(err)}`);
+            log.warn({ site: site.slug, unifiUserId, err }, "Touch Pass invite failed (non-fatal)");
+          }
+        } else {
+          log.info({ site: site.slug, unifiUserId }, "Touch Pass invite already sent — skipping");
         }
       }
     }
