@@ -352,6 +352,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
           email: entry.email || "",
           phone: "",
           role: "resident",
+          source: "unifi_import",
           unifiUserId: entry.unifiUserId,
           syncStatus: "synced",
           syncedAt: new Date(),

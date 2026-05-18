@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 
 export const roleEnum = pgEnum("resident_role", ["resident", "staff", "vendor", "guest"]);
 export const syncStatusEnum = pgEnum("sync_status", ["not_synced", "pending", "synced", "error"]);
+export const residentSourceEnum = pgEnum("resident_source", ["resisync", "unifi_import"]);
 
 export const residentsTable = pgTable("residents", {
   id: serial("id").primaryKey(),
@@ -15,6 +16,7 @@ export const residentsTable = pgTable("residents", {
   phone: text("phone").notNull(),
   role: roleEnum("role").notNull().default("resident"),
   notes: text("notes"),
+  source: residentSourceEnum("source").notNull().default("resisync"),
   unifiUserId: text("unifi_user_id"),
   syncStatus: syncStatusEnum("sync_status").notNull().default("not_synced"),
   syncError: text("sync_error"),
