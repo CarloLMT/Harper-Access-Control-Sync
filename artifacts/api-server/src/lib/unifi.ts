@@ -264,6 +264,7 @@ export interface UnifiSiteClient {
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
   sendTouchPassInvite(unifiUserId: string, email: string): Promise<void>;
+  sendSiteManagerInvite(unifiUserId: string, email: string): Promise<void>;
   syncResident(resident: {
     unifiUserId?: string | null;
     firstName: string;
@@ -422,11 +423,18 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async sendTouchPassInvite(unifiUserId: string, email: string): Promise<void> {
-      // Sends an invite to the UniFi Access endpoint (mobile) app — NOT a Site Manager invite.
-      // The invite is sent by first setting the email on the user, then calling the touch_pass endpoint.
-      await req<unknown>("PUT", `${ACCESS_API}/users/${unifiUserId}`, { email });
-      await req<unknown>("POST", `${ACCESS_API}/users/${unifiUserId}/touch_pass`, {});
+      // Sends an invite to the UniFi Access endpoint (mobile) app.
+      // Pass email in the touch_pass body — do NOT PUT email onto the user record first,
+      // as that triggers an unwanted Site Manager invite.
+      await req<unknown>("POST", `${ACCESS_API}/users/${unifiUserId}/touch_pass`, { email });
       logger.info({ siteSlug, unifiUserId, email }, "Touch Pass (endpoint app) invite sent");
+    },
+
+    async sendSiteManagerInvite(unifiUserId: string, email: string): Promise<void> {
+      // Intentionally triggers a Site Manager invite by setting email on the UniFi user.
+      // Only called for residents with "Full Access" policy where site manager access is appropriate.
+      await req<unknown>("PUT", `${ACCESS_API}/users/${unifiUserId}`, { email });
+      logger.info({ siteSlug, unifiUserId, email }, "Site Manager invite sent (Full Access resident)");
     },
 
     async syncResident(resident: {

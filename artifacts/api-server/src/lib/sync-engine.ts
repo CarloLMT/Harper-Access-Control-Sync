@@ -123,16 +123,6 @@ async function syncResidentToSite(
 
     const warnings: string[] = [];
 
-    // Set email via a follow-up PUT (not on creation, to avoid Site Manager invite trigger)
-    if (isRealEmail(resident.email)) {
-      try {
-        await client.updateUser(unifiUserId, { email: resident.email });
-      } catch (err) {
-        warnings.push(`Email: ${err instanceof Error ? err.message : String(err)}`);
-        log.warn({ site: site.slug, unifiUserId, err }, "Email update failed (non-fatal)");
-      }
-    }
-
     if (vehicles.length > 0) {
       try {
         await client.assignLicensePlates(unifiUserId, vehicles.map((v) => v.licensePlate));
@@ -166,6 +156,17 @@ async function syncResidentToSite(
           warnings.push(`Touch Pass invite: ${err instanceof Error ? err.message : String(err)}`);
           log.warn({ site: site.slug, unifiUserId, err }, "Touch Pass invite failed (non-fatal)");
         }
+      }
+    }
+
+    // Site Manager invite — only for residents with "Full Access" policy
+    const hasFullAccess = policyRows.some((r) => r.policy.name === "Full Access");
+    if (hasFullAccess && isRealEmail(resident.email)) {
+      try {
+        await client.sendSiteManagerInvite(unifiUserId, resident.email);
+      } catch (err) {
+        warnings.push(`Site Manager invite: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, err }, "Site Manager invite failed (non-fatal)");
       }
     }
 
