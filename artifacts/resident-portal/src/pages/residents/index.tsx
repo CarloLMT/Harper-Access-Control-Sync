@@ -20,6 +20,7 @@ export default function Residents() {
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [syncingId, setSyncingId] = useState<number | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -50,12 +51,15 @@ export default function Residents() {
 
   const handleSync = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    setSyncingId(id);
     try {
       await syncMutation.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({ title: "Resident synced successfully" });
     } catch (e) {
       toast({ title: "Failed to sync resident", variant: "destructive" });
+    } finally {
+      setSyncingId(null);
     }
   };
 
@@ -171,27 +175,36 @@ export default function Residents() {
                       )}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" data-testid={`btn-actions-${resident.id}`}>
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
-                            <Edit className="h-4 w-4 mr-2" /> View & Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="cursor-pointer" onClick={(e) => handleSync(resident.id, e)}>
-                            <RefreshCw className="h-4 w-4 mr-2" /> Sync to UniFi
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                            onClick={() => setDeleteId(resident.id)}
-                          >
-                            <Trash2 className="h-4 w-4 mr-2" /> Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Sync to UniFi"
+                          data-testid={`btn-sync-${resident.id}`}
+                          disabled={syncingId === resident.id}
+                          onClick={(e) => handleSync(resident.id, e)}
+                        >
+                          <RefreshCw className={`h-4 w-4 ${syncingId === resident.id ? "animate-spin" : ""}`} />
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" data-testid={`btn-actions-${resident.id}`}>
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
+                              <Edit className="h-4 w-4 mr-2" /> View & Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                              onClick={() => setDeleteId(resident.id)}
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
