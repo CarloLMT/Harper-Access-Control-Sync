@@ -40,7 +40,7 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-interface CredentialEntry { type: "pin" | "nfc"; label: string; value: string }
+interface CredentialEntry { type: "pin" | "nfc" | "mobile_app"; label: string; value: string }
 interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string }
 
 export default function NewResident() {
@@ -64,7 +64,7 @@ export default function NewResident() {
   const [showVehicle, setShowVehicle] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [newCred, setNewCred] = useState<{ type: "pin" | "nfc"; label: string; value: string }>({
+  const [newCred, setNewCred] = useState<{ type: "pin" | "nfc" | "mobile_app"; label: string; value: string }>({
     type: "pin", label: "", value: "",
   });
   const [credError, setCredError] = useState<string | null>(null);
@@ -84,6 +84,17 @@ export default function NewResident() {
   });
 
   const addCredential = () => {
+    if (newCred.type === "mobile_app") {
+      const duplicate = credentials.some((c) => c.type === "mobile_app");
+      if (duplicate) {
+        setCredError("A Mobile App credential is already in the list.");
+        return;
+      }
+      setCredError(null);
+      setCredentials((prev) => [...prev, { ...newCred, value: "" }]);
+      setNewCred((p) => ({ ...p, label: "", value: "" }));
+      return;
+    }
     const val = newCred.value.trim();
     if (!val) return;
     if (newCred.type === "pin") {
@@ -309,7 +320,7 @@ export default function NewResident() {
                     <Select
                       value={newCred.type}
                       onValueChange={(v) => {
-                        setNewCred((p) => ({ ...p, type: v as "pin" | "nfc", value: "" }));
+                        setNewCred((p) => ({ ...p, type: v as "pin" | "nfc" | "mobile_app", value: "" }));
                         setCredError(null);
                       }}
                     >
@@ -317,6 +328,7 @@ export default function NewResident() {
                       <SelectContent>
                         <SelectItem value="pin">PIN Code</SelectItem>
                         <SelectItem value="nfc">NFC Card / Fob</SelectItem>
+                        <SelectItem value="mobile_app">Mobile App</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -328,6 +340,7 @@ export default function NewResident() {
                       onChange={(e) => setNewCred((p) => ({ ...p, label: e.target.value }))}
                     />
                   </div>
+                  {newCred.type !== "mobile_app" && (
                   <div>
                     <Label className="text-xs mb-1.5 block">
                       {newCred.type === "pin" ? "PIN Code (6 digits)" : "NFC Token (hex)"}
@@ -347,6 +360,7 @@ export default function NewResident() {
                     </div>
                     {credError && <p className="text-xs text-destructive mt-1">{credError}</p>}
                   </div>
+                  )}
                   <Button type="button" variant="outline" onClick={addCredential} className="gap-1.5">
                     <Plus className="w-4 h-4" /> Add
                   </Button>
