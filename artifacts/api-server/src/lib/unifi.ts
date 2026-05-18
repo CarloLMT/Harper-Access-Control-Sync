@@ -354,7 +354,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async deleteUser(unifiUserId: string): Promise<void> {
-      await req<void>("DELETE", `${ACCESS_API}/users/${unifiUserId}`);
+      const result = await req<{ code?: string; msg?: string }>("DELETE", `${ACCESS_API}/users/${unifiUserId}`);
+      // Some firmware returns HTTP 200 with CODE_SYSTEM_ERROR in the body — treat that as a failure
+      if (result && (result as { code?: string }).code === "CODE_SYSTEM_ERROR") {
+        throw new Error(`UniFi [${siteSlug}] DELETE user ${unifiUserId} → firmware error: ${(result as { msg?: string }).msg ?? "CODE_SYSTEM_ERROR"}`);
+      }
     },
 
     async fetchPolicies(): Promise<UnifiPolicy[]> {
