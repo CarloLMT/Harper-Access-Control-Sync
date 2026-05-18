@@ -10,6 +10,8 @@ import {
   unifiSitesTable,
   residentUnifiAccountsTable,
 } from "@workspace/db";
+import { createSiteClient } from "../lib/unifi";
+import { logger } from "../lib/logger";
 import {
   ListResidentsQueryParams,
   CreateResidentBody,
@@ -187,6 +189,48 @@ router.delete("/residents/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  // ── Cascade delete to UniFi ──────────────────────────────────────────────
+  // Fetch every per-site account that has been synced for this resident,
+  // joined with site config so we have the token env key and bridge host.
+  const unifiAccounts = await db
+    .select({
+      unifiUserId: residentUnifiAccountsTable.unifiUserId,
+      siteSlug: unifiSitesTable.slug,
+      tokenEnvKey: unifiSitesTable.tokenEnvKey,
+      bridgeHost: unifiSitesTable.bridgeHost,
+    })
+    .from(residentUnifiAccountsTable)
+    .innerJoin(unifiSitesTable, eq(residentUnifiAccountsTable.siteId, unifiSitesTable.id))
+    .where(eq(residentUnifiAccountsTable.residentId, params.data.id));
+
+  // Only attempt deletion for accounts that were actually synced (have a UniFi ID)
+  const syncedAccounts = unifiAccounts.filter((a) => !!a.unifiUserId);
+
+  if (syncedAccounts.length > 0) {
+    await Promise.allSettled(
+      syncedAccounts.map(async (account) => {
+        const token = process.env[account.tokenEnvKey];
+        if (!token) {
+          logger.warn({ siteSlug: account.siteSlug }, "No token configured for site — skipping UniFi delete");
+          return;
+        }
+        try {
+          const client = createSiteClient(account.siteSlug, token, account.bridgeHost ?? undefined);
+          await client.deleteUser(account.unifiUserId!);
+          logger.info({ siteSlug: account.siteSlug, unifiUserId: account.unifiUserId }, "Deleted UniFi user");
+        } catch (err) {
+          // Log and continue — never block a local delete due to UniFi connectivity
+          logger.warn(
+            { siteSlug: account.siteSlug, unifiUserId: account.unifiUserId, err },
+            "Failed to delete UniFi user — proceeding with local delete",
+          );
+        }
+      }),
+    );
+  }
+
+  // ── Local delete ─────────────────────────────────────────────────────────
+  // The resident_unifi_accounts rows are cascade-deleted by the FK constraint.
   await db.delete(residentsTable).where(eq(residentsTable.id, params.data.id));
   await logActivity(
     "resident",
