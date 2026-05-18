@@ -50,10 +50,8 @@ function EventPullStatusPanel() {
   const handlePull = async () => {
     try {
       await triggerMutation.mutateAsync();
+      queryClient.invalidateQueries({ queryKey: getGetEventPullStatusQueryKey() });
       toast({ title: "Event pull started", description: "New events will appear within a few seconds." });
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: getGetEventPullStatusQueryKey() });
-      }, 3000);
     } catch {
       toast({ title: "Failed to trigger pull", variant: "destructive" });
     }

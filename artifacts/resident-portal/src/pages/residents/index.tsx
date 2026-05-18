@@ -55,7 +55,7 @@ export default function Residents() {
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({
         title: "Sync complete",
-        description: `${result.synced ?? 0} synced, ${result.failed ?? 0} failed`,
+        description: `${result.succeeded ?? 0} synced, ${result.failed ?? 0} failed`,
       });
     } catch (e) {
       toast({ title: "Sync failed", variant: "destructive" });

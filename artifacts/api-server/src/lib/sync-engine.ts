@@ -235,7 +235,9 @@ export async function syncResidentFull(
     if (r.status === "fulfilled") return r.value;
     const site = sites[i];
     const errMsg = r.reason instanceof Error ? r.reason.message : String(r.reason);
-    upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch(() => {});
+    upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((err) =>
+      log.warn({ err }, "failed to record site sync error in DB"),
+    );
     return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg };
   });
 

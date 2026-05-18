@@ -162,43 +162,34 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       ? await db.select().from(residentsTable).where(inArray(residentsTable.id, needsSyncIds))
       : [];
 
-  const results: {
-    success: boolean;
-    residentId: number;
-    unifiUserId: string | null;
-    message: string;
-    syncedAt: Date;
-    siteResults: unknown[];
-  }[] = [];
-  let succeeded = 0;
-  let failed = 0;
+  const BATCH_SIZE = 10;
+  const allSettled: { success: boolean; residentId: number; unifiUserId: string | null; message: string; syncedAt: Date; siteResults: unknown[] }[] = [];
 
-  for (const resident of pendingResidents) {
-    try {
-      const result = await syncResidentFull(resident.id, req.log);
-      results.push({
-        success: result.success,
-        residentId: result.residentId,
-        unifiUserId: result.unifiUserId,
-        message: result.message,
-        syncedAt: result.syncedAt,
-        siteResults: result.siteResults,
-      });
-      if (result.success) succeeded++;
-      else failed++;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      const syncedAt = new Date();
-      await db
-        .update(residentsTable)
-        .set({ syncStatus: "error", syncError: message, syncedAt })
-        .where(eq(residentsTable.id, resident.id));
-      results.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt, siteResults: [] });
-      failed++;
+  for (let i = 0; i < pendingResidents.length; i += BATCH_SIZE) {
+    const batch = pendingResidents.slice(i, i + BATCH_SIZE);
+    const batchResults = await Promise.allSettled(batch.map((r) => syncResidentFull(r.id, req.log)));
+    for (let j = 0; j < batchResults.length; j++) {
+      const settled = batchResults[j];
+      if (settled.status === "fulfilled") {
+        const result = settled.value;
+        allSettled.push({ success: result.success, residentId: result.residentId, unifiUserId: result.unifiUserId, message: result.message, syncedAt: result.syncedAt, siteResults: result.siteResults });
+      } else {
+        const resident = batch[j];
+        const message = settled.reason instanceof Error ? settled.reason.message : "Unknown error";
+        const syncedAt = new Date();
+        await db
+          .update(residentsTable)
+          .set({ syncStatus: "error", syncError: message, syncedAt })
+          .where(eq(residentsTable.id, resident.id));
+        allSettled.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt, siteResults: [] });
+      }
     }
   }
 
-  res.json({ total: pendingResidents.length, succeeded, failed, results });
+  const succeeded = allSettled.filter((r) => r.success).length;
+  const failed = allSettled.filter((r) => !r.success).length;
+
+  res.json({ total: pendingResidents.length, succeeded, failed, results: allSettled });
 });
 
 // ─── Legacy LDAP/bridge pass-through endpoints (kept for backward compat) ────
