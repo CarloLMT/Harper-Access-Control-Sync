@@ -333,13 +333,6 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         if (!result.data?.id) {
           throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
         }
-        // Attempt to set email via a follow-up update — some firmware accepts it on PUT even if not POST
-        try {
-          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, { email });
-          logger.info({ siteSlug, unifiUserId: result.data.id }, "Email set via follow-up update after creation fallback");
-        } catch (emailErr) {
-          logger.warn({ siteSlug, unifiUserId: result.data.id, emailErr }, "Could not set email via follow-up update — firmware may not support email field");
-        }
         return result.data;
       }
       if (!result.data?.id) {
@@ -438,7 +431,8 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
+        // Email is intentionally excluded — sending email to UniFi triggers a
+        // Site Manager invite, which is wrong for residents. Access is via PIN/NFC/LPR.
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
       if (resident.unifiUserId) {
