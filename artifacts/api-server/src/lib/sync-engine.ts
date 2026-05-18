@@ -123,6 +123,16 @@ async function syncResidentToSite(
 
     const warnings: string[] = [];
 
+    // Set email via a follow-up PUT (not on creation, to avoid Site Manager invite trigger)
+    if (isRealEmail(resident.email)) {
+      try {
+        await client.updateUser(unifiUserId, { email: resident.email });
+      } catch (err) {
+        warnings.push(`Email: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, err }, "Email update failed (non-fatal)");
+      }
+    }
+
     if (vehicles.length > 0) {
       try {
         await client.assignLicensePlates(unifiUserId, vehicles.map((v) => v.licensePlate));
