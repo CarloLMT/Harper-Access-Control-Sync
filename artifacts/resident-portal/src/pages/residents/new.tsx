@@ -340,7 +340,13 @@ export default function NewResident() {
                       onChange={(e) => setNewCred((p) => ({ ...p, label: e.target.value }))}
                     />
                   </div>
-                  {newCred.type !== "mobile_app" && (
+                  {newCred.type === "mobile_app" ? (
+                    <div className="col-span-full">
+                      <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                        Mobile App credentials are tracked here for reference. The UniFi Endpoint app invite must be sent manually from the UniFi dashboard — it cannot be provisioned via the API on this firmware.
+                      </p>
+                    </div>
+                  ) : (
                   <div>
                     <Label className="text-xs mb-1.5 block">
                       {newCred.type === "pin" ? "PIN Code (6 digits)" : "NFC Token (hex)"}

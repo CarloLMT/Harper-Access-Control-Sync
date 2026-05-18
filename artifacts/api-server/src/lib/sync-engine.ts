@@ -9,7 +9,7 @@ import {
   unifiSitesTable,
   residentUnifiAccountsTable,
 } from "@workspace/db";
-import { createSiteClient, isRealEmail } from "./unifi";
+import { createSiteClient } from "./unifi";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import type { Logger } from "pino";
@@ -149,40 +149,9 @@ async function syncResidentToSite(
           log.warn({ site: site.slug, unifiUserId, err }, "NFC sync failed (non-fatal)");
         }
       }
-      if (cred.type === "mobile_app" && isRealEmail(resident.email)) {
-        // Only send once per resident per site — re-syncing should NOT re-trigger the invite
-        // (which would also re-trigger the Site Manager invite as a firmware side-effect)
-        if (!existing?.touchPassSentAt) {
-          try {
-            await client.sendTouchPassInvite(unifiUserId, resident.email);
-            await db
-              .update(residentUnifiAccountsTable)
-              .set({ touchPassSentAt: new Date() })
-              .where(
-                and(
-                  eq(residentUnifiAccountsTable.residentId, resident.id),
-                  eq(residentUnifiAccountsTable.siteId, site.id),
-                ),
-              );
-          } catch (err) {
-            warnings.push(`Touch Pass invite: ${err instanceof Error ? err.message : String(err)}`);
-            log.warn({ site: site.slug, unifiUserId, err }, "Touch Pass invite failed (non-fatal)");
-          }
-        } else {
-          log.info({ site: site.slug, unifiUserId }, "Touch Pass invite already sent — skipping");
-        }
-      }
-    }
-
-    // Site Manager invite — only for residents with "Full Access" policy
-    const hasFullAccess = policyRows.some((r) => r.policy.name === "Full Access");
-    if (hasFullAccess && isRealEmail(resident.email)) {
-      try {
-        await client.sendSiteManagerInvite(unifiUserId, resident.email);
-      } catch (err) {
-        warnings.push(`Site Manager invite: ${err instanceof Error ? err.message : String(err)}`);
-        log.warn({ site: site.slug, unifiUserId, err }, "Site Manager invite failed (non-fatal)");
-      }
+      // mobile_app credentials are tracked in ResiSync but cannot be provisioned via the
+      // Developer API on this firmware (touch_pass endpoint does not exist). Staff must send
+      // the Endpoint app invite manually from the UniFi dashboard for these residents.
     }
 
     const policyIds = policyRows.map((r) => r.policy.unifiPolicyId).filter((id): id is string => !!id);

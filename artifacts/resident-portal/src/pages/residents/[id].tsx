@@ -606,6 +606,9 @@ export default function ResidentDetail() {
                           <Label>Value (if PIN or NFC)</Label>
                           <Input name="pinValue" placeholder="1234" />
                           <p className="text-xs text-muted-foreground">For PINs, enter 4-8 digits. Leave blank for Mobile App.</p>
+                          <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+                            Mobile App credentials are tracked for reference only — the UniFi Endpoint invite must be sent manually from the UniFi dashboard.
+                          </p>
                         </div>
                       </div>
                       <DialogFooter>
