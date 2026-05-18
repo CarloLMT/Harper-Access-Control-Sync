@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { useListResidents, useDeleteResident, useSyncResident, getListResidentsQueryKey } from "@workspace/api-client-react";
+import { useListResidents, useDeleteResident, useSyncAllResidents, getListResidentsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,8 @@ export default function Residents() {
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [syncingId, setSyncingId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -31,9 +32,7 @@ export default function Residents() {
   });
 
   const deleteMutation = useDeleteResident();
-  const syncMutation = useSyncResident();
-
-  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const syncAllMutation = useSyncAllResidents();
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -49,17 +48,19 @@ export default function Residents() {
     }
   };
 
-  const handleSync = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setSyncingId(id);
+  const handleSyncAll = async () => {
+    setIsSyncingAll(true);
     try {
-      await syncMutation.mutateAsync({ id });
+      const result = await syncAllMutation.mutateAsync();
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({ title: "Resident synced successfully" });
+      toast({
+        title: "Sync complete",
+        description: `${result.synced ?? 0} synced, ${result.failed ?? 0} failed`,
+      });
     } catch (e) {
-      toast({ title: "Failed to sync resident", variant: "destructive" });
+      toast({ title: "Sync failed", variant: "destructive" });
     } finally {
-      setSyncingId(null);
+      setIsSyncingAll(false);
     }
   };
 
@@ -77,13 +78,24 @@ export default function Residents() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <h1 className="text-3xl font-bold tracking-tight">Residents</h1>
-          <Link
-            href="/residents/new"
-            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-            data-testid="btn-add-resident"
-          >
-            <Plus className="w-4 h-4 mr-2" /> Add Resident
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleSyncAll}
+              disabled={isSyncingAll}
+              data-testid="btn-sync-all"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${isSyncingAll ? "animate-spin" : ""}`} />
+              {isSyncingAll ? "Syncing…" : "Sync All"}
+            </Button>
+            <Link
+              href="/residents/new"
+              className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+              data-testid="btn-add-resident"
+            >
+              <Plus className="w-4 h-4 mr-2" /> Add Resident
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 bg-card p-4 border rounded-lg">
@@ -130,7 +142,7 @@ export default function Residents() {
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-[140px]"></TableHead>
+                <TableHead className="w-[60px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -175,18 +187,7 @@ export default function Residents() {
                       )}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          data-testid={`btn-sync-${resident.id}`}
-                          disabled={syncingId === resident.id}
-                          onClick={(e) => handleSync(resident.id, e)}
-                          className="h-8 px-2 text-xs"
-                        >
-                          <RefreshCw className={`h-3.5 w-3.5 mr-1 ${syncingId === resident.id ? "animate-spin" : ""}`} />
-                          Sync
-                        </Button>
+                      <div className="flex items-center justify-end">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" data-testid={`btn-actions-${resident.id}`}>
@@ -215,7 +216,6 @@ export default function Residents() {
         </div>
       </div>
 
-      {/* UniFi-style side panel */}
       <ResidentSheet residentId={selectedId} onClose={() => setSelectedId(null)} />
 
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
