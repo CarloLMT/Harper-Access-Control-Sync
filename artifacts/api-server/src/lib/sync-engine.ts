@@ -9,7 +9,7 @@ import {
   unifiSitesTable,
   residentUnifiAccountsTable,
 } from "@workspace/db";
-import { createSiteClient } from "./unifi";
+import { createSiteClient, isRealEmail } from "./unifi";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import type { Logger } from "pino";
@@ -147,6 +147,14 @@ async function syncResidentToSite(
         } catch (err) {
           warnings.push(`NFC: ${err instanceof Error ? err.message : String(err)}`);
           log.warn({ site: site.slug, unifiUserId, err }, "NFC sync failed (non-fatal)");
+        }
+      }
+      if (cred.type === "mobile_app" && isRealEmail(resident.email)) {
+        try {
+          await client.sendTouchPassInvite(unifiUserId, resident.email);
+        } catch (err) {
+          warnings.push(`Touch Pass invite: ${err instanceof Error ? err.message : String(err)}`);
+          log.warn({ site: site.slug, unifiUserId, err }, "Touch Pass invite failed (non-fatal)");
         }
       }
     }

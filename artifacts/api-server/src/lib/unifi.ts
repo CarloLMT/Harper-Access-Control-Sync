@@ -140,7 +140,7 @@ export interface UnifiUserPayload {
 
 /** Returns true for emails that are real enough to send to UniFi.
  *  Blocks obvious placeholder domains from seed data (@email.com, @example.com, @test.com). */
-function isRealEmail(email: string): boolean {
+export function isRealEmail(email: string): boolean {
   if (!email || !email.includes("@")) return false;
   const domain = email.split("@")[1]?.toLowerCase() ?? "";
   const blocked = ["email.com", "example.com", "test.com", "example.org", "example.net"];
@@ -263,6 +263,7 @@ export interface UnifiSiteClient {
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
+  sendTouchPassInvite(unifiUserId: string, email: string): Promise<void>;
   syncResident(resident: {
     unifiUserId?: string | null;
     firstName: string;
@@ -418,6 +419,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
         license_plate_numbers: plates,
       });
+    },
+
+    async sendTouchPassInvite(unifiUserId: string, email: string): Promise<void> {
+      // Sends an invite to the UniFi Access endpoint (mobile) app — NOT a Site Manager invite.
+      // The invite is sent by first setting the email on the user, then calling the touch_pass endpoint.
+      await req<unknown>("PUT", `${ACCESS_API}/users/${unifiUserId}`, { email });
+      await req<unknown>("POST", `${ACCESS_API}/users/${unifiUserId}/touch_pass`, {});
+      logger.info({ siteSlug, unifiUserId, email }, "Touch Pass (endpoint app) invite sent");
     },
 
     async syncResident(resident: {
