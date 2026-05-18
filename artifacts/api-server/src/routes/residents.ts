@@ -189,61 +189,9 @@ router.delete("/residents/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // ── Cascade delete to UniFi ──────────────────────────────────────────────
-  // Fetch every per-site account that has been synced for this resident,
-  // joined with site config so we have the token env key and bridge host.
-  const unifiAccounts = await db
-    .select({
-      unifiUserId: residentUnifiAccountsTable.unifiUserId,
-      siteSlug: unifiSitesTable.slug,
-      tokenEnvKey: unifiSitesTable.tokenEnvKey,
-      bridgeHost: unifiSitesTable.bridgeHost,
-    })
-    .from(residentUnifiAccountsTable)
-    .innerJoin(unifiSitesTable, eq(residentUnifiAccountsTable.siteId, unifiSitesTable.id))
-    .where(eq(residentUnifiAccountsTable.residentId, params.data.id));
-
-  // Only attempt deletion for accounts that were actually synced (have a UniFi ID)
-  const syncedAccounts = unifiAccounts.filter((a) => !!a.unifiUserId);
-
-  // Fallback: if no per-site rows exist but the resident has a top-level unifiUserId
-  // (e.g. imported from UniFi or synced before per-site tracking was added),
-  // try all active sites with that ID so the user isn't orphaned in UniFi.
-  const deletionTargets: { unifiUserId: string; siteSlug: string; tokenEnvKey: string; bridgeHost: string | null }[] =
-    syncedAccounts.length > 0
-      ? (syncedAccounts as { unifiUserId: string; siteSlug: string; tokenEnvKey: string; bridgeHost: string | null }[])
-      : resident.unifiUserId
-        ? await db
-            .select({ siteSlug: unifiSitesTable.slug, tokenEnvKey: unifiSitesTable.tokenEnvKey, bridgeHost: unifiSitesTable.bridgeHost })
-            .from(unifiSitesTable)
-            .where(eq(unifiSitesTable.isActive, true))
-            .then((sites) => sites.map((s) => ({ unifiUserId: resident.unifiUserId!, ...s })))
-        : [];
-
-  if (deletionTargets.length > 0) {
-    await Promise.allSettled(
-      deletionTargets.map(async (account) => {
-        const token = process.env[account.tokenEnvKey];
-        if (!token) {
-          logger.warn({ siteSlug: account.siteSlug }, "No token configured for site — skipping UniFi delete");
-          return;
-        }
-        try {
-          const client = createSiteClient(account.siteSlug, token, account.bridgeHost ?? undefined);
-          await client.deleteUser(account.unifiUserId);
-          logger.info({ siteSlug: account.siteSlug, unifiUserId: account.unifiUserId }, "Deleted UniFi user");
-        } catch (err) {
-          // Log and continue — never block a local delete due to UniFi connectivity
-          logger.warn(
-            { siteSlug: account.siteSlug, unifiUserId: account.unifiUserId, err },
-            "Failed to delete UniFi user — proceeding with local delete",
-          );
-        }
-      }),
-    );
-  }
-
-  // ── Local delete ─────────────────────────────────────────────────────────
+  // ── Local delete only ────────────────────────────────────────────────────
+  // Deleting a resident from ResiSync does NOT touch UniFi — records on the
+  // hardware remain intact. Only manage UniFi access directly in the UniFi console.
   // The resident_unifi_accounts rows are cascade-deleted by the FK constraint.
   await db.delete(residentsTable).where(eq(residentsTable.id, params.data.id));
   await logActivity(
