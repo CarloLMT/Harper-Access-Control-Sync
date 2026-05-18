@@ -130,7 +130,7 @@ export default function Residents() {
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-[96px]"></TableHead>
+                <TableHead className="w-[140px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -177,14 +177,15 @@ export default function Residents() {
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Sync to UniFi"
+                          variant="outline"
+                          size="sm"
                           data-testid={`btn-sync-${resident.id}`}
                           disabled={syncingId === resident.id}
                           onClick={(e) => handleSync(resident.id, e)}
+                          className="h-8 px-2 text-xs"
                         >
-                          <RefreshCw className={`h-4 w-4 ${syncingId === resident.id ? "animate-spin" : ""}`} />
+                          <RefreshCw className={`h-3.5 w-3.5 mr-1 ${syncingId === resident.id ? "animate-spin" : ""}`} />
+                          Sync
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
