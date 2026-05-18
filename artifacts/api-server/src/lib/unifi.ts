@@ -324,12 +324,23 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       let result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
-      // Some controllers (e.g. UNVR running Access 4.x) reject the email field.
-      // Retry without email before giving up.
+      // Some controllers (e.g. UNVR running Access 4.x) reject the email field on creation.
+      // Retry without email, then attempt a follow-up update to set the email separately.
       if ((result as { code?: string }).code === "CODE_PARAMS_INVALID" && payload.email) {
         logger.warn({ siteSlug }, "createUser: CODE_PARAMS_INVALID with email — retrying without email");
-        const { email: _dropped, ...payloadNoEmail } = payload;
+        const { email, ...payloadNoEmail } = payload;
         result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
+        if (!result.data?.id) {
+          throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
+        }
+        // Attempt to set email via a follow-up update — some firmware accepts it on PUT even if not POST
+        try {
+          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, { email });
+          logger.info({ siteSlug, unifiUserId: result.data.id }, "Email set via follow-up update after creation fallback");
+        } catch (emailErr) {
+          logger.warn({ siteSlug, unifiUserId: result.data.id, emailErr }, "Could not set email via follow-up update — firmware may not support email field");
+        }
+        return result.data;
       }
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
