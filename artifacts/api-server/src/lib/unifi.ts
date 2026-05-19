@@ -461,11 +461,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        // Including email sends the resident a UniFi Access mobile-app invite.
-        // user_type: "EMPLOYEE" keeps them as a standard access user so they
-        // receive only the Access app invite — not a Site Manager (admin) invite.
-        // Without user_type set, UniFi defaults to an admin-level invite on NVR firmware.
-        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
+        // Email is intentionally excluded from the user payload.
+        // Including email here causes UniFi NVR firmware to send a Site Manager
+        // (admin) invite instead of an Access app invite. The endpoint invite is
+        // sent separately via /invitations AFTER access policies are assigned —
+        // only for residents who have at least one access policy.
         user_type: "EMPLOYEE",
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
@@ -479,13 +479,6 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         const user = await this.createUser(payload);
         logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
         unifiUserId = user.id;
-      }
-
-      // For residents only: attempt to send an endpoint (Access app) invite.
-      // This lets the resident use the UniFi Access mobile app without granting
-      // Site Manager access. Skips gracefully if the firmware does not support it.
-      if (resident.role === "resident" && isRealEmail(resident.email)) {
-        await this.sendEndpointInvite(unifiUserId, resident.email);
       }
 
       return unifiUserId;
