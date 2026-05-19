@@ -452,9 +452,10 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        // Email is intentionally excluded from the user payload — including it triggers
-        // a UniFi Site Manager invite, giving the resident admin access to the controller.
-        // Endpoint (mobile app) invites are sent separately via sendEndpointInvite below.
+        // Including email on a UniFi Access user record sends the resident an Access
+        // mobile-app invite (so they can use their phone as a credential). This is NOT
+        // a UniFi OS / Site Manager invite and grants no controller management access.
+        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
