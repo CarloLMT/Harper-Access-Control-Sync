@@ -164,6 +164,19 @@ export const CreateResidentBody = zod.object({
 });
 
 /**
+ * @summary Delete multiple residents by ID
+ */
+
+export const BulkDeleteResidentsBody = zod.object({
+  ids: zod.array(zod.number()).min(1),
+});
+
+export const BulkDeleteResidentsResponse = zod.object({
+  deleted: zod.number(),
+  failed: zod.number(),
+});
+
+/**
  * @summary Get a resident by ID
  */
 export const GetResidentParams = zod.object({

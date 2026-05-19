@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { useListResidents, useDeleteResident, useSyncAllResidents, getListResidentsQueryKey } from "@workspace/api-client-react";
+import {
+  useListResidents,
+  useDeleteResident,
+  useSyncAllResidents,
+  useBulkDeleteResidents,
+  getListResidentsQueryKey,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +19,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ResidentSheet } from "@/components/resident-sheet";
 
 export default function Residents() {
@@ -22,6 +38,8 @@ export default function Residents() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -33,6 +51,31 @@ export default function Residents() {
 
   const deleteMutation = useDeleteResident();
   const syncAllMutation = useSyncAllResidents();
+  const bulkDeleteMutation = useBulkDeleteResidents();
+
+  const allIds = residents?.map((r) => r.id) ?? [];
+  const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
+  const someChecked = allIds.some((id) => checkedIds.has(id)) && !allChecked;
+
+  const toggleAll = () => {
+    if (allChecked) {
+      setCheckedIds(new Set());
+    } else {
+      setCheckedIds(new Set(allIds));
+    }
+  };
+
+  const toggleOne = (id: number) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -40,11 +83,30 @@ export default function Residents() {
       await deleteMutation.mutateAsync({ id: deleteId });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       if (selectedId === deleteId) setSelectedId(null);
+      setCheckedIds((prev) => { const n = new Set(prev); n.delete(deleteId); return n; });
       toast({ title: "Resident deleted successfully" });
     } catch (e) {
       toast({ title: "Failed to delete resident", variant: "destructive" });
     } finally {
       setDeleteId(null);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(checkedIds);
+    try {
+      const result = await bulkDeleteMutation.mutateAsync({ data: { ids } });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      setCheckedIds(new Set());
+      if (selectedId && checkedIds.has(selectedId)) setSelectedId(null);
+      const msg = result.failed > 0
+        ? `${result.deleted} deleted, ${result.failed} failed`
+        : `${result.deleted} resident${result.deleted !== 1 ? "s" : ""} deleted`;
+      toast({ title: msg });
+    } catch (e) {
+      toast({ title: "Bulk delete failed", variant: "destructive" });
+    } finally {
+      setShowBulkDeleteConfirm(false);
     }
   };
 
@@ -72,6 +134,8 @@ export default function Residents() {
       default: return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300";
     }
   };
+
+  const checkedCount = checkedIds.size;
 
   return (
     <Layout>
@@ -135,10 +199,46 @@ export default function Residents() {
           </Select>
         </div>
 
+        {checkedCount > 0 && (
+          <div className="flex items-center justify-between bg-destructive/5 border border-destructive/20 rounded-lg px-4 py-3">
+            <span className="text-sm font-medium text-destructive">
+              {checkedCount} resident{checkedCount !== 1 ? "s" : ""} selected
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCheckedIds(new Set())}
+              >
+                Clear selection
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowBulkDeleteConfirm(true)}
+                disabled={bulkDeleteMutation.isPending}
+                data-testid="btn-bulk-delete"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete {checkedCount} selected
+              </Button>
+            </div>
+          </div>
+        )}
+
         <div className="bg-card border rounded-lg overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-[48px]">
+                  <Checkbox
+                    checked={allChecked}
+                    data-state={someChecked ? "indeterminate" : allChecked ? "checked" : "unchecked"}
+                    onCheckedChange={toggleAll}
+                    aria-label="Select all"
+                    disabled={isLoading || allIds.length === 0}
+                  />
+                </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
@@ -149,6 +249,7 @@ export default function Residents() {
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
+                    <TableCell><Skeleton className="h-4 w-4" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-32" /><Skeleton className="h-4 w-24 mt-1" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-20" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-24" /></TableCell>
@@ -157,7 +258,7 @@ export default function Residents() {
                 ))
               ) : residents?.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
                     No residents found.
                   </TableCell>
                 </TableRow>
@@ -166,9 +267,22 @@ export default function Residents() {
                   <TableRow
                     key={resident.id}
                     data-testid={`resident-row-${resident.id}`}
-                    className={`cursor-pointer transition-colors ${selectedId === resident.id ? "bg-muted/60" : "hover:bg-muted/40"}`}
+                    className={`cursor-pointer transition-colors ${
+                      checkedIds.has(resident.id)
+                        ? "bg-destructive/5"
+                        : selectedId === resident.id
+                        ? "bg-muted/60"
+                        : "hover:bg-muted/40"
+                    }`}
                     onClick={() => setSelectedId(resident.id)}
                   >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={checkedIds.has(resident.id)}
+                        onCheckedChange={() => toggleOne(resident.id)}
+                        aria-label={`Select ${resident.firstName} ${resident.lastName}`}
+                      />
+                    </TableCell>
                     <TableCell>
                       <div className="font-medium">{resident.firstName} {resident.lastName}</div>
                       <div className="text-sm text-muted-foreground">{resident.email}</div>
@@ -234,6 +348,27 @@ export default function Residents() {
               data-testid="btn-confirm-delete"
             >
               Delete Resident
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showBulkDeleteConfirm} onOpenChange={(open) => !open && setShowBulkDeleteConfirm(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {checkedCount} resident{checkedCount !== 1 ? "s" : ""}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This cannot be undone. All selected residents will be permanently deleted and their physical access revoked immediately.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="btn-confirm-bulk-delete"
+            >
+              Delete {checkedCount} resident{checkedCount !== 1 ? "s" : ""}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

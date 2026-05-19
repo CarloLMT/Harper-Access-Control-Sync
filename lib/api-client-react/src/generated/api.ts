@@ -23,6 +23,8 @@ import type {
   AnomalyReport,
   AssignAccessPolicyBody,
   AuthUser,
+  BulkDeleteResidentsBody,
+  BulkDeleteResidentsResult,
   BulkSyncResult,
   CreateAccessPolicyBody,
   CreateCredentialBody,
@@ -1060,6 +1062,92 @@ export const useCreateResident = <
   TContext
 > => {
   return useMutation(getCreateResidentMutationOptions(options));
+};
+
+/**
+ * @summary Delete multiple residents by ID
+ */
+export const getBulkDeleteResidentsUrl = () => {
+  return `/api/residents/bulk-delete`;
+};
+
+export const bulkDeleteResidents = async (
+  bulkDeleteResidentsBody: BulkDeleteResidentsBody,
+  options?: RequestInit,
+): Promise<BulkDeleteResidentsResult> => {
+  return customFetch<BulkDeleteResidentsResult>(getBulkDeleteResidentsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkDeleteResidentsBody),
+  });
+};
+
+export const getBulkDeleteResidentsMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkDeleteResidents>>,
+    TError,
+    { data: BodyType<BulkDeleteResidentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkDeleteResidents>>,
+  TError,
+  { data: BodyType<BulkDeleteResidentsBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkDeleteResidents"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkDeleteResidents>>,
+    { data: BodyType<BulkDeleteResidentsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkDeleteResidents(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkDeleteResidentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkDeleteResidents>>
+>;
+export type BulkDeleteResidentsMutationBody = BodyType<BulkDeleteResidentsBody>;
+export type BulkDeleteResidentsMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete multiple residents by ID
+ */
+export const useBulkDeleteResidents = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkDeleteResidents>>,
+    TError,
+    { data: BodyType<BulkDeleteResidentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkDeleteResidents>>,
+  TError,
+  { data: BodyType<BulkDeleteResidentsBody> },
+  TContext
+> => {
+  return useMutation(getBulkDeleteResidentsMutationOptions(options));
 };
 
 /**

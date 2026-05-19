@@ -13,6 +13,16 @@ export interface ErrorResponse {
   error: string;
 }
 
+export interface BulkDeleteResidentsBody {
+  /** @minItems 1 */
+  ids: number[];
+}
+
+export interface BulkDeleteResidentsResult {
+  deleted: number;
+  failed: number;
+}
+
 export type ResidentRole = (typeof ResidentRole)[keyof typeof ResidentRole];
 
 export const ResidentRole = {

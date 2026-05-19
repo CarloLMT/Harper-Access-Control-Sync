@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and } from "drizzle-orm";
+import { eq, ilike, or, and, inArray } from "drizzle-orm";
 import {
   db,
   residentsTable,
@@ -20,6 +20,7 @@ import {
   UpdateResidentBody,
   DeleteResidentParams,
   SyncResidentParams,
+  BulkDeleteResidentsBody,
 } from "@workspace/api-zod";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logActivity } from "../lib/activity";
@@ -93,6 +94,67 @@ router.post("/residents", async (req, res): Promise<void> => {
     "success",
   );
   res.status(201).json(resident);
+});
+
+router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
+  const parsed = BulkDeleteResidentsBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { ids } = parsed.data;
+
+  // Fetch residents + their per-site UniFi accounts in one pass
+  const residents = await db
+    .select()
+    .from(residentsTable)
+    .where(inArray(residentsTable.id, ids));
+
+  let deleted = 0;
+  let failed = 0;
+
+  await Promise.allSettled(
+    residents.map(async (resident) => {
+      try {
+        // Delete from UniFi sites (only for ResiSync-originated records)
+        if (resident.source !== "unifi_import") {
+          const syncedAccounts = await db
+            .select({
+              unifiUserId: residentUnifiAccountsTable.unifiUserId,
+              siteSlug: unifiSitesTable.slug,
+              tokenEnvKey: unifiSitesTable.tokenEnvKey,
+              bridgeHost: unifiSitesTable.bridgeHost,
+            })
+            .from(residentUnifiAccountsTable)
+            .innerJoin(unifiSitesTable, eq(residentUnifiAccountsTable.siteId, unifiSitesTable.id))
+            .where(eq(residentUnifiAccountsTable.residentId, resident.id))
+            .then((rows) => rows.filter((r) => !!r.unifiUserId));
+
+          await Promise.allSettled(
+            syncedAccounts.map(async (account) => {
+              const token = process.env[account.tokenEnvKey];
+              if (!token) return;
+              try {
+                const client = createSiteClient(account.siteSlug, token, account.bridgeHost ?? undefined);
+                await client.deleteUser(account.unifiUserId!);
+              } catch (err) {
+                logger.warn({ siteSlug: account.siteSlug, unifiUserId: account.unifiUserId, err }, "Bulk delete: UniFi user delete failed (continuing)");
+              }
+            }),
+          );
+        }
+
+        await db.delete(residentsTable).where(eq(residentsTable.id, resident.id));
+        await logActivity("resident", resident.id, `${resident.firstName} ${resident.lastName}`, "deleted", "success");
+        deleted++;
+      } catch (err) {
+        logger.error({ residentId: resident.id, err }, "Bulk delete: local delete failed");
+        failed++;
+      }
+    }),
+  );
+
+  res.json({ deleted, failed });
 });
 
 router.get("/residents/:id", async (req, res): Promise<void> => {

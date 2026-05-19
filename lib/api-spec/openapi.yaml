@@ -283,6 +283,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /residents/bulk-delete:
+    post:
+      operationId: bulkDeleteResidents
+      tags: [residents]
+      summary: Delete multiple residents by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkDeleteResidentsBody"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkDeleteResidentsResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /residents/{id}:
     get:
       operationId: getResident
@@ -1522,6 +1547,28 @@ components:
           type: string
       required:
         - error
+
+    BulkDeleteResidentsBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+      required:
+        - ids
+
+    BulkDeleteResidentsResult:
+      type: object
+      properties:
+        deleted:
+          type: integer
+        failed:
+          type: integer
+      required:
+        - deleted
+        - failed
 
     # ─── Resident ──────────────────────────────────────────────────────────────
     Resident:
