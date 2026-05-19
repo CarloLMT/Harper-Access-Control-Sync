@@ -263,6 +263,11 @@ export interface UnifiSiteClient {
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
+  /**
+   * Sends a UniFi endpoint (mobile app) invite to a user.
+   * Gracefully skips if the firmware does not support the invitations endpoint.
+   */
+  sendEndpointInvite(unifiUserId: string, email: string): Promise<void>;
   syncResident(resident: {
     unifiUserId?: string | null;
     firstName: string;
@@ -420,6 +425,22 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       });
     },
 
+    async sendEndpointInvite(unifiUserId: string, email: string): Promise<void> {
+      // Sends a UniFi Access endpoint (mobile app) invite — NOT a Site Manager invite.
+      // The user payload deliberately omits email to avoid Site Manager invites; this
+      // call passes the email only to the invitations endpoint so the resident gets
+      // the Access app invite without gaining any management access.
+      // Gracefully skips if this firmware does not support the invitations API.
+      try {
+        await req<void>("POST", `${ACCESS_API}/users/${unifiUserId}/invitations`, { email });
+        logger.info({ siteSlug, unifiUserId }, "Sent UniFi endpoint invite");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // 404 or similar → firmware does not expose the invitations endpoint; skip silently.
+        logger.info({ siteSlug, unifiUserId, msg }, "Endpoint invite skipped (not supported on this firmware)");
+      }
+    },
+
     async syncResident(resident: {
       unifiUserId?: string | null;
       firstName: string;
@@ -431,19 +452,31 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        // Email is intentionally excluded — sending email to UniFi triggers a
-        // Site Manager invite, which is wrong for residents. Access is via PIN/NFC/LPR.
+        // Email is intentionally excluded from the user payload — including it triggers
+        // a UniFi Site Manager invite, giving the resident admin access to the controller.
+        // Endpoint (mobile app) invites are sent separately via sendEndpointInvite below.
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
+
+      let unifiUserId: string;
       if (resident.unifiUserId) {
         await this.updateUser(resident.unifiUserId, payload);
         logger.info({ siteSlug, unifiUserId: resident.unifiUserId }, "Updated UniFi user");
-        return resident.unifiUserId;
+        unifiUserId = resident.unifiUserId;
       } else {
         const user = await this.createUser(payload);
         logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
-        return user.id;
+        unifiUserId = user.id;
       }
+
+      // For residents only: attempt to send an endpoint (Access app) invite.
+      // This lets the resident use the UniFi Access mobile app without granting
+      // Site Manager access. Skips gracefully if the firmware does not support it.
+      if (resident.role === "resident" && isRealEmail(resident.email)) {
+        await this.sendEndpointInvite(unifiUserId, resident.email);
+      }
+
+      return unifiUserId;
     },
 
     async probe(): Promise<{ connected: boolean; message: string }> {
