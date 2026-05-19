@@ -6,7 +6,7 @@ import {
   CreatePortalUserBody,
   UpdatePortalUserBody,
 } from "@workspace/api-zod";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, residentsTable } from "@workspace/db";
 import {
   hashPassword,
   verifyPassword,
@@ -28,6 +28,44 @@ function cookieOpts(maxAge: number) {
 }
 
 // ─── Public endpoints ──────────────────────────────────────────────────────────
+
+// POST /auth/residents/register — public self-registration for community members
+router.post("/auth/residents/register", async (req, res): Promise<void> => {
+  const body = req.body as Record<string, unknown>;
+  const firstName = typeof body["firstName"] === "string" ? body["firstName"].trim() : "";
+  const lastName = typeof body["lastName"] === "string" ? body["lastName"].trim() : "";
+  const unitNumber = typeof body["unitNumber"] === "string" ? body["unitNumber"].trim() : "";
+  const address = typeof body["address"] === "string" ? body["address"].trim() : "";
+  const email = typeof body["email"] === "string" ? body["email"].trim() : "";
+  const phone = typeof body["phone"] === "string" ? body["phone"].trim() : "";
+
+  if (!firstName || !lastName || !unitNumber || !email || !phone) {
+    res.status(400).json({ error: "All required fields must be provided" });
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "Invalid email address" });
+    return;
+  }
+
+  const [resident] = await db
+    .insert(residentsTable)
+    .values({
+      firstName,
+      lastName,
+      unitNumber,
+      address: address ?? "",
+      email,
+      phone,
+      role: "resident",
+      source: "resisync",
+      syncStatus: "not_synced",
+    })
+    .returning({ id: residentsTable.id });
+
+  req.log.info({ residentId: resident?.id, unitNumber }, "Resident self-registration submitted");
+  res.status(201).json({ ok: true });
+});
 
 // GET /auth/setup-needed — is first-run setup required?
 router.get("/auth/setup-needed", async (_req, res): Promise<void> => {
