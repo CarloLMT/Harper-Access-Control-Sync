@@ -60,19 +60,12 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     return;
   }
 
-  // Secondary contact — store as a structured note
   const sec = body["secondaryContact"] as Record<string, string> | undefined;
-  let notes: string | undefined;
-  if (sec && (sec["firstName"] || sec["lastName"] || sec["email"])) {
-    const parts = [
-      `Secondary Contact:`,
-      [sec["firstName"], sec["lastName"]].filter(Boolean).join(" "),
-      sec["address"] && `Address: ${sec["address"]}`,
-      sec["email"] && `Email: ${sec["email"]}`,
-      sec["phone"] && `Phone: ${sec["phone"]}`,
-    ].filter(Boolean);
-    notes = parts.join(" | ");
-  }
+  const secFirstName = sec?.["firstName"]?.trim() || null;
+  const secLastName = sec?.["lastName"]?.trim() || null;
+  const secAddress = sec?.["address"]?.trim() || null;
+  const secEmail = sec?.["email"]?.trim() || null;
+  const secPhone = sec?.["phone"]?.trim() || null;
 
   const vehicles = Array.isArray(body["vehicles"])
     ? (body["vehicles"] as VehicleInput[])
@@ -90,7 +83,11 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       role: "resident",
       source: "resisync",
       syncStatus: "not_synced",
-      notes: notes ?? null,
+      secFirstName,
+      secLastName,
+      secAddress,
+      secEmail,
+      secPhone,
     })
     .returning({ id: residentsTable.id });
 

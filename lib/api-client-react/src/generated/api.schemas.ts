@@ -44,6 +44,16 @@ export interface Resident {
   /** @nullable */
   notes?: string | null;
   /** @nullable */
+  secFirstName?: string | null;
+  /** @nullable */
+  secLastName?: string | null;
+  /** @nullable */
+  secAddress?: string | null;
+  /** @nullable */
+  secEmail?: string | null;
+  /** @nullable */
+  secPhone?: string | null;
+  /** @nullable */
   unifiUserId?: string | null;
   syncStatus: ResidentSyncStatus;
   /** @nullable */
@@ -66,6 +76,10 @@ export interface Vehicle {
   model?: string | null;
   /** @nullable */
   color?: string | null;
+  /** @nullable */
+  year?: string | null;
+  /** @nullable */
+  rfidTag?: string | null;
   isPrimary: boolean;
   createdAt: string;
 }
@@ -173,6 +187,11 @@ export interface UpdateResidentBody {
   phone?: string;
   role?: UpdateResidentBodyRole;
   notes?: string;
+  secFirstName?: string;
+  secLastName?: string;
+  secAddress?: string;
+  secEmail?: string;
+  secPhone?: string;
 }
 
 export interface CreateVehicleBody {
@@ -181,6 +200,8 @@ export interface CreateVehicleBody {
   make?: string;
   model?: string;
   color?: string;
+  year?: string;
+  rfidTag?: string;
   isPrimary?: boolean;
 }
 

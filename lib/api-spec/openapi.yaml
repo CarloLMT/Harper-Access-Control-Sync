@@ -1546,6 +1546,16 @@ components:
           enum: [resident, staff, vendor, guest]
         notes:
           type: ["string", "null"]
+        secFirstName:
+          type: ["string", "null"]
+        secLastName:
+          type: ["string", "null"]
+        secAddress:
+          type: ["string", "null"]
+        secEmail:
+          type: ["string", "null"]
+        secPhone:
+          type: ["string", "null"]
         unifiUserId:
           type: ["string", "null"]
         syncStatus:
@@ -1643,6 +1653,16 @@ components:
           enum: [resident, staff, vendor, guest]
         notes:
           type: string
+        secFirstName:
+          type: string
+        secLastName:
+          type: string
+        secAddress:
+          type: string
+        secEmail:
+          type: string
+        secPhone:
+          type: string
 
     # ─── Vehicle ───────────────────────────────────────────────────────────────
     Vehicle:
@@ -1661,6 +1681,10 @@ components:
         model:
           type: ["string", "null"]
         color:
+          type: ["string", "null"]
+        year:
+          type: ["string", "null"]
+        rfidTag:
           type: ["string", "null"]
         isPrimary:
           type: boolean
@@ -1686,6 +1710,10 @@ components:
         model:
           type: string
         color:
+          type: string
+        year:
+          type: string
+        rfidTag:
           type: string
         isPrimary:
           type: boolean

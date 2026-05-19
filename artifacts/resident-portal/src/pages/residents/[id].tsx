@@ -84,6 +84,11 @@ export default function ResidentDetail() {
         role: resident.role,
         address: resident.address,
         notes: resident.notes || "",
+        secFirstName: resident.secFirstName || "",
+        secLastName: resident.secLastName || "",
+        secAddress: resident.secAddress || "",
+        secEmail: resident.secEmail || "",
+        secPhone: resident.secPhone || "",
       });
       setIsEditing(true);
     }
@@ -361,6 +366,31 @@ export default function ResidentDetail() {
                         <Label>Notes</Label>
                         <Input value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} />
                       </div>
+                      <div className="md:col-span-2 pt-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b pb-1 mb-3">Secondary Contact</p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>First Name</Label>
+                            <Input value={formData.secFirstName} onChange={e => setFormData({...formData, secFirstName: e.target.value})} placeholder="Optional" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Last Name</Label>
+                            <Input value={formData.secLastName} onChange={e => setFormData({...formData, secLastName: e.target.value})} placeholder="Optional" />
+                          </div>
+                          <div className="space-y-2 md:col-span-2">
+                            <Label>Address</Label>
+                            <Input value={formData.secAddress} onChange={e => setFormData({...formData, secAddress: e.target.value})} placeholder="Optional" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Email</Label>
+                            <Input value={formData.secEmail} onChange={e => setFormData({...formData, secEmail: e.target.value})} type="email" placeholder="Optional" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Phone</Label>
+                            <Input value={formData.secPhone} onChange={e => setFormData({...formData, secPhone: e.target.value})} placeholder="Optional" />
+                          </div>
+                        </div>
+                      </div>
                     </>
                   ) : (
                     <>
@@ -387,6 +417,32 @@ export default function ResidentDetail() {
                         <div className="md:col-span-2">
                           <p className="text-sm font-medium text-muted-foreground">Notes</p>
                           <p className="text-base bg-muted p-3 rounded-md mt-1">{resident.notes}</p>
+                        </div>
+                      )}
+                      {(resident.secFirstName || resident.secLastName || resident.secEmail) && (
+                        <div className="md:col-span-2 pt-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b pb-1 mb-3">Secondary Contact</p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
+                            {(resident.secFirstName || resident.secLastName) && (
+                              <div>
+                                <p className="text-sm font-medium text-muted-foreground">Full Name</p>
+                                <p className="text-base">{[resident.secFirstName, resident.secLastName].filter(Boolean).join(" ")}</p>
+                              </div>
+                            )}
+                            {(resident.secEmail || resident.secPhone) && (
+                              <div>
+                                <p className="text-sm font-medium text-muted-foreground">Contact</p>
+                                {resident.secEmail && <p className="text-base">{resident.secEmail}</p>}
+                                {resident.secPhone && <p className="text-base">{resident.secPhone}</p>}
+                              </div>
+                            )}
+                            {resident.secAddress && (
+                              <div className="md:col-span-2">
+                                <p className="text-sm font-medium text-muted-foreground">Address</p>
+                                <p className="text-base text-muted-foreground">{resident.secAddress}</p>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
                     </>
