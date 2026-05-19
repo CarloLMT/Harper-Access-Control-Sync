@@ -20,6 +20,7 @@ import BoardPortal from "@/pages/board-portal";
 import UsersPage from "@/pages/users";
 import ImportPage from "@/pages/import";
 import PoolRegistration from "@/pages/pool-registration";
+import PoolRegistrations from "@/pages/pool-registrations";
 
 const queryClient = new QueryClient();
 
@@ -82,6 +83,9 @@ function Router() {
       </Route>
       <Route path="/import">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <ImportPage />}
+      </Route>
+      <Route path="/pool-registrations">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PoolRegistrations />}
       </Route>
 
       <Route component={NotFound} />

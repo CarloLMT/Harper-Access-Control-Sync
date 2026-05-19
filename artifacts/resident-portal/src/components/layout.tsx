@@ -9,6 +9,7 @@ import {
   UserCog,
   LogOut,
   Download,
+  Waves,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -28,6 +29,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/access-policies", label: "Access Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/pool-registrations", label: "Pool Registrations", icon: Waves },
     { href: "/import", label: "Import from UniFi", icon: Download },
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },
     { href: "/users", label: "Users", icon: UserCog },

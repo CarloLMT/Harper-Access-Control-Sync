@@ -200,6 +200,26 @@ router.post("/auth/pool-registration", async (req, res): Promise<void> => {
   res.status(201).json({ ok: true });
 });
 
+// GET /auth/pool-registrations — staff: list all pool access registrations
+router.get("/auth/pool-registrations", requireStaff, async (_req, res): Promise<void> => {
+  const registrations = await db
+    .select()
+    .from(poolRegistrationsTable)
+    .orderBy(poolRegistrationsTable.createdAt);
+
+  const persons = await db
+    .select()
+    .from(poolAccessPersonsTable)
+    .orderBy(poolAccessPersonsTable.poolRegistrationId, poolAccessPersonsTable.id);
+
+  const personsByReg = persons.reduce<Record<number, typeof persons>>((acc, p) => {
+    (acc[p.poolRegistrationId] ??= []).push(p);
+    return acc;
+  }, {});
+
+  res.json(registrations.map((r) => ({ ...r, persons: personsByReg[r.id] ?? [] })));
+});
+
 // GET /auth/setup-needed — is first-run setup required?
 router.get("/auth/setup-needed", async (_req, res): Promise<void> => {
   const [{ count }] = await db
