@@ -338,6 +338,15 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         if (!result.data?.id) {
           throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
         }
+        // Now try to set the email via a follow-up update. Some firmware accepts
+        // email on PUT even though it rejects it on POST — this triggers the
+        // mobile app invite. Ignore errors (graceful degradation).
+        try {
+          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, { email });
+          logger.info({ siteSlug, unifiUserId: result.data.id }, "Set email on UniFi user via follow-up update");
+        } catch (emailErr) {
+          logger.warn({ siteSlug, unifiUserId: result.data.id, err: emailErr }, "Could not set email on UniFi user — invite will not be sent");
+        }
         return result.data;
       }
       if (!result.data?.id) {
