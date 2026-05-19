@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Shield, Eye, EyeOff, CheckCircle2, Plus, Trash2, Car } from "lucide-react";
+import { Shield, Eye, EyeOff, CheckCircle2, Plus, Trash2, Car, Waves } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -274,7 +274,7 @@ export default function Login() {
             </CardHeader>
             <CardContent>
               {regDone ? (
-                <div className="flex flex-col items-center gap-3 py-6 text-center">
+                <div className="flex flex-col items-center gap-4 py-6 text-center">
                   <CheckCircle2 className="h-12 w-12 text-green-500" />
                   <div>
                     <p className="font-semibold text-lg">Registration Submitted!</p>
@@ -282,9 +282,18 @@ export default function Login() {
                       Our staff will review your information and contact you to complete your community access setup.
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" className="mt-2" onClick={resetAndGoBack}>
-                    Back to Sign In
-                  </Button>
+                  <div className="w-full max-w-sm space-y-3 mt-1">
+                    <Button
+                      className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+                      onClick={() => navigate("/pool-registration")}
+                    >
+                      <Waves className="h-4 w-4" />
+                      Register for Pool Access
+                    </Button>
+                    <Button variant="outline" className="w-full" onClick={resetAndGoBack}>
+                      Back to Sign In
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handleRegister} className="space-y-6">

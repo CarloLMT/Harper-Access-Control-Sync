@@ -13,6 +13,8 @@ import {
   vehiclesTable,
   accessPoliciesTable,
   residentAccessPoliciesTable,
+  poolRegistrationsTable,
+  poolAccessPersonsTable,
 } from "@workspace/db";
 import {
   hashPassword,
@@ -133,6 +135,68 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
   }
 
   req.log.info({ residentId: resident?.id }, "Resident self-registration submitted");
+  res.status(201).json({ ok: true });
+});
+
+// POST /auth/pool-registration — public pool access registration form
+router.post("/auth/pool-registration", async (req, res): Promise<void> => {
+  const body = req.body as Record<string, unknown>;
+
+  const str = (key: string) =>
+    typeof body[key] === "string" ? (body[key] as string).trim() : "";
+
+  const name = str("name");
+  const streetAddress = str("streetAddress");
+  const email1 = str("email1");
+
+  if (!name || !streetAddress || !email1) {
+    res.status(400).json({ error: "Name, street address, and email are required" });
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email1)) {
+    res.status(400).json({ error: "Invalid email address" });
+    return;
+  }
+
+  const applicantType = str("applicantType") || "resident";
+  if (!["resident", "tenant", "guest"].includes(applicantType)) {
+    res.status(400).json({ error: "Invalid applicant type" });
+    return;
+  }
+
+  const [registration] = await db
+    .insert(poolRegistrationsTable)
+    .values({
+      name,
+      cellPhone: str("cellPhone") || null,
+      spouseName: str("spouseName") || null,
+      spouseCellPhone: str("spouseCellPhone") || null,
+      streetAddress,
+      otherPhone: str("otherPhone") || null,
+      email1,
+      email2: str("email2") || null,
+      applicantType,
+    })
+    .returning({ id: poolRegistrationsTable.id });
+
+  if (registration) {
+    const persons = Array.isArray(body["poolPersons"])
+      ? (body["poolPersons"] as Array<{ name?: string; relationship?: string; age?: string }>)
+      : [];
+    const validPersons = persons.filter((p) => p.name?.trim());
+    if (validPersons.length > 0) {
+      await db.insert(poolAccessPersonsTable).values(
+        validPersons.map((p) => ({
+          poolRegistrationId: registration.id,
+          name: (p.name ?? "").trim(),
+          relationship: p.relationship?.trim() ?? null,
+          age: p.age?.trim() ?? null,
+        })),
+      );
+    }
+  }
+
+  req.log.info({ registrationId: registration?.id }, "Pool access registration submitted");
   res.status(201).json({ ok: true });
 });
 

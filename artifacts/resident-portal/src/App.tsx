@@ -19,6 +19,7 @@ import BridgeSetup from "@/pages/bridge-setup";
 import BoardPortal from "@/pages/board-portal";
 import UsersPage from "@/pages/users";
 import ImportPage from "@/pages/import";
+import PoolRegistration from "@/pages/pool-registration";
 
 const queryClient = new QueryClient();
 
@@ -43,6 +44,7 @@ function Router() {
     <Switch>
       {/* Always accessible */}
       <Route path="/login" component={Login} />
+      <Route path="/pool-registration" component={PoolRegistration} />
       <Route path="/reports/board" component={BoardReport} />
 
       {/* Board-only routes */}

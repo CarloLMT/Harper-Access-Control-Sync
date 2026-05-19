@@ -9,3 +9,4 @@ export * from "./access-events";
 export * from "./pull-cursors";
 export * from "./users";
 export * from "./groups";
+export * from "./pool-registrations";
