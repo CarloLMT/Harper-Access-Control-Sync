@@ -6,7 +6,7 @@ import {
   CreatePortalUserBody,
   UpdatePortalUserBody,
 } from "@workspace/api-zod";
-import { db, usersTable, residentsTable } from "@workspace/db";
+import { db, usersTable, residentsTable, vehiclesTable } from "@workspace/db";
 import {
   hashPassword,
   verifyPassword,
@@ -29,17 +29,29 @@ function cookieOpts(maxAge: number) {
 
 // ─── Public endpoints ──────────────────────────────────────────────────────────
 
+interface VehicleInput {
+  year?: string;
+  make?: string;
+  model?: string;
+  color?: string;
+  licensePlate?: string;
+  rfidTag?: string;
+}
+
 // POST /auth/residents/register — public self-registration for community members
 router.post("/auth/residents/register", async (req, res): Promise<void> => {
   const body = req.body as Record<string, unknown>;
-  const firstName = typeof body["firstName"] === "string" ? body["firstName"].trim() : "";
-  const lastName = typeof body["lastName"] === "string" ? body["lastName"].trim() : "";
-  const unitNumber = typeof body["unitNumber"] === "string" ? body["unitNumber"].trim() : "";
-  const address = typeof body["address"] === "string" ? body["address"].trim() : "";
-  const email = typeof body["email"] === "string" ? body["email"].trim() : "";
-  const phone = typeof body["phone"] === "string" ? body["phone"].trim() : "";
 
-  if (!firstName || !lastName || !unitNumber || !email || !phone) {
+  const str = (key: string) =>
+    typeof body[key] === "string" ? (body[key] as string).trim() : "";
+
+  const firstName = str("firstName");
+  const lastName = str("lastName");
+  const address = str("address");
+  const email = str("email");
+  const phone = str("phone");
+
+  if (!firstName || !lastName || !address || !email || !phone) {
     res.status(400).json({ error: "All required fields must be provided" });
     return;
   }
@@ -48,22 +60,59 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     return;
   }
 
+  // Secondary contact — store as a structured note
+  const sec = body["secondaryContact"] as Record<string, string> | undefined;
+  let notes: string | undefined;
+  if (sec && (sec["firstName"] || sec["lastName"] || sec["email"])) {
+    const parts = [
+      `Secondary Contact:`,
+      [sec["firstName"], sec["lastName"]].filter(Boolean).join(" "),
+      sec["address"] && `Address: ${sec["address"]}`,
+      sec["email"] && `Email: ${sec["email"]}`,
+      sec["phone"] && `Phone: ${sec["phone"]}`,
+    ].filter(Boolean);
+    notes = parts.join(" | ");
+  }
+
+  const vehicles = Array.isArray(body["vehicles"])
+    ? (body["vehicles"] as VehicleInput[])
+    : [];
+
   const [resident] = await db
     .insert(residentsTable)
     .values({
       firstName,
       lastName,
-      unitNumber,
-      address: address ?? "",
+      unitNumber: address,
+      address,
       email,
       phone,
       role: "resident",
       source: "resisync",
       syncStatus: "not_synced",
+      notes: notes ?? null,
     })
     .returning({ id: residentsTable.id });
 
-  req.log.info({ residentId: resident?.id, unitNumber }, "Resident self-registration submitted");
+  if (resident && vehicles.length > 0) {
+    const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
+    if (validVehicles.length > 0) {
+      await db.insert(vehiclesTable).values(
+        validVehicles.map((v, i) => ({
+          residentId: resident.id,
+          licensePlate: (v.licensePlate ?? "").trim(),
+          make: v.make?.trim() ?? null,
+          model: v.model?.trim() ?? null,
+          color: v.color?.trim() ?? null,
+          year: v.year?.trim() ?? null,
+          rfidTag: v.rfidTag?.trim() ?? null,
+          isPrimary: i === 0,
+        })),
+      );
+    }
+  }
+
+  req.log.info({ residentId: resident?.id }, "Resident self-registration submitted");
   res.status(201).json({ ok: true });
 });
 
