@@ -461,10 +461,12 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        // Including email on a UniFi Access user record sends the resident an Access
-        // mobile-app invite (so they can use their phone as a credential). This is NOT
-        // a UniFi OS / Site Manager invite and grants no controller management access.
-        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
+        // Email is intentionally excluded from the user payload on NVR firmware.
+        // Including it causes UniFi to send a Site Manager (admin) invite to the
+        // resident's email, granting them controller management access — which is
+        // not appropriate for a resident. The dedicated /invitations endpoint that
+        // would send a mobile-only invite returns 404 on this firmware version.
+        // PINs and NFC cards are synced separately and work without email.
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
