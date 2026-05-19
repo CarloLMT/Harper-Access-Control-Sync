@@ -201,6 +201,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
+  const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
   const [isGroupsPickerOpen, setIsGroupsPickerOpen] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -312,15 +313,20 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const handleAddCredential = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const type = fd.get("type") as any;
+    const type = credType;
+    const autoPin = type === "pin" ? String(Math.floor(100000 + Math.random() * 900000)) : undefined;
+    const nfcToken = type === "nfc" ? (fd.get("nfcToken") as string).trim() : undefined;
+    if (type === "nfc" && (!nfcToken || !/^[0-9a-fA-F:]+$/.test(nfcToken))) {
+      toast({ title: "NFC token must be hex characters (e.g. 04:AB:CD:12:EF)", variant: "destructive" });
+      return;
+    }
     try {
       await createCredential.mutateAsync({
         residentId: id,
         data: {
           type,
-          label: fd.get("label") as string,
-          pinValue: type === "pin" ? fd.get("pinValue") as string : undefined,
-          nfcToken: type === "nfc" ? fd.get("nfcToken") as string : undefined,
+          pinValue: autoPin,
+          nfcToken,
         },
       });
       qc.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
@@ -729,7 +735,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                     <div className="px-4 py-4">
                       <div className="flex items-center justify-between mb-3">
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Credentials</p>
-                        <Dialog open={isAddCredentialOpen} onOpenChange={setIsAddCredentialOpen}>
+                        <Dialog open={isAddCredentialOpen} onOpenChange={(o) => { setIsAddCredentialOpen(o); if (!o) setCredType("pin"); }}>
                           <DialogTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-6 w-6">
                               <Plus className="w-4 h-4" />
@@ -744,7 +750,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                               <div className="grid gap-4 py-4">
                                 <div className="space-y-2">
                                   <Label>Type</Label>
-                                  <Select name="type" defaultValue="pin">
+                                  <Select value={credType} onValueChange={(v) => setCredType(v as typeof credType)}>
                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                       <SelectItem value="pin">PIN Code</SelectItem>
@@ -753,14 +759,23 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                     </SelectContent>
                                   </Select>
                                 </div>
-                                <div className="space-y-2">
-                                  <Label>Label</Label>
-                                  <Input name="label" placeholder="Main PIN" required />
-                                </div>
-                                <div className="space-y-2">
-                                  <Label>Value (PIN or NFC token)</Label>
-                                  <Input name="pinValue" placeholder="1234" />
-                                </div>
+                                {credType === "pin" && (
+                                  <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
+                                    A 6-digit PIN will be automatically generated and synced to UniFi.
+                                  </p>
+                                )}
+                                {credType === "nfc" && (
+                                  <div className="space-y-2">
+                                    <Label>NFC Token</Label>
+                                    <Input name="nfcToken" placeholder="04:AB:CD:12:EF:34" />
+                                    <p className="text-xs text-muted-foreground">Hex characters from the card/fob (e.g. 04:AB:CD:12:EF:34)</p>
+                                  </div>
+                                )}
+                                {credType === "mobile_app" && (
+                                  <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
+                                    Tracked for reference. The resident must accept the UniFi Access app invite to activate mobile access.
+                                  </p>
+                                )}
                               </div>
                               <DialogFooter>
                                 <Button type="submit" disabled={createCredential.isPending}>Add</Button>

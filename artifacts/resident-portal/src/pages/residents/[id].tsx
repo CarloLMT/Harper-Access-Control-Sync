@@ -71,6 +71,7 @@ export default function ResidentDetail() {
   // Dialog states
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
+  const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
 
   const startEditing = () => {
@@ -141,28 +142,20 @@ export default function ResidentDetail() {
   const handleAddCredential = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const type = fd.get("type") as "pin" | "nfc" | "mobile_app";
-    const rawValue = (fd.get("pinValue") as string ?? "").trim();
-    if (type === "pin") {
-      if (!/^\d{4,8}$/.test(rawValue)) {
-        toast({ title: "PIN must be 4–8 digits", variant: "destructive" });
-        return;
-      }
-    }
-    if (type === "nfc") {
-      if (rawValue && !/^[0-9a-fA-F:]+$/.test(rawValue)) {
-        toast({ title: "NFC token must be hex characters only (e.g. 04:AB:CD:12:EF:34)", variant: "destructive" });
-        return;
-      }
+    const type = credType;
+    const autoPin = type === "pin" ? String(Math.floor(100000 + Math.random() * 900000)) : undefined;
+    const nfcToken = type === "nfc" ? (fd.get("nfcToken") as string ?? "").trim() : undefined;
+    if (type === "nfc" && (!nfcToken || !/^[0-9a-fA-F:]+$/.test(nfcToken))) {
+      toast({ title: "NFC token must be hex characters (e.g. 04:AB:CD:12:EF:34)", variant: "destructive" });
+      return;
     }
     try {
       await createCredential.mutateAsync({
         residentId: id,
         data: {
           type,
-          label: fd.get("label") as string,
-          pinValue: type === "pin" ? rawValue : undefined,
-          nfcToken: type === "nfc" ? rawValue : undefined,
+          pinValue: autoPin,
+          nfcToken,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
@@ -632,7 +625,7 @@ export default function ResidentDetail() {
                   <CardTitle>Access Credentials</CardTitle>
                   <CardDescription>PINs, NFC cards, and mobile app access.</CardDescription>
                 </div>
-                <Dialog open={isAddCredentialOpen} onOpenChange={setIsAddCredentialOpen}>
+                <Dialog open={isAddCredentialOpen} onOpenChange={(o) => { setIsAddCredentialOpen(o); if (!o) setCredType("pin"); }}>
                   <DialogTrigger asChild>
                     <Button size="sm" data-testid="btn-add-credential"><Plus className="w-4 h-4 mr-2" /> Add Credential</Button>
                   </DialogTrigger>
@@ -645,27 +638,32 @@ export default function ResidentDetail() {
                       <div className="grid gap-4 py-4">
                         <div className="space-y-2">
                           <Label>Type</Label>
-                          <Select name="type" defaultValue="pin">
+                          <Select value={credType} onValueChange={(v) => setCredType(v as typeof credType)}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="pin">PIN Code</SelectItem>
-                              <SelectItem value="nfc">NFC Card/Fob</SelectItem>
+                              <SelectItem value="nfc">NFC Card / Fob</SelectItem>
                               <SelectItem value="mobile_app">Mobile App</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="space-y-2">
-                          <Label>Label / Description</Label>
-                          <Input name="label" placeholder="Main PIN" required />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Value (if PIN or NFC)</Label>
-                          <Input name="pinValue" placeholder="1234" />
-                          <p className="text-xs text-muted-foreground">For PINs, enter 4-8 digits. Leave blank for Mobile App.</p>
-                          <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
-                            Mobile App credentials are tracked for reference only — the UniFi Endpoint invite must be sent manually from the UniFi dashboard.
+                        {credType === "pin" && (
+                          <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
+                            A 6-digit PIN will be automatically generated and synced to UniFi.
                           </p>
-                        </div>
+                        )}
+                        {credType === "nfc" && (
+                          <div className="space-y-2">
+                            <Label>NFC Token</Label>
+                            <Input name="nfcToken" placeholder="04:AB:CD:12:EF:34" />
+                            <p className="text-xs text-muted-foreground">Hex characters from the card/fob (e.g. 04:AB:CD:12:EF:34)</p>
+                          </div>
+                        )}
+                        {credType === "mobile_app" && (
+                          <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
+                            Tracked for reference. The resident must accept the UniFi Access app invite to activate mobile access.
+                          </p>
+                        )}
                       </div>
                       <DialogFooter>
                         <Button type="submit" disabled={createCredential.isPending}>Add Credential</Button>
