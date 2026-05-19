@@ -6,7 +6,14 @@ import {
   CreatePortalUserBody,
   UpdatePortalUserBody,
 } from "@workspace/api-zod";
-import { db, usersTable, residentsTable, vehiclesTable } from "@workspace/db";
+import {
+  db,
+  usersTable,
+  residentsTable,
+  vehiclesTable,
+  accessPoliciesTable,
+  residentAccessPoliciesTable,
+} from "@workspace/db";
 import {
   hashPassword,
   verifyPassword,
@@ -106,6 +113,22 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
           isPrimary: i === 0,
         })),
       );
+    }
+  }
+
+  // Auto-assign "Residents Access" policy to every self-registered resident
+  if (resident) {
+    const [residentsPolicy] = await db
+      .select({ id: accessPoliciesTable.id })
+      .from(accessPoliciesTable)
+      .where(eq(accessPoliciesTable.name, "Residents Access"))
+      .limit(1);
+
+    if (residentsPolicy) {
+      await db
+        .insert(residentAccessPoliciesTable)
+        .values({ residentId: resident.id, policyId: residentsPolicy.id })
+        .onConflictDoNothing();
     }
   }
 
