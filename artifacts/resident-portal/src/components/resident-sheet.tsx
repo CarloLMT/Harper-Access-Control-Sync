@@ -545,9 +545,18 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                       )}
                     </div>
 
-                    <div className="px-4 py-3">
-                      <Button variant="outline" size="sm" className="w-full" onClick={startEdit}>
-                        <Settings className="w-4 h-4 mr-2" /> Edit Profile
+                    <div className="px-4 py-3 space-y-2">
+                      <Button
+                        size="sm"
+                        className="w-full gap-2"
+                        onClick={handleSync}
+                        disabled={syncMutation.isPending}
+                      >
+                        <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                        {syncMutation.isPending ? "Syncing…" : "Sync to UniFi"}
+                      </Button>
+                      <Button variant="outline" size="sm" className="w-full gap-2" onClick={startEdit}>
+                        <Settings className="w-4 h-4" /> Edit Profile
                       </Button>
                     </div>
                   </div>
