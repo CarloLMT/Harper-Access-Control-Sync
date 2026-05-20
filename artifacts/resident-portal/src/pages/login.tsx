@@ -28,10 +28,11 @@ interface VehicleEntry {
   color: string;
   licensePlate: string;
   rfidTag: string;
+  tollTagNumber: string;
 }
 
 const emptyVehicle = (): VehicleEntry => ({
-  year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "",
+  year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "", tollTagNumber: "",
 });
 
 function Field({
@@ -397,9 +398,14 @@ export default function Login() {
                               onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())} disabled={regSubmitting} />
                           </div>
                           <div className="space-y-1.5">
-                            <Label htmlFor={`vRfid${i}`}>RFID # (EZ/Toll Tag)</Label>
-                            <Input id={`vRfid${i}`} placeholder="Tag number" value={v.rfidTag}
+                            <Label htmlFor={`vRfid${i}`}>EZ-Tag #</Label>
+                            <Input id={`vRfid${i}`} placeholder="EZ-Tag number" value={v.rfidTag}
                               onChange={(e) => updateVehicle(i, "rfidTag", e.target.value)} disabled={regSubmitting} />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor={`vToll${i}`}>Toll Tag #</Label>
+                            <Input id={`vToll${i}`} placeholder="Toll Tag number" value={v.tollTagNumber}
+                              onChange={(e) => updateVehicle(i, "tollTagNumber", e.target.value)} disabled={regSubmitting} />
                           </div>
                         </div>
                       </div>

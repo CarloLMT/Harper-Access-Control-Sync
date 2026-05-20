@@ -88,8 +88,16 @@ export interface Vehicle {
   color?: string | null;
   /** @nullable */
   year?: string | null;
-  /** @nullable */
+  /**
+   * EZ-Tag number (RFID transponder)
+   * @nullable
+   */
   rfidTag?: string | null;
+  /**
+   * Toll Tag number
+   * @nullable
+   */
+  tollTagNumber?: string | null;
   isPrimary: boolean;
   createdAt: string;
 }
@@ -211,7 +219,10 @@ export interface CreateVehicleBody {
   model?: string;
   color?: string;
   year?: string;
+  /** EZ-Tag number (RFID transponder) */
   rfidTag?: string;
+  /** Toll Tag number */
+  tollTagNumber?: string;
   isPrimary?: boolean;
 }
 
@@ -221,6 +232,10 @@ export interface UpdateVehicleBody {
   make?: string;
   model?: string;
   color?: string;
+  /** EZ-Tag number (RFID transponder) */
+  rfidTag?: string;
+  /** Toll Tag number */
+  tollTagNumber?: string;
   isPrimary?: boolean;
 }
 

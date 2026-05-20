@@ -301,6 +301,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
           color: fd.get("color") as string,
           state: fd.get("state") as string,
           rfidTag: fd.get("rfidTag") as string,
+          tollTagNumber: fd.get("tollTagNumber") as string,
         },
       });
       qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -857,8 +858,14 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                     <Input name="color" placeholder="Silver" />
                                   </div>
                                   <div className="space-y-2">
-                                    <Label>EZ-Tag / RFID (Toll Tag)</Label>
-                                    <Input name="rfidTag" placeholder="Tag number" />
+                                    <Label>EZ-Tag #</Label>
+                                    <Input name="rfidTag" placeholder="EZ-Tag number" />
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div className="space-y-2">
+                                    <Label>Toll Tag #</Label>
+                                    <Input name="tollTagNumber" placeholder="Toll Tag number" />
                                   </div>
                                 </div>
                               </div>

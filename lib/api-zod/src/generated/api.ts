@@ -218,7 +218,11 @@ export const GetResidentResponse = zod
           model: zod.string().nullish(),
           color: zod.string().nullish(),
           year: zod.string().nullish(),
-          rfidTag: zod.string().nullish(),
+          rfidTag: zod
+            .string()
+            .nullish()
+            .describe("EZ-Tag number (RFID transponder)"),
+          tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
           isPrimary: zod.boolean(),
           createdAt: zod.coerce.date(),
         }),
@@ -437,7 +441,8 @@ export const ListResidentVehiclesResponseItem = zod.object({
   model: zod.string().nullish(),
   color: zod.string().nullish(),
   year: zod.string().nullish(),
-  rfidTag: zod.string().nullish(),
+  rfidTag: zod.string().nullish().describe("EZ-Tag number (RFID transponder)"),
+  tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
   isPrimary: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
@@ -461,7 +466,8 @@ export const CreateVehicleBody = zod.object({
   model: zod.string().optional(),
   color: zod.string().optional(),
   year: zod.string().optional(),
-  rfidTag: zod.string().optional(),
+  rfidTag: zod.string().optional().describe("EZ-Tag number (RFID transponder)"),
+  tollTagNumber: zod.string().optional().describe("Toll Tag number"),
   isPrimary: zod.boolean().default(createVehicleBodyIsPrimaryDefault),
 });
 
@@ -478,6 +484,8 @@ export const UpdateVehicleBody = zod.object({
   make: zod.string().optional(),
   model: zod.string().optional(),
   color: zod.string().optional(),
+  rfidTag: zod.string().optional().describe("EZ-Tag number (RFID transponder)"),
+  tollTagNumber: zod.string().optional().describe("Toll Tag number"),
   isPrimary: zod.boolean().optional(),
 });
 
@@ -490,7 +498,8 @@ export const UpdateVehicleResponse = zod.object({
   model: zod.string().nullish(),
   color: zod.string().nullish(),
   year: zod.string().nullish(),
-  rfidTag: zod.string().nullish(),
+  rfidTag: zod.string().nullish().describe("EZ-Tag number (RFID transponder)"),
+  tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
   isPrimary: zod.boolean(),
   createdAt: zod.coerce.date(),
 });

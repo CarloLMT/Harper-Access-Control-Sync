@@ -1743,6 +1743,10 @@ components:
           type: ["string", "null"]
         rfidTag:
           type: ["string", "null"]
+          description: EZ-Tag number (RFID transponder)
+        tollTagNumber:
+          type: ["string", "null"]
+          description: Toll Tag number
         isPrimary:
           type: boolean
         createdAt:
@@ -1772,6 +1776,10 @@ components:
           type: string
         rfidTag:
           type: string
+          description: EZ-Tag number (RFID transponder)
+        tollTagNumber:
+          type: string
+          description: Toll Tag number
         isPrimary:
           type: boolean
           default: false
@@ -1791,6 +1799,12 @@ components:
           type: string
         color:
           type: string
+        rfidTag:
+          type: string
+          description: EZ-Tag number (RFID transponder)
+        tollTagNumber:
+          type: string
+          description: Toll Tag number
         isPrimary:
           type: boolean
 
