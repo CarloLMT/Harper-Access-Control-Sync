@@ -5,7 +5,7 @@ import {
   useUpdateResident,
   useSyncResident,
   useListResidentVehicles, getListResidentVehiclesQueryKey,
-  useCreateVehicle, useDeleteVehicle,
+  useCreateVehicle, useDeleteVehicle, useUpdateVehicle,
   useListResidentCredentials, getListResidentCredentialsQueryKey,
   useCreateCredential, useDeleteCredential,
   useListResidentAccessPolicies, getListResidentAccessPoliciesQueryKey,
@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
@@ -62,6 +62,7 @@ export default function ResidentDetail() {
   const syncMutation = useSyncResident();
   const createVehicle = useCreateVehicle();
   const deleteVehicle = useDeleteVehicle();
+  const updateVehicle = useUpdateVehicle();
   const createCredential = useCreateCredential();
   const deleteCredential = useDeleteCredential();
   const assignPolicy = useAssignAccessPolicy();

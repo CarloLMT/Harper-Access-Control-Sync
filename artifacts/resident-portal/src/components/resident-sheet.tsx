@@ -4,7 +4,7 @@ import {
   useUpdateResident,
   useSyncResident,
   useListResidentVehicles, getListResidentVehiclesQueryKey,
-  useCreateVehicle, useDeleteVehicle,
+  useCreateVehicle, useDeleteVehicle, useUpdateVehicle,
   useListResidentCredentials, getListResidentCredentialsQueryKey,
   useCreateCredential, useDeleteCredential,
   useListResidentAccessPolicies, getListResidentAccessPoliciesQueryKey,
@@ -32,7 +32,7 @@ import {
   Binoculars, Settings, RefreshCw, Trash2, Plus, Car,
   CreditCard, Smartphone, Hash, Shield, CheckCircle2,
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
-  Eye, EyeOff,
+  Eye, EyeOff, Pencil,
 } from "lucide-react";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
@@ -242,6 +242,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const syncMutation = useSyncResident();
   const createVehicle = useCreateVehicle();
   const deleteVehicle = useDeleteVehicle();
+  const updateVehicle = useUpdateVehicle();
   const createCredential = useCreateCredential();
   const deleteCredential = useDeleteCredential();
   const assignPolicy = useAssignAccessPolicy();
