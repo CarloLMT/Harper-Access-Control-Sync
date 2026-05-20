@@ -105,10 +105,29 @@ router.post("/access-policies", async (req, res): Promise<void> => {
     return;
   }
 
+  // If no UniFi policy ID was explicitly provided, create the policy on all
+  // configured UniFi sites and capture the first returned UUID.
+  let unifiPolicyId = parsed.data.unifiPolicyId ?? null;
+  if (!unifiPolicyId) {
+    const sites = await db.select().from(unifiSitesTable);
+    for (const site of sites) {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) continue;
+      try {
+        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+        const created = await client.createPolicy(parsed.data.name, parsed.data.description ?? undefined);
+        if (created?.id && !unifiPolicyId) unifiPolicyId = created.id;
+        logger.info({ siteSlug: site.slug, policyId: created?.id }, "Created access policy on UniFi site");
+      } catch (err) {
+        logger.warn({ siteSlug: site.slug, err }, "Failed to create access policy on UniFi site — skipping");
+      }
+    }
+  }
+
   const [policy] = await db.insert(accessPoliciesTable).values({
     ...parsed.data,
     description: parsed.data.description ?? null,
-    unifiPolicyId: parsed.data.unifiPolicyId ?? null,
+    unifiPolicyId,
   }).returning();
 
   await logActivity("policy", policy.id, policy.name, "created", "success");

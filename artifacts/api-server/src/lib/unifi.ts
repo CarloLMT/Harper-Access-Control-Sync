@@ -264,6 +264,7 @@ export interface UnifiSiteClient {
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
+  createPolicy(name: string, description?: string): Promise<UnifiPolicy>;
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
@@ -385,6 +386,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async fetchPolicies(): Promise<UnifiPolicy[]> {
       const result = await req<{ data: UnifiPolicy[] }>("GET", `${ACCESS_API}/access_policies`);
       return result.data ?? [];
+    },
+
+    async createPolicy(name: string, description?: string): Promise<UnifiPolicy> {
+      const result = await req<{ data: UnifiPolicy }>("POST", `${ACCESS_API}/access_policies`, {
+        name,
+        ...(description ? { description } : {}),
+      });
+      return result.data;
     },
 
     async fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]> {
