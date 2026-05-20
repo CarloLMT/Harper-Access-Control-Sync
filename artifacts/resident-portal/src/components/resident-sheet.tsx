@@ -203,6 +203,8 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
+  const [editingVehicle, setEditingVehicle] = useState<any | null>(null);
+  const [editVehicleEzTag, setEditVehicleEzTag] = useState("");
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [useCustomPin, setUseCustomPin] = useState(false);
@@ -955,6 +957,96 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                             </form>
                           </DialogContent>
                         </Dialog>
+
+                        {/* Edit Vehicle Dialog */}
+                        <Dialog open={!!editingVehicle} onOpenChange={(open) => { if (!open) { setEditingVehicle(null); setEditVehicleEzTag(""); } }}>
+                          <DialogContent>
+                            <form onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!editingVehicle) return;
+                              const fd = new FormData(e.currentTarget);
+                              try {
+                                await updateVehicle.mutateAsync({
+                                  id: editingVehicle.id,
+                                  data: {
+                                    licensePlate: (fd.get("licensePlate") as string).toUpperCase(),
+                                    make: fd.get("make") as string,
+                                    model: fd.get("model") as string,
+                                    color: fd.get("color") as string,
+                                    state: fd.get("state") as string,
+                                    rfidTag: fd.get("rfidTag") as string,
+                                    tollTagNumber: fd.get("tollTagNumber") as string,
+                                  },
+                                });
+                                qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+                                setEditingVehicle(null);
+                                setEditVehicleEzTag("");
+                                toast({ title: "Vehicle updated" });
+                              } catch {
+                                toast({ title: "Failed to update vehicle", variant: "destructive" });
+                              }
+                            }}>
+                              <DialogHeader>
+                                <DialogTitle>Edit Vehicle</DialogTitle>
+                                <DialogDescription>Update details for this vehicle.</DialogDescription>
+                              </DialogHeader>
+                              <div className="grid gap-4 py-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div className="space-y-2">
+                                    <Label>License Plate</Label>
+                                    <Input name="licensePlate" required defaultValue={editingVehicle?.licensePlate ?? ""} className="uppercase" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
+                                  </div>
+                                  <div className="space-y-2">
+                                    <Label>State</Label>
+                                    <Input name="state" defaultValue={editingVehicle?.state ?? ""} placeholder="TX" />
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div className="space-y-2">
+                                    <Label>Make</Label>
+                                    <Input name="make" defaultValue={editingVehicle?.make ?? ""} placeholder="Toyota" />
+                                  </div>
+                                  <div className="space-y-2">
+                                    <Label>Model</Label>
+                                    <Input name="model" defaultValue={editingVehicle?.model ?? ""} placeholder="Camry" />
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div className="space-y-2">
+                                    <Label>Color</Label>
+                                    <Input name="color" defaultValue={editingVehicle?.color ?? ""} placeholder="Silver" />
+                                  </div>
+                                  <div className="space-y-2">
+                                    <Label>EZ-Tag #</Label>
+                                    <Input
+                                      name="rfidTag"
+                                      placeholder="e.g. HCTR11342201"
+                                      value={editVehicleEzTag}
+                                      onChange={(e) => setEditVehicleEzTag(e.target.value)}
+                                    />
+                                    {(() => {
+                                      const hex = ezTagToWiegand26Hex(editVehicleEzTag);
+                                      return hex ? (
+                                        <p className="text-xs text-muted-foreground font-mono">
+                                          Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                                        </p>
+                                      ) : null;
+                                    })()}
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div className="space-y-2">
+                                    <Label>Toll Tag #</Label>
+                                    <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" />
+                                  </div>
+                                </div>
+                              </div>
+                              <DialogFooter>
+                                <Button type="submit" disabled={updateVehicle.isPending}>Save Changes</Button>
+                              </DialogFooter>
+                            </form>
+                          </DialogContent>
+                        </Dialog>
                       </div>
                       {!vehicles || vehicles.length === 0 ? (
                         <p className="text-sm text-muted-foreground">No vehicles registered</p>
@@ -979,18 +1071,28 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                   );
                                 })()}
                               </div>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-6 text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0"
-                                onClick={async () => {
-                                  await deleteVehicle.mutateAsync({ id: v.id });
-                                  qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
-                                  toast({ title: "Vehicle removed" });
-                                }}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6"
+                                  onClick={() => { setEditingVehicle(v); setEditVehicleEzTag(v.rfidTag ?? ""); }}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                  onClick={async () => {
+                                    await deleteVehicle.mutateAsync({ id: v.id });
+                                    qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+                                    toast({ title: "Vehicle removed" });
+                                  }}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
                             </div>
                           ))}
                         </div>
