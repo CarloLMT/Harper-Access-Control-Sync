@@ -205,6 +205,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
+  const [useCustomPin, setUseCustomPin] = useState(false);
   const [revealedPins, setRevealedPins] = useState<Set<number>>(new Set());
   const togglePinReveal = (credId: number) =>
     setRevealedPins((prev) => { const next = new Set(prev); next.has(credId) ? next.delete(credId) : next.add(credId); return next; });
@@ -323,7 +324,19 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const type = credType;
-    const autoPin = type === "pin" ? String(Math.floor(100000 + Math.random() * 900000)) : undefined;
+    let pinValue: string | undefined;
+    if (type === "pin") {
+      if (useCustomPin) {
+        const custom = (fd.get("customPin") as string ?? "").trim();
+        if (!/^\d{4,8}$/.test(custom)) {
+          toast({ title: "PIN must be 4–8 digits", variant: "destructive" });
+          return;
+        }
+        pinValue = custom;
+      } else {
+        pinValue = String(Math.floor(100000 + Math.random() * 900000));
+      }
+    }
     const nfcToken = type === "nfc" ? (fd.get("nfcToken") as string).trim() : undefined;
     if (type === "nfc" && (!nfcToken || !/^[0-9a-fA-F:]+$/.test(nfcToken))) {
       toast({ title: "NFC token must be hex characters (e.g. 04:AB:CD:12:EF)", variant: "destructive" });
@@ -334,7 +347,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
         residentId: id,
         data: {
           type,
-          pinValue: autoPin,
+          pinValue,
           nfcToken,
         },
       });
@@ -753,7 +766,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                     <div className="px-4 py-4">
                       <div className="flex items-center justify-between mb-3">
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Credentials</p>
-                        <Dialog open={isAddCredentialOpen} onOpenChange={(o) => { setIsAddCredentialOpen(o); if (!o) setCredType("pin"); }}>
+                        <Dialog open={isAddCredentialOpen} onOpenChange={(o) => { setIsAddCredentialOpen(o); if (!o) { setCredType("pin"); setUseCustomPin(false); } }}>
                           <DialogTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-6 w-6">
                               <Plus className="w-4 h-4" />
@@ -778,9 +791,37 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                   </Select>
                                 </div>
                                 {credType === "pin" && (
-                                  <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
-                                    A 6-digit PIN will be automatically generated and synced to UniFi.
-                                  </p>
+                                  <div className="space-y-3">
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        id="customPinToggleSheet"
+                                        checked={useCustomPin}
+                                        onChange={(e) => setUseCustomPin(e.target.checked)}
+                                        className="h-4 w-4 rounded border-input accent-primary"
+                                      />
+                                      <label htmlFor="customPinToggleSheet" className="text-sm cursor-pointer select-none">Enter a custom PIN</label>
+                                    </div>
+                                    {useCustomPin ? (
+                                      <div className="space-y-1">
+                                        <Input
+                                          name="customPin"
+                                          type="text"
+                                          inputMode="numeric"
+                                          pattern="\d{4,8}"
+                                          maxLength={8}
+                                          placeholder="e.g. 123456"
+                                          autoComplete="off"
+                                          required
+                                        />
+                                        <p className="text-xs text-muted-foreground">4–8 digit numeric PIN</p>
+                                      </div>
+                                    ) : (
+                                      <p className="text-sm text-muted-foreground bg-muted rounded-md px-3 py-2">
+                                        A 6-digit PIN will be automatically generated and synced to UniFi.
+                                      </p>
+                                    )}
+                                  </div>
                                 )}
                                 {credType === "nfc" && (
                                   <div className="space-y-2">
