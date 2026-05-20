@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
@@ -75,6 +75,9 @@ export default function ResidentDetail() {
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
+  const [revealedPins, setRevealedPins] = useState<Set<number>>(new Set());
+  const togglePinReveal = (credId: number) =>
+    setRevealedPins((prev) => { const next = new Set(prev); next.has(credId) ? next.delete(credId) : next.add(credId); return next; });
 
   const startEditing = () => {
     if (resident) {
@@ -726,7 +729,16 @@ export default function ResidentDetail() {
                           <div className="bg-muted p-2 rounded-md"><Key className="w-4 h-4" /></div>
                           <div>
                             <p className="font-medium capitalize">{cred.type.replace('_', ' ')} <Badge variant="secondary" className="ml-2 font-normal text-xs">{cred.label || "Unnamed"}</Badge></p>
-                            {cred.type === 'pin' && <p className="text-sm font-mono mt-1 text-muted-foreground">****</p>}
+                            {cred.type === 'pin' && (
+                              <div className="flex items-center gap-1.5 mt-1">
+                                <span className="text-sm font-mono text-muted-foreground">
+                                  {revealedPins.has(cred.id) ? (cred.pinValue ?? "—") : "••••••"}
+                                </span>
+                                <button onClick={() => togglePinReveal(cred.id)} className="text-muted-foreground hover:text-foreground transition-colors" title={revealedPins.has(cred.id) ? "Hide PIN" : "Show PIN"}>
+                                  {revealedPins.has(cred.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => handleDeleteCredential(cred.id)}>

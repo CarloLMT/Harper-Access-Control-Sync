@@ -32,6 +32,7 @@ import {
   Binoculars, Settings, RefreshCw, Trash2, Plus, Car,
   CreditCard, Smartphone, Hash, Shield, CheckCircle2,
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
+  Eye, EyeOff,
 } from "lucide-react";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
@@ -204,6 +205,9 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
+  const [revealedPins, setRevealedPins] = useState<Set<number>>(new Set());
+  const togglePinReveal = (credId: number) =>
+    setRevealedPins((prev) => { const next = new Set(prev); next.has(credId) ? next.delete(credId) : next.add(credId); return next; });
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
   const [isGroupsPickerOpen, setIsGroupsPickerOpen] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -499,7 +503,16 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                               <span className="text-muted-foreground">{credIcon(c.type)}</span>
                               <span className="capitalize">{c.type.replace("_", " ")}</span>
                               {c.label && <span className="text-muted-foreground text-xs">· {c.label}</span>}
-                              {c.type === "pin" && <span className="font-mono text-muted-foreground text-xs ml-auto">••••••</span>}
+                              {c.type === "pin" && (
+                                <span className="ml-auto flex items-center gap-1">
+                                  <span className="font-mono text-muted-foreground text-xs">
+                                    {revealedPins.has(c.id) ? (c.pinValue ?? "—") : "••••••"}
+                                  </span>
+                                  <button onClick={() => togglePinReveal(c.id)} className="text-muted-foreground hover:text-foreground transition-colors" title={revealedPins.has(c.id) ? "Hide PIN" : "Show PIN"}>
+                                    {revealedPins.has(c.id) ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  </button>
+                                </span>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -799,7 +812,16 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                               <span className="flex-1 capitalize">{c.type.replace("_", " ")}
                                 {c.label && <span className="text-muted-foreground ml-1 text-xs">({c.label})</span>}
                               </span>
-                              {c.type === "pin" && <span className="font-mono text-muted-foreground text-xs">••••••</span>}
+                              {c.type === "pin" && (
+                                <span className="flex items-center gap-1">
+                                  <span className="font-mono text-muted-foreground text-xs">
+                                    {revealedPins.has(c.id) ? (c.pinValue ?? "—") : "••••••"}
+                                  </span>
+                                  <button onClick={() => togglePinReveal(c.id)} className="text-muted-foreground hover:text-foreground transition-colors" title={revealedPins.has(c.id) ? "Hide PIN" : "Show PIN"}>
+                                    {revealedPins.has(c.id) ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                  </button>
+                                </span>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="icon"
