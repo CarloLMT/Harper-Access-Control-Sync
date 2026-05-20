@@ -478,15 +478,15 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       phone: string;
       role: string;
     }): Promise<string> {
+      // user_type: "EMPLOYEE" prevents Site Manager (admin) invites.
+      // Email is included so residents appear correctly in UniFi and can receive
+      // the Access app mobile invite. createUser's retry logic handles NVR firmware
+      // that rejects email on POST (retries without, then sets via follow-up PUT).
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
-        // Email is intentionally excluded from the user payload.
-        // Including email here causes UniFi NVR firmware to send a Site Manager
-        // (admin) invite instead of an Access app invite. The endpoint invite is
-        // sent separately via /invitations AFTER access policies are assigned —
-        // only for residents who have at least one access policy.
         user_type: "EMPLOYEE",
+        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
