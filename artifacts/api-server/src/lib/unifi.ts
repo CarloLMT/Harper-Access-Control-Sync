@@ -406,9 +406,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void> {
       if (policyIds.length === 0) return;
-      await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}/access_policies`, {
+      const result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/access_policies`, {
         access_policy_ids: policyIds,
       });
+      const code = result.code;
+      if (code && code !== "SUCCESS") {
+        throw new Error(`Policy assignment rejected by controller: ${code}`);
+      }
+      logger.info({ siteSlug, unifiUserId, count: policyIds.length }, "Access policies assigned to user");
     },
 
     async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
@@ -477,10 +482,24 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       }
 
       if (result.code === "CODE_PARAMS_INVALID") {
-        // Last resort: set license plates via the user update endpoint
-        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: sub-resource rejected — retrying via user update endpoint");
+        // Some firmware expects an array of objects instead of an array of strings
+        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: license_plates array rejected — retrying with array of objects");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
+          license_plates: plates.map((p) => ({ license_plate_number: p })),
+        });
+      }
+
+      if (result.code === "CODE_PARAMS_INVALID") {
+        // Try sending just the raw array as the body (no wrapper object)
+        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: object formats rejected — retrying with raw array body");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, plates as unknown as Record<string, unknown>);
+      }
+
+      if (result.code === "CODE_PARAMS_INVALID") {
+        // Final fallback: update via the user endpoint with array of objects
+        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: sub-resource endpoint rejected all formats — retrying via user update endpoint");
         result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
-          license_plates: plates,
+          license_plates: plates.map((p) => ({ license_plate_number: p })),
         });
       }
 

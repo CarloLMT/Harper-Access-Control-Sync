@@ -155,8 +155,27 @@ async function syncResidentToSite(
       // the Endpoint app invite manually from the UniFi dashboard for these residents.
     }
 
-    const policyIds = policyRows.map((r) => r.policy.unifiPolicyId).filter((id): id is string => !!id);
+    // Resolve policy IDs for this specific site.
+    // Each NVR has its own set of policy UUIDs — the stored unifiPolicyId may belong to
+    // a different site. Fetch the site's live policies and match by name first; fall back
+    // to the stored ID only if no name match is found (e.g. single-site deployments).
+    let sitePolicies: { id: string; name: string }[] = [];
+    try {
+      sitePolicies = await client.fetchPolicies();
+    } catch (err) {
+      log.warn({ site: site.slug, err }, "Could not fetch site policies for ID resolution (non-fatal)");
+    }
+    const sitePolicyByName = new Map(sitePolicies.map((p) => [p.name.trim().toLowerCase(), p.id]));
+
+    const policyIds = policyRows
+      .map((r) => {
+        const name = r.policy.name?.trim().toLowerCase() ?? "";
+        return sitePolicyByName.get(name) ?? r.policy.unifiPolicyId ?? null;
+      })
+      .filter((id): id is string => !!id);
+
     if (policyIds.length > 0) {
+      log.info({ site: site.slug, unifiUserId, policyIds }, "Assigning access policies to site");
       try {
         await client.assignPoliciesToUser(unifiUserId, policyIds);
       } catch (err) {
