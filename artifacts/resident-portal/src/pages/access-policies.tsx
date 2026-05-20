@@ -4,7 +4,8 @@ import {
   useCreateAccessPolicy,
   useUpdateAccessPolicy,
   useDeleteAccessPolicy,
-  useFetchUnifiPolicies
+  useFetchUnifiPolicies,
+  useSyncAccessPoliciesFromUnifi,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -17,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Shield, Plus, Edit, Trash2, MapPin } from "lucide-react";
+import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -31,6 +32,7 @@ export default function AccessPolicies() {
   const createMutation = useCreateAccessPolicy();
   const updateMutation = useUpdateAccessPolicy();
   const deleteMutation = useDeleteAccessPolicy();
+  const syncMutation = useSyncAccessPoliciesFromUnifi();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -99,6 +101,19 @@ export default function AccessPolicies() {
     }
   };
 
+  const handleSyncFromUnifi = async () => {
+    try {
+      const result = await syncMutation.mutateAsync();
+      queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
+      toast({
+        title: "Policies synced from UniFi",
+        description: `${result.policies.length} active ${result.policies.length === 1 ? "policy" : "policies"}${result.deleted > 0 ? `, ${result.deleted} fake ${result.deleted === 1 ? "policy" : "policies"} removed` : ""}`,
+      });
+    } catch {
+      toast({ title: "Sync failed", description: "Could not reach UniFi — check site connectivity.", variant: "destructive" });
+    }
+  };
+
   const openEdit = (p: any) => {
     setEditPolicy(p);
     setIsEditOpen(true);
@@ -109,6 +124,11 @@ export default function AccessPolicies() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <h1 className="text-3xl font-bold tracking-tight">Access Policies</h1>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleSyncFromUnifi} disabled={syncMutation.isPending}>
+              <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+              {syncMutation.isPending ? "Syncing…" : "Sync from UniFi"}
+            </Button>
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
               <Button data-testid="btn-add-policy"><Plus className="w-4 h-4 mr-2" /> Create Policy</Button>
@@ -160,6 +180,7 @@ export default function AccessPolicies() {
               </form>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

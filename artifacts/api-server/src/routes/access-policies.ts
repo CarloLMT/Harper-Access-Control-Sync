@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, and } from "drizzle-orm";
-import { db, accessPoliciesTable, residentAccessPoliciesTable, residentsTable } from "@workspace/db";
+import { eq, and, isNull } from "drizzle-orm";
+import { db, accessPoliciesTable, residentAccessPoliciesTable, residentsTable, unifiSitesTable } from "@workspace/db";
 import {
   ListResidentAccessPoliciesParams,
   AssignAccessPolicyParams,
@@ -12,8 +12,84 @@ import {
   DeleteAccessPolicyParams,
 } from "@workspace/api-zod";
 import { logActivity } from "../lib/activity";
+import { createSiteClient } from "../lib/unifi";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
+
+// ─── Sync access policies from all UniFi sites ───────────────────────────────
+
+router.post("/access-policies/sync-from-unifi", async (req, res): Promise<void> => {
+  const sites = await db.select().from(unifiSitesTable);
+
+  // Collect all unique policies across every site, keyed by unifi policy id
+  const seen = new Map<string, { id: string; name: string; description?: string }>();
+
+  await Promise.allSettled(
+    sites.map(async (site) => {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) {
+        logger.warn({ siteSlug: site.slug }, "No token for site — skipping policy fetch");
+        return;
+      }
+      try {
+        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+        const policies = await client.fetchPolicies();
+        for (const p of policies) {
+          if (!seen.has(p.id)) seen.set(p.id, p);
+        }
+        logger.info({ siteSlug: site.slug, count: policies.length }, "Fetched UniFi access policies");
+      } catch (err) {
+        logger.warn({ siteSlug: site.slug, err }, "Failed to fetch UniFi policies for site");
+      }
+    }),
+  );
+
+  // Upsert each real policy by unifi_policy_id
+  let imported = 0;
+  for (const p of seen.values()) {
+    const existing = await db
+      .select()
+      .from(accessPoliciesTable)
+      .where(eq(accessPoliciesTable.unifiPolicyId, p.id))
+      .then((r) => r[0]);
+
+    if (existing) {
+      await db
+        .update(accessPoliciesTable)
+        .set({ name: p.name, description: p.description ?? null })
+        .where(eq(accessPoliciesTable.id, existing.id));
+    } else {
+      await db.insert(accessPoliciesTable).values({
+        name: p.name,
+        description: p.description ?? null,
+        location: "all_access",
+        unifiPolicyId: p.id,
+      });
+      imported++;
+    }
+  }
+
+  // Delete any local policies that have no unifi_policy_id (seeded/fake)
+  const fakeRows = await db
+    .select()
+    .from(accessPoliciesTable)
+    .where(isNull(accessPoliciesTable.unifiPolicyId));
+  const deleted = fakeRows.length;
+  if (deleted > 0) {
+    for (const row of fakeRows) {
+      await db.delete(accessPoliciesTable).where(eq(accessPoliciesTable.id, row.id));
+    }
+    logger.info({ deleted }, "Deleted unmapped (fake) access policies");
+  }
+
+  const policies = await db
+    .select()
+    .from(accessPoliciesTable)
+    .orderBy(accessPoliciesTable.name);
+
+  res.json({ imported, deleted, policies });
+});
 
 // ─── Access Policies CRUD ─────────────────────────────────────────────────────
 

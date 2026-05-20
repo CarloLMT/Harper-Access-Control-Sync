@@ -779,6 +779,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /access-policies/sync-from-unifi:
+    post:
+      operationId: syncAccessPoliciesFromUnifi
+      tags: [access-policies]
+      summary: Import access policies from all UniFi sites, replacing local fakes
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncAccessPoliciesResult"
+
   # ─── Groups ──────────────────────────────────────────────────────────────────
   /groups:
     get:
@@ -1876,6 +1889,19 @@ components:
         - name
         - location
         - createdAt
+
+    SyncAccessPoliciesResult:
+      type: object
+      properties:
+        imported:
+          type: integer
+        deleted:
+          type: integer
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccessPolicy"
+      required: [imported, deleted, policies]
 
     CreateAccessPolicyBody:
       type: object

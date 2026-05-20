@@ -64,6 +64,7 @@ import type {
   SetupStatus,
   SiteConnectionTest,
   SitePullStatus,
+  SyncAccessPoliciesResult,
   SyncAllResidentsParams,
   SyncResult,
   SyncStatus,
@@ -2785,6 +2786,90 @@ export const useDeleteAccessPolicy = <
   TContext
 > => {
   return useMutation(getDeleteAccessPolicyMutationOptions(options));
+};
+
+/**
+ * @summary Import access policies from all UniFi sites, replacing local fakes
+ */
+export const getSyncAccessPoliciesFromUnifiUrl = () => {
+  return `/api/access-policies/sync-from-unifi`;
+};
+
+export const syncAccessPoliciesFromUnifi = async (
+  options?: RequestInit,
+): Promise<SyncAccessPoliciesResult> => {
+  return customFetch<SyncAccessPoliciesResult>(
+    getSyncAccessPoliciesFromUnifiUrl(),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getSyncAccessPoliciesFromUnifiMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["syncAccessPoliciesFromUnifi"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>,
+    void
+  > = () => {
+    return syncAccessPoliciesFromUnifi(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SyncAccessPoliciesFromUnifiMutationResult = NonNullable<
+  Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>
+>;
+
+export type SyncAccessPoliciesFromUnifiMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Import access policies from all UniFi sites, replacing local fakes
+ */
+export const useSyncAccessPoliciesFromUnifi = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof syncAccessPoliciesFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getSyncAccessPoliciesFromUnifiMutationOptions(options));
 };
 
 /**

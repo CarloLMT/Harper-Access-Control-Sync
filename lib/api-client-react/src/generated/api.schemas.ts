@@ -257,6 +257,12 @@ export interface CreateCredentialBody {
   nfcToken?: string;
 }
 
+export interface SyncAccessPoliciesResult {
+  imported: number;
+  deleted: number;
+  policies: AccessPolicy[];
+}
+
 export type CreateAccessPolicyBodyLocation =
   (typeof CreateAccessPolicyBodyLocation)[keyof typeof CreateAccessPolicyBodyLocation];
 

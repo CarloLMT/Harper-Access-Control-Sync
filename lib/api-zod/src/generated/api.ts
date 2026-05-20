@@ -650,6 +650,33 @@ export const DeleteAccessPolicyParams = zod.object({
 });
 
 /**
+ * @summary Import access policies from all UniFi sites, replacing local fakes
+ */
+export const SyncAccessPoliciesFromUnifiResponse = zod.object({
+  imported: zod.number(),
+  deleted: zod.number(),
+  policies: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      description: zod.string().nullish(),
+      location: zod.enum([
+        "main_gate_1",
+        "main_gate_2",
+        "pool_gate",
+        "amenity_a",
+        "amenity_b",
+        "amenity_c",
+        "amenity_d",
+        "all_access",
+      ]),
+      unifiPolicyId: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
  * @summary List all groups
  */
 export const ListGroupsResponseItem = zod.object({
