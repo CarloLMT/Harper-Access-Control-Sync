@@ -338,11 +338,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         if (!result.data?.id) {
           throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
         }
-        // Now try to set the email via a follow-up update. Some firmware accepts
-        // email on PUT even though it rejects it on POST — this triggers the
-        // mobile app invite. Ignore errors (graceful degradation).
+        // Set email via a follow-up PUT. Must include user_type: "EMPLOYEE" — sending
+        // email without it can cause the firmware to issue a Site Manager (admin)
+        // invite instead of an Access app (endpoint) invite.
         try {
-          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, { email });
+          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, {
+            email,
+            user_type: "EMPLOYEE",
+          });
           logger.info({ siteSlug, unifiUserId: result.data.id }, "Set email on UniFi user via follow-up update");
         } catch (emailErr) {
           logger.warn({ siteSlug, unifiUserId: result.data.id, err: emailErr }, "Could not set email on UniFi user — invite will not be sent");
