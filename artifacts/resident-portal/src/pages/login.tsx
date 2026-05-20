@@ -393,7 +393,8 @@ export default function Login() {
                           <div className="space-y-1.5">
                             <Label htmlFor={`vPlate${i}`}>License Plate</Label>
                             <Input id={`vPlate${i}`} placeholder="ABC-1234" value={v.licensePlate}
-                              onChange={(e) => updateVehicle(i, "licensePlate", e.target.value)} disabled={regSubmitting} />
+                              className="uppercase"
+                              onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())} disabled={regSubmitting} />
                           </div>
                           <div className="space-y-1.5">
                             <Label htmlFor={`vRfid${i}`}>RFID # (EZ/Toll Tag)</Label>

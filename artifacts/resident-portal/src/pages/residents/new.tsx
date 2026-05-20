@@ -41,7 +41,7 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 interface CredentialEntry { type: "pin" | "nfc" | "mobile_app"; label: string; value: string }
-interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string }
+interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string; rfidTag: string }
 
 export default function NewResident() {
   const [, setLocation] = useLocation();
@@ -178,6 +178,7 @@ export default function NewResident() {
               model: vehicle.model || "",
               color: vehicle.color || "",
               state: vehicle.state || "",
+              rfidTag: vehicle.rfidTag || "",
             },
           }),
         );
@@ -463,7 +464,8 @@ export default function NewResident() {
                       <Input
                         placeholder="ABC-1234"
                         value={vehicle?.licensePlate ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { make: "", model: "", color: "", state: "" }), licensePlate: e.target.value }))}
+                        className="uppercase"
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { make: "", model: "", color: "", state: "", rfidTag: "" }), licensePlate: e.target.value.toUpperCase() }))}
                       />
                     </div>
                     <div>
@@ -471,7 +473,7 @@ export default function NewResident() {
                       <Input
                         placeholder="TX"
                         value={vehicle?.state ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "" }), state: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", rfidTag: "" }), state: e.target.value }))}
                       />
                     </div>
                     <div>
@@ -479,7 +481,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Toyota"
                         value={vehicle?.make ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "" }), make: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "" }), make: e.target.value }))}
                       />
                     </div>
                     <div>
@@ -487,7 +489,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Camry"
                         value={vehicle?.model ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "" }), model: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "" }), model: e.target.value }))}
                       />
                     </div>
                     <div>
@@ -495,7 +497,15 @@ export default function NewResident() {
                       <Input
                         placeholder="Silver"
                         value={vehicle?.color ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", state: "" }), color: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", state: "", rfidTag: "" }), color: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs mb-1.5 block">EZ-Tag / RFID (Toll Tag)</Label>
+                      <Input
+                        placeholder="Tag number"
+                        value={vehicle?.rfidTag ?? ""}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "" }), rfidTag: e.target.value }))}
                       />
                     </div>
                   </div>

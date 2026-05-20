@@ -124,11 +124,12 @@ export default function ResidentDetail() {
       await createVehicle.mutateAsync({
         residentId: id,
         data: {
-          licensePlate: fd.get("licensePlate") as string,
+          licensePlate: (fd.get("licensePlate") as string).toUpperCase(),
           make: fd.get("make") as string,
           model: fd.get("model") as string,
           color: fd.get("color") as string,
           state: fd.get("state") as string,
+          rfidTag: fd.get("rfidTag") as string,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -561,11 +562,11 @@ export default function ResidentDetail() {
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label>License Plate</Label>
-                            <Input name="licensePlate" required placeholder="ABC-1234" />
+                            <Input name="licensePlate" required placeholder="ABC-1234" className="uppercase" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
                           </div>
                           <div className="space-y-2">
                             <Label>State</Label>
-                            <Input name="state" placeholder="CA" />
+                            <Input name="state" placeholder="TX" />
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
@@ -578,9 +579,15 @@ export default function ResidentDetail() {
                             <Input name="model" placeholder="Camry" />
                           </div>
                         </div>
-                        <div className="space-y-2">
-                          <Label>Color</Label>
-                          <Input name="color" placeholder="Silver" />
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>Color</Label>
+                            <Input name="color" placeholder="Silver" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>EZ-Tag / RFID (Toll Tag)</Label>
+                            <Input name="rfidTag" placeholder="Tag number" />
+                          </div>
                         </div>
                       </div>
                       <DialogFooter>
