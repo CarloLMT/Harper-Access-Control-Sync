@@ -22,6 +22,8 @@ const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 
 // ─── Raw HTTP request to bridge ───────────────────────────────────────────────
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 function rawRequest(
   method: string,
   path: string,
@@ -39,6 +41,7 @@ function rawRequest(
         path,
         method,
         agent: tlsAgent,
+        timeout: REQUEST_TIMEOUT_MS,
         headers: {
           "Content-Type": "application/json",
           ...headers,
@@ -55,6 +58,9 @@ function rawRequest(
         }));
       }
     );
+    req.on("timeout", () => {
+      req.destroy(new Error(`UniFi request timed out after ${REQUEST_TIMEOUT_MS}ms: ${method} ${path}`));
+    });
     req.on("error", (err: Error) => reject(err));
     if (body) req.write(body);
     req.end();
@@ -457,9 +463,32 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void> {
-      await req<void>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
+      // Try the dedicated sub-resource endpoint first (most firmware)
+      let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
         license_plate_numbers: plates,
       });
+
+      if (result.code === "CODE_PARAMS_INVALID") {
+        // Some firmware versions use "license_plates" as the field name
+        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: license_plate_numbers rejected — retrying with license_plates field");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
+          license_plates: plates,
+        });
+      }
+
+      if (result.code === "CODE_PARAMS_INVALID") {
+        // Last resort: set license plates via the user update endpoint
+        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: sub-resource rejected — retrying via user update endpoint");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
+          license_plates: plates,
+        });
+      }
+
+      const lprCode = result.code;
+      if (lprCode && lprCode !== "SUCCESS") {
+        throw new Error(`License plate assignment rejected by controller: ${lprCode}`);
+      }
+      logger.info({ siteSlug, unifiUserId, count: plates.length }, "License plates assigned to user");
     },
 
     async sendEndpointInvite(unifiUserId: string, email: string): Promise<void> {
