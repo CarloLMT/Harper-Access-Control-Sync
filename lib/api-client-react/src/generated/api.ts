@@ -64,6 +64,7 @@ import type {
   SetupStatus,
   SiteConnectionTest,
   SitePullStatus,
+  SyncAllResidentsParams,
   SyncResult,
   SyncStatus,
   TriggerEventPull200,
@@ -3378,14 +3379,27 @@ export const useRemoveResidentFromGroup = <
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access
  */
-export const getSyncAllResidentsUrl = () => {
-  return `/api/sync/residents`;
+export const getSyncAllResidentsUrl = (params?: SyncAllResidentsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/sync/residents?${stringifiedParams}`
+    : `/api/sync/residents`;
 };
 
 export const syncAllResidents = async (
+  params?: SyncAllResidentsParams,
   options?: RequestInit,
 ): Promise<BulkSyncResult> => {
-  return customFetch<BulkSyncResult>(getSyncAllResidentsUrl(), {
+  return customFetch<BulkSyncResult>(getSyncAllResidentsUrl(params), {
     ...options,
     method: "POST",
   });
@@ -3398,14 +3412,14 @@ export const getSyncAllResidentsMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof syncAllResidents>>,
     TError,
-    void,
+    { params?: SyncAllResidentsParams },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof syncAllResidents>>,
   TError,
-  void,
+  { params?: SyncAllResidentsParams },
   TContext
 > => {
   const mutationKey = ["syncAllResidents"];
@@ -3419,9 +3433,11 @@ export const getSyncAllResidentsMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof syncAllResidents>>,
-    void
-  > = () => {
-    return syncAllResidents(requestOptions);
+    { params?: SyncAllResidentsParams }
+  > = (props) => {
+    const { params } = props ?? {};
+
+    return syncAllResidents(params, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3443,14 +3459,14 @@ export const useSyncAllResidents = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof syncAllResidents>>,
     TError,
-    void,
+    { params?: SyncAllResidentsParams },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof syncAllResidents>>,
   TError,
-  void,
+  { params?: SyncAllResidentsParams },
   TContext
 > => {
   return useMutation(getSyncAllResidentsMutationOptions(options));

@@ -113,7 +113,7 @@ export default function Residents() {
   const handleSyncAll = async () => {
     setIsSyncingAll(true);
     try {
-      const result = await syncAllMutation.mutateAsync();
+      const result = await syncAllMutation.mutateAsync({});
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({
         title: "Sync complete",

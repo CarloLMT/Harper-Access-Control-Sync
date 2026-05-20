@@ -816,6 +816,14 @@ export const ListResidentsSyncStatus = {
   not_synced: "not_synced",
 } as const;
 
+export type SyncAllResidentsParams = {
+  /**
+ * When true, re-syncs ALL residents regardless of current sync status. Use this to recover from a situation where residents show "Synced" in the app but were never actually pushed to UniFi (e.g. after a fresh production deployment).
+
+ */
+  force?: boolean;
+};
+
 export type TriggerLdapRefresh200 = {
   ok: boolean;
   message: string;

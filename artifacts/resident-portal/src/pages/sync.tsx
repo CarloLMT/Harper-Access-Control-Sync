@@ -443,6 +443,7 @@ export default function SyncCenter() {
   const { data: activity, isLoading: isActivityLoading } = useGetRecentActivity({ limit: 20 });
   const { data: sites, isLoading: isSitesLoading } = useListSites();
   const syncAllMutation = useSyncAllResidents();
+  const forceResyncMutation = useSyncAllResidents();
 
   const total =
     (status?.synced ?? 0) +
@@ -455,14 +456,34 @@ export default function SyncCenter() {
 
   const handleBulkSync = async () => {
     try {
-      const result = await syncAllMutation.mutateAsync();
+      const result = await syncAllMutation.mutateAsync({});
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      if (result.total === 0) {
+        toast({
+          title: "Nothing to sync",
+          description: "All residents are already synced. Use Force Re-sync to push everyone again.",
+        });
+      } else {
+        toast({
+          title: `Bulk sync complete`,
+          description: `${result.succeeded} succeeded · ${result.failed} failed · ${result.total} total`,
+        });
+      }
+    } catch {
+      toast({ title: "Bulk sync failed", variant: "destructive" });
+    }
+  };
+
+  const handleForceResync = async () => {
+    try {
+      const result = await forceResyncMutation.mutateAsync({ params: { force: true } });
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       toast({
-        title: `Bulk sync complete`,
+        title: `Force re-sync complete`,
         description: `${result.succeeded} succeeded · ${result.failed} failed · ${result.total} total`,
       });
     } catch {
-      toast({ title: "Bulk sync failed", variant: "destructive" });
+      toast({ title: "Force re-sync failed", variant: "destructive" });
     }
   };
 
@@ -492,12 +513,23 @@ export default function SyncCenter() {
             )}
             <Button
               onClick={handleBulkSync}
-              disabled={syncAllMutation.isPending || !status?.unifiConnected}
+              disabled={syncAllMutation.isPending || forceResyncMutation.isPending || !status?.unifiConnected}
               className="min-w-[140px]"
               data-testid="btn-bulk-sync"
             >
               <RefreshCw className={`w-4 h-4 mr-2 ${syncAllMutation.isPending ? "animate-spin" : ""}`} />
               {syncAllMutation.isPending ? "Syncing…" : "Sync All Data"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleForceResync}
+              disabled={forceResyncMutation.isPending || syncAllMutation.isPending || !status?.unifiConnected}
+              className="min-w-[150px]"
+              data-testid="btn-force-resync"
+              title="Re-push every resident to UniFi, even those already marked Synced"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${forceResyncMutation.isPending ? "animate-spin" : ""}`} />
+              {forceResyncMutation.isPending ? "Re-syncing…" : "Force Re-sync All"}
             </Button>
           </div>
         </div>

@@ -729,6 +729,15 @@ export const RemoveResidentFromGroupParams = zod.object({
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access
  */
+export const SyncAllResidentsQueryParams = zod.object({
+  force: zod.coerce
+    .boolean()
+    .optional()
+    .describe(
+      'When true, re-syncs ALL residents regardless of current sync status. Use this to recover from a situation where residents show \"Synced\" in the app but were never actually pushed to UniFi (e.g. after a fresh production deployment).\n',
+    ),
+});
+
 export const SyncAllResidentsResponse = zod.object({
   total: zod.number(),
   succeeded: zod.number(),

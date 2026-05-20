@@ -953,6 +953,16 @@ paths:
       operationId: syncAllResidents
       tags: [sync]
       summary: Bulk sync all pending/errored residents to UniFi Access
+      parameters:
+        - in: query
+          name: force
+          schema:
+            type: boolean
+          description: >
+            When true, re-syncs ALL residents regardless of current sync status.
+            Use this to recover from a situation where residents show "Synced" in
+            the app but were never actually pushed to UniFi (e.g. after a fresh
+            production deployment).
       responses:
         "200":
           description: Bulk sync result
