@@ -164,16 +164,8 @@ async function syncResidentToSite(
         log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
       }
 
-      // Resident has at least one access policy — send an endpoint (Access app) invite
-      // via the /invitations endpoint. This is NOT the email-in-payload path which
-      // triggers a Site Manager invite. Only fires for residents with a real email.
-      if (isRealEmail(resident.email)) {
-        try {
-          await client.sendEndpointInvite(unifiUserId, resident.email);
-        } catch (err) {
-          log.warn({ site: site.slug, unifiUserId, err }, "Endpoint invite failed (non-fatal)");
-        }
-      }
+      // Endpoint (Access app) invites are currently disabled.
+      // Re-enable by restoring the sendEndpointInvite call here.
     }
 
     log.info({ site: site.slug, unifiUserId }, "Site sync complete");
