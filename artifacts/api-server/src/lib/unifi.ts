@@ -359,7 +359,12 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-      const result = await req<{ data: UnifiUser }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
+      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
+      // Throw a recognisable error if the user no longer exists in UniFi so
+      // callers can detect the "ghost account" case and recreate the user.
+      if ((result as { code?: string }).code === "CODE_USER_ACCOUNT_NOT_EXIST") {
+        throw new Error(`UniFi user ${unifiUserId} not found on site ${siteSlug} (CODE_USER_ACCOUNT_NOT_EXIST)`);
+      }
       return result.data;
     },
 
@@ -495,9 +500,23 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
       let unifiUserId: string;
       if (resident.unifiUserId) {
-        await this.updateUser(resident.unifiUserId, payload);
-        logger.info({ siteSlug, unifiUserId: resident.unifiUserId }, "Updated UniFi user");
-        unifiUserId = resident.unifiUserId;
+        try {
+          await this.updateUser(resident.unifiUserId, payload);
+          logger.info({ siteSlug, unifiUserId: resident.unifiUserId }, "Updated UniFi user");
+          unifiUserId = resident.unifiUserId;
+        } catch (updateErr) {
+          const msg = updateErr instanceof Error ? updateErr.message : String(updateErr);
+          if (msg.includes("CODE_USER_ACCOUNT_NOT_EXIST")) {
+            // Ghost account — user was deleted from UniFi but our DB still has the old ID.
+            // Recreate the user so the sync can proceed normally.
+            logger.warn({ siteSlug, oldUnifiUserId: resident.unifiUserId }, "Ghost account detected — user missing in UniFi, recreating");
+            const user = await this.createUser(payload);
+            logger.info({ siteSlug, unifiUserId: user.id }, "Recreated UniFi user (replaced ghost account)");
+            unifiUserId = user.id;
+          } else {
+            throw updateErr;
+          }
+        }
       } else {
         const user = await this.createUser(payload);
         logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
