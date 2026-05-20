@@ -132,6 +132,7 @@ async function syncResidentToSite(
       }
     }
 
+    log.info({ site: site.slug, unifiUserId, credCount: creds.length }, "Assigning credentials to site");
     for (const cred of creds) {
       if (cred.type === "pin" && cred.pinValue) {
         try {

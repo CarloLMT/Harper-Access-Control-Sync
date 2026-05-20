@@ -403,20 +403,29 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         pin_code: { token: pin },
       });
       // Some NVR/UNVR firmware versions reject the nested format — retry flat
-      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID") {
+      if (result.code === "CODE_PARAMS_INVALID") {
         logger.warn({ siteSlug, unifiUserId }, "assignPinToUser: nested pin_code rejected — retrying with flat format");
         result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
           pin_code: pin,
         });
       }
-      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID") {
-        throw new Error(`PIN assignment rejected by controller (CODE_PARAMS_INVALID) for both formats`);
+      // Throw on any firmware error code so the caller can surface it as a warning.
+      // Previously only CODE_PARAMS_INVALID was checked; other codes (CODE_SYSTEM_ERROR,
+      // RESOURCE_NOT_FOUND, etc.) were silently swallowed, making credentials appear
+      // synced when they were actually rejected by the controller.
+      const pinCode = result.code;
+      if (pinCode && pinCode !== "SUCCESS") {
+        throw new Error(`PIN assignment rejected by controller: ${pinCode}`);
       }
+      logger.info({ siteSlug, unifiUserId }, "PIN assigned to user");
     },
 
     async assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void> {
+      let result: { code?: string };
       try {
-        await req<void>("POST", `${ACCESS_API}/cards`, {
+        // Changed from req<void> to req<{code?:string}> so we can check the firmware
+        // response code — a 200 with CODE_SYSTEM_ERROR in the body was previously invisible.
+        result = await req<{ code?: string }>("POST", `${ACCESS_API}/cards`, {
           user_id: unifiUserId,
           token: nfcToken,
         });
@@ -425,7 +434,18 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         const msg = err instanceof Error ? err.message : String(err);
         if (!msg.includes("DUPLICATE") && !msg.includes("already") && !msg.includes("409")) throw err;
         logger.info({ siteSlug, unifiUserId }, "NFC card already exists in UniFi — skipping create");
+        return;
       }
+      const nfcCode = result.code;
+      if (nfcCode && nfcCode !== "SUCCESS") {
+        // Duplicate in body (some firmware uses code instead of HTTP 409)
+        if (nfcCode.includes("DUPLICATE") || nfcCode.includes("EXIST")) {
+          logger.info({ siteSlug, unifiUserId }, "NFC card already exists in UniFi — skipping create");
+          return;
+        }
+        throw new Error(`NFC card assignment rejected by controller: ${nfcCode}`);
+      }
+      logger.info({ siteSlug, unifiUserId }, "NFC card assigned to user");
     },
 
     async assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void> {
