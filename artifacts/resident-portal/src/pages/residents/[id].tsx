@@ -27,6 +27,7 @@ import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, C
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
+import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
 export default function ResidentDetail() {
   const { id: idStr } = useParams();
@@ -70,6 +71,7 @@ export default function ResidentDetail() {
   
   // Dialog states
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
+  const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
@@ -135,6 +137,7 @@ export default function ResidentDetail() {
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
       setIsAddVehicleOpen(false);
+      setAddVehicleEzTag("");
       toast({ title: "Vehicle added" });
     } catch (err) {
       toast({ title: "Failed to add vehicle", variant: "destructive" });
@@ -587,7 +590,20 @@ export default function ResidentDetail() {
                           </div>
                           <div className="space-y-2">
                             <Label>EZ-Tag #</Label>
-                            <Input name="rfidTag" placeholder="EZ-Tag number" />
+                            <Input
+                              name="rfidTag"
+                              placeholder="e.g. HCTR11342201"
+                              value={addVehicleEzTag}
+                              onChange={(e) => setAddVehicleEzTag(e.target.value)}
+                            />
+                            {(() => {
+                              const hex = ezTagToWiegand26Hex(addVehicleEzTag);
+                              return hex ? (
+                                <p className="text-xs text-muted-foreground font-mono">
+                                  Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                                </p>
+                              ) : null;
+                            })()}
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
@@ -619,6 +635,16 @@ export default function ResidentDetail() {
                           <div>
                             <p className="font-bold text-lg tracking-wider">{vehicle.licensePlate} <span className="text-sm font-normal text-muted-foreground">{vehicle.state}</span></p>
                             <p className="text-sm text-muted-foreground capitalize">{vehicle.color} {vehicle.make} {vehicle.model}</p>
+                            {vehicle.rfidTag && (() => {
+                              const hex = ezTagToWiegand26Hex(vehicle.rfidTag);
+                              return hex ? (
+                                <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                                  EZ-Tag {vehicle.rfidTag} · Wiegand: <span className="text-foreground font-semibold">{hex}</span>
+                                </p>
+                              ) : (
+                                <p className="text-xs text-muted-foreground mt-0.5">EZ-Tag: {vehicle.rfidTag}</p>
+                              );
+                            })()}
                           </div>
                         </div>
                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => handleDeleteVehicle(vehicle.id)}>

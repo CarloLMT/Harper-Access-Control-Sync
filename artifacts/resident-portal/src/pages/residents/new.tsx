@@ -26,6 +26,7 @@ import { ChevronLeft, Plus, X, Key, CreditCard, Car, Shield, Users, RefreshCw } 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
 const formSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -504,10 +505,18 @@ export default function NewResident() {
                     <div>
                       <Label className="text-xs mb-1.5 block">EZ-Tag #</Label>
                       <Input
-                        placeholder="EZ-Tag number"
+                        placeholder="e.g. HCTR11342201"
                         value={vehicle?.rfidTag ?? ""}
                         onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", tollTagNumber: "" }), rfidTag: e.target.value }))}
                       />
+                      {(() => {
+                        const hex = ezTagToWiegand26Hex(vehicle?.rfidTag ?? "");
+                        return hex ? (
+                          <p className="mt-1 text-xs text-muted-foreground font-mono">
+                            Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                          </p>
+                        ) : null;
+                      })()}
                     </div>
                     <div>
                       <Label className="text-xs mb-1.5 block">Toll Tag #</Label>

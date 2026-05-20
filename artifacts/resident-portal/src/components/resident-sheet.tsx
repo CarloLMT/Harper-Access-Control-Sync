@@ -34,6 +34,7 @@ import {
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
 } from "lucide-react";
 import { Link } from "wouter";
+import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
 interface ResidentSheetProps {
   residentId: number | null;
@@ -200,6 +201,7 @@ function GroupsPicker({ residentId, open, onClose }: GroupsPickerProps) {
 export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
+  const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
   const [isAddCredentialOpen, setIsAddCredentialOpen] = useState(false);
   const [credType, setCredType] = useState<"pin" | "nfc" | "mobile_app">("pin");
   const [isAssignPolicyOpen, setIsAssignPolicyOpen] = useState(false);
@@ -306,6 +308,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
       });
       qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
       setIsAddVehicleOpen(false);
+      setAddVehicleEzTag("");
       toast({ title: "Vehicle added" });
     } catch {
       toast({ title: "Failed to add vehicle", variant: "destructive" });
@@ -859,7 +862,20 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                   </div>
                                   <div className="space-y-2">
                                     <Label>EZ-Tag #</Label>
-                                    <Input name="rfidTag" placeholder="EZ-Tag number" />
+                                    <Input
+                                      name="rfidTag"
+                                      placeholder="e.g. HCTR11342201"
+                                      value={addVehicleEzTag}
+                                      onChange={(e) => setAddVehicleEzTag(e.target.value)}
+                                    />
+                                    {(() => {
+                                      const hex = ezTagToWiegand26Hex(addVehicleEzTag);
+                                      return hex ? (
+                                        <p className="text-xs text-muted-foreground font-mono">
+                                          Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                                        </p>
+                                      ) : null;
+                                    })()}
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
@@ -881,10 +897,24 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                       ) : (
                         <div className="space-y-1.5">
                           {vehicles.map(v => (
-                            <div key={v.id} className="flex items-center gap-2 text-sm py-1">
-                              <Car className="w-4 h-4 text-muted-foreground shrink-0" />
-                              <span className="font-mono font-medium">{v.licensePlate}</span>
-                              <span className="text-muted-foreground text-xs flex-1 capitalize">{v.color} {v.make} {v.model}</span>
+                            <div key={v.id} className="flex items-start gap-2 text-sm py-1">
+                              <Car className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-medium">{v.licensePlate}</span>
+                                  <span className="text-muted-foreground text-xs capitalize">{v.color} {v.make} {v.model}</span>
+                                </div>
+                                {v.rfidTag && (() => {
+                                  const hex = ezTagToWiegand26Hex(v.rfidTag);
+                                  return hex ? (
+                                    <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                                      EZ-Tag {v.rfidTag} · Wiegand: <span className="text-foreground font-semibold">{hex}</span>
+                                    </p>
+                                  ) : (
+                                    <p className="text-xs text-muted-foreground mt-0.5">EZ-Tag: {v.rfidTag}</p>
+                                  );
+                                })()}
+                              </div>
                               <Button
                                 variant="ghost"
                                 size="icon"

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
 function useSetupNeeded(): boolean | null {
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
@@ -399,8 +400,16 @@ export default function Login() {
                           </div>
                           <div className="space-y-1.5">
                             <Label htmlFor={`vRfid${i}`}>EZ-Tag #</Label>
-                            <Input id={`vRfid${i}`} placeholder="EZ-Tag number" value={v.rfidTag}
+                            <Input id={`vRfid${i}`} placeholder="e.g. HCTR11342201" value={v.rfidTag}
                               onChange={(e) => updateVehicle(i, "rfidTag", e.target.value)} disabled={regSubmitting} />
+                            {(() => {
+                              const hex = ezTagToWiegand26Hex(v.rfidTag);
+                              return hex ? (
+                                <p className="text-xs text-muted-foreground font-mono">
+                                  Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                                </p>
+                              ) : null;
+                            })()}
                           </div>
                           <div className="space-y-1.5">
                             <Label htmlFor={`vToll${i}`}>Toll Tag #</Label>
