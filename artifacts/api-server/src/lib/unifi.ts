@@ -144,6 +144,18 @@ export interface UnifiUserPayload {
   user_type?: string;
 }
 
+/**
+ * Build the display name to send as `first_name` in UniFi.
+ * These NVR firmware versions surface `first_name` as the sole display name;
+ * `last_name` is stored but not shown in most UniFi views. Combining both into
+ * `first_name` ensures the full name always appears — "Unknown" is filtered out
+ * since it is only a ResiSync placeholder for residents imported without a surname.
+ */
+export function buildUnifiDisplayName(firstName: string, lastName: string): string {
+  const parts = [firstName, lastName].filter((n) => n && n.trim() !== "" && n.trim().toLowerCase() !== "unknown");
+  return parts.join(" ").trim() || firstName;
+}
+
 /** Returns true for emails that are real enough to send to UniFi.
  *  Blocks obvious placeholder domains from seed data (@email.com, @example.com, @test.com). */
 export function isRealEmail(email: string): boolean {
@@ -548,7 +560,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       // the Access app mobile invite. createUser's retry logic handles NVR firmware
       // that rejects email on POST (retries without, then sets via follow-up PUT).
       const payload: UnifiUserPayload = {
-        first_name: resident.firstName,
+        first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
         ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
@@ -658,7 +670,7 @@ export async function syncResidentToUnifi(resident: {
   role: string;
 }): Promise<string> {
   const payload: UnifiUserPayload = {
-    first_name: resident.firstName,
+    first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
     last_name: resident.lastName,
     ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
     ...(resident.phone ? { phone: resident.phone } : {}),
