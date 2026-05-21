@@ -230,14 +230,14 @@ export default function NewResident() {
                   <FormField control={form.control} name="firstName" render={({ field }) => (
                     <FormItem>
                       <FormLabel>First Name <span className="text-destructive">*</span></FormLabel>
-                      <FormControl><Input placeholder="John" {...field} data-testid="input-firstname" /></FormControl>
+                      <FormControl><Input placeholder="John" {...field} onChange={e => field.onChange(e.target.value.charAt(0).toUpperCase() + e.target.value.slice(1))} data-testid="input-firstname" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="lastName" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Last Name <span className="text-destructive">*</span></FormLabel>
-                      <FormControl><Input placeholder="Doe" {...field} data-testid="input-lastname" /></FormControl>
+                      <FormControl><Input placeholder="Doe" {...field} onChange={e => field.onChange(e.target.value.charAt(0).toUpperCase() + e.target.value.slice(1))} data-testid="input-lastname" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -252,13 +252,6 @@ export default function NewResident() {
                     <FormItem>
                       <FormLabel>Phone <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
                       <FormControl><Input placeholder="(555) 123-4567" {...field} data-testid="input-phone" /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <FormField control={form.control} name="unitNumber" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Unit / Lot <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
-                      <FormControl><Input placeholder="A101" {...field} data-testid="input-unit" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -282,7 +275,7 @@ export default function NewResident() {
                   <FormField control={form.control} name="address" render={({ field }) => (
                     <FormItem className="md:col-span-2">
                       <FormLabel>Address <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
-                      <FormControl><Input placeholder="123 Main St, Harpers Preserve" {...field} data-testid="input-address" /></FormControl>
+                      <FormControl><Input placeholder="123 Main St, Harpers Preserve" {...field} onChange={e => field.onChange(e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()))} data-testid="input-address" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -483,7 +476,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Toyota"
                         value={vehicle?.make ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), make: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), make: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()) }))}
                       />
                     </div>
                     <div>
@@ -491,7 +484,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Camry"
                         value={vehicle?.model ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), model: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), model: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()) }))}
                       />
                     </div>
                     <div>
@@ -507,7 +500,7 @@ export default function NewResident() {
                       <Input
                         placeholder="e.g. HCTR11342201"
                         value={vehicle?.rfidTag ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", tollTagNumber: "" }), rfidTag: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", tollTagNumber: "" }), rfidTag: e.target.value.toUpperCase() }))}
                       />
                       {(() => {
                         const hex = ezTagToWiegand26Hex(vehicle?.rfidTag ?? "");
@@ -523,7 +516,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Toll Tag number"
                         value={vehicle?.tollTagNumber ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "" }), tollTagNumber: e.target.value }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "" }), tollTagNumber: e.target.value.toUpperCase() }))}
                       />
                     </div>
                   </div>

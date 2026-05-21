@@ -665,7 +665,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                           <Label className="text-xs">First Name</Label>
                           <Input
                             value={formData.firstName ?? resident.firstName}
-                            onChange={e => setFormData(f => ({ ...f, firstName: e.target.value }))}
+                            onChange={e => setFormData(f => ({ ...f, firstName: e.target.value.charAt(0).toUpperCase() + e.target.value.slice(1) }))}
                             className="h-8 text-sm"
                           />
                         </div>
@@ -673,7 +673,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                           <Label className="text-xs">Last Name</Label>
                           <Input
                             value={formData.lastName ?? resident.lastName}
-                            onChange={e => setFormData(f => ({ ...f, lastName: e.target.value }))}
+                            onChange={e => setFormData(f => ({ ...f, lastName: e.target.value.charAt(0).toUpperCase() + e.target.value.slice(1) }))}
                             className="h-8 text-sm"
                           />
                         </div>
@@ -699,7 +699,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                         <Label className="text-xs">Address</Label>
                         <Input
                           value={formData.address ?? resident.address ?? ""}
-                          onChange={e => setFormData(f => ({ ...f, address: e.target.value }))}
+                          onChange={e => setFormData(f => ({ ...f, address: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()) }))}
                           className="h-8 text-sm"
                         />
                       </div>
@@ -904,11 +904,11 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Make</Label>
-                                    <Input name="make" placeholder="Toyota" />
+                                    <Input name="make" placeholder="Toyota" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
                                   </div>
                                   <div className="space-y-2">
                                     <Label>Model</Label>
-                                    <Input name="model" placeholder="Camry" />
+                                    <Input name="model" placeholder="Camry" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
@@ -922,7 +922,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                       name="rfidTag"
                                       placeholder="e.g. HCTR11342201"
                                       value={addVehicleEzTag}
-                                      onChange={(e) => setAddVehicleEzTag(e.target.value)}
+                                      onChange={(e) => setAddVehicleEzTag(e.target.value.toUpperCase())}
                                     />
                                     {(() => {
                                       const hex = ezTagToWiegand26Hex(addVehicleEzTag);
@@ -937,7 +937,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Toll Tag #</Label>
-                                    <Input name="tollTagNumber" placeholder="Toll Tag number" />
+                                    <Input name="tollTagNumber" placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                 </div>
                               </div>
@@ -994,11 +994,11 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Make</Label>
-                                    <Input name="make" defaultValue={editingVehicle?.make ?? ""} placeholder="Toyota" />
+                                    <Input name="make" defaultValue={editingVehicle?.make ?? ""} placeholder="Toyota" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
                                   </div>
                                   <div className="space-y-2">
                                     <Label>Model</Label>
-                                    <Input name="model" defaultValue={editingVehicle?.model ?? ""} placeholder="Camry" />
+                                    <Input name="model" defaultValue={editingVehicle?.model ?? ""} placeholder="Camry" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
@@ -1012,7 +1012,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                       name="rfidTag"
                                       placeholder="e.g. HCTR11342201"
                                       value={editVehicleEzTag}
-                                      onChange={(e) => setEditVehicleEzTag(e.target.value)}
+                                      onChange={(e) => setEditVehicleEzTag(e.target.value.toUpperCase())}
                                     />
                                     {(() => {
                                       const hex = ezTagToWiegand26Hex(editVehicleEzTag);
@@ -1027,7 +1027,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Toll Tag #</Label>
-                                    <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" />
+                                    <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                 </div>
                               </div>
