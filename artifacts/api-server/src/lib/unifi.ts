@@ -355,11 +355,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-      // Email is stripped — this firmware sends a Site Manager invite whenever
-      // an email address is set on a user (POST or PUT), regardless of user_type.
-      // Resident emails are kept in ResiSync only and never sent to UniFi.
-      const { email: _emailCreate, ...payloadNoEmail } = payload;
-      const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
+      const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
       }
@@ -367,9 +363,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-      // Strip email — same firmware restriction as createUser.
-      const { email: _emailUpdate, ...safePayload } = payload;
-      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, safePayload);
+      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
       // Throw a recognisable error if the user no longer exists in UniFi so
       // callers can detect the "ghost account" case and recreate the user.
       if ((result as { code?: string }).code === "CODE_USER_ACCOUNT_NOT_EXIST") {
@@ -568,9 +562,6 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       role: string;
       groupIds?: string[];
     }): Promise<string> {
-      // Email is excluded — createUser() and updateUser() both strip it before
-      // sending to UniFi because this firmware triggers a Site Manager invite
-      // whenever an email is present in any user payload (POST or PUT).
       // user_group_ids is included here (in the main create/update payload) because
       // a partial PUT containing only user_group_ids is silently ignored by this firmware
       // (returns SUCCESS with data: null). Setting it alongside the full user fields works.
@@ -578,6 +569,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
+        ...(resident.email ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
         ...(resident.groupIds && resident.groupIds.length > 0 ? { user_group_ids: resident.groupIds } : {}),
       };
