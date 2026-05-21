@@ -427,16 +427,16 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async assignUserToGroup(groupId: string, unifiUserId: string): Promise<void> {
-      // Primary: update user with user_group_ids (most firmware)
-      let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
-        user_group_ids: [groupId],
+      // Primary: POST to the group's users sub-resource (confirmed working on NVR firmware)
+      let result = await req<{ code?: string }>("POST", `${ACCESS_API}/user_groups/${groupId}/users`, {
+        user_ids: [unifiUserId],
       });
 
       if (result.code && result.code !== "SUCCESS") {
-        // Fallback: POST to the group's users sub-resource
-        logger.warn({ siteSlug, unifiUserId, groupId, code: result.code }, "assignUserToGroup: user update rejected — retrying via group sub-resource");
-        result = await req<{ code?: string }>("POST", `${ACCESS_API}/user_groups/${groupId}/users`, {
-          user_ids: [unifiUserId],
+        // Fallback: PUT user with user_group_ids
+        logger.warn({ siteSlug, unifiUserId, groupId, code: result.code }, "assignUserToGroup: group sub-resource rejected — retrying via user update");
+        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
+          user_group_ids: [groupId],
         });
       }
 
@@ -569,7 +569,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       // sending to UniFi because this firmware triggers a Site Manager invite
       // whenever an email is present in any user payload (POST or PUT).
       const payload: UnifiUserPayload = {
-        first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
+        first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
         ...(resident.phone ? { phone: resident.phone } : {}),
