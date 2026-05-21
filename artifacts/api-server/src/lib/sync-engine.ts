@@ -187,6 +187,20 @@ async function syncResidentToSite(
       // Re-enable by restoring the sendEndpointInvite call here.
     }
 
+    // Assign the user to the "Residents" group on this site (non-fatal).
+    try {
+      const groups = await client.listUserGroups();
+      const residentsGroup = groups.find((g) => g.name.trim().toLowerCase() === "residents");
+      if (residentsGroup) {
+        await client.assignUserToGroup(residentsGroup.id, unifiUserId);
+      } else {
+        log.warn({ site: site.slug, unifiUserId }, "No 'Residents' group found on site — skipping group assignment");
+      }
+    } catch (err) {
+      warnings.push(`Group: ${err instanceof Error ? err.message : String(err)}`);
+      log.warn({ site: site.slug, unifiUserId, err }, "Group assignment failed (non-fatal)");
+    }
+
     log.info({ site: site.slug, unifiUserId }, "Site sync complete");
     return {
       siteId: site.id,

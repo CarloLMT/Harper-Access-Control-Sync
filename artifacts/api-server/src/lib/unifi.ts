@@ -279,6 +279,12 @@ export interface UnifiSiteClient {
   createPolicy(name: string, description?: string): Promise<UnifiPolicy>;
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
+  /**
+   * Assigns the user to a UniFi user group (e.g. "Residents").
+   * Tries PUT /users/{id} with user_group_ids first; falls back to POST /user_groups/{groupId}/users.
+   * Gracefully skips on unsupported firmware.
+   */
+  assignUserToGroup(groupId: string, unifiUserId: string): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
@@ -435,6 +441,27 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         throw new Error(`Policy assignment rejected by controller: ${code}`);
       }
       logger.info({ siteSlug, unifiUserId, count: policyIds.length }, "Access policies assigned to user");
+    },
+
+    async assignUserToGroup(groupId: string, unifiUserId: string): Promise<void> {
+      // Primary: update user with user_group_ids (most firmware)
+      let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
+        user_group_ids: [groupId],
+      });
+
+      if (result.code && result.code !== "SUCCESS") {
+        // Fallback: POST to the group's users sub-resource
+        logger.warn({ siteSlug, unifiUserId, groupId, code: result.code }, "assignUserToGroup: user update rejected — retrying via group sub-resource");
+        result = await req<{ code?: string }>("POST", `${ACCESS_API}/user_groups/${groupId}/users`, {
+          user_ids: [unifiUserId],
+        });
+      }
+
+      const code = result.code;
+      if (code && code !== "SUCCESS") {
+        throw new Error(`Group assignment rejected by controller: ${code}`);
+      }
+      logger.info({ siteSlug, unifiUserId, groupId }, "User assigned to group");
     },
 
     async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
