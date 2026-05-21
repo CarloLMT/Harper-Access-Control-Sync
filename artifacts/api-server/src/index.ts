@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startEventPuller } from "./lib/event-puller";
+import { cleanupDuplicatesOnce } from "./lib/cleanup-duplicates";
 
 const rawPort = process.env["PORT"];
 
@@ -24,4 +25,7 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
   startEventPuller();
+  cleanupDuplicatesOnce().catch((e) =>
+    logger.error({ err: e }, "cleanup-duplicates: unexpected error")
+  );
 });
