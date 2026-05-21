@@ -108,6 +108,22 @@ async function syncResidentToSite(
       ),
     );
 
+  // Look up the "Residents" group on this site before syncing the user so we
+  // can include user_group_ids in the main create/update payload. A separate
+  // POST/PUT for group assignment is silently ignored by this NVR firmware.
+  let residentsGroupId: string | undefined;
+  try {
+    const groups = await client.listUserGroups();
+    const match = groups.find((g) => g.name.trim().toLowerCase() === "residents");
+    if (match) {
+      residentsGroupId = match.id;
+    } else {
+      log.warn({ site: site.slug }, "No 'Residents' group found on site — group assignment skipped");
+    }
+  } catch (err) {
+    log.warn({ site: site.slug, err }, "Could not fetch user groups for group assignment (non-fatal)");
+  }
+
   try {
     const unifiUserId = await client.syncResident({
       unifiUserId: existing?.unifiUserId ?? null,
@@ -116,6 +132,7 @@ async function syncResidentToSite(
       email: resident.email,
       phone: resident.phone ?? "",
       role: resident.role,
+      groupIds: residentsGroupId ? [residentsGroupId] : undefined,
     });
 
     const syncedAt = new Date();
@@ -155,10 +172,11 @@ async function syncResidentToSite(
       // the Endpoint app invite manually from the UniFi dashboard for these residents.
     }
 
-    // Resolve policy IDs for this specific site.
-    // Each NVR has its own set of policy UUIDs — the stored unifiPolicyId may belong to
-    // a different site. Fetch the site's live policies and match by name first; fall back
-    // to the stored ID only if no name match is found (e.g. single-site deployments).
+    // Resolve policy IDs for this specific site by name only.
+    // Each NVR has its own set of policy UUIDs — the stored unifiPolicyId belongs to
+    // whichever site it was first synced from and must NOT be sent to other sites.
+    // If a policy name isn't found on this site it is simply skipped (it may be
+    // site-specific, e.g. "Residents Access - Palmetto" won't exist on Pool Barn).
     let sitePolicies: { id: string; name: string }[] = [];
     try {
       sitePolicies = await client.fetchPolicies();
@@ -167,12 +185,13 @@ async function syncResidentToSite(
     }
     const sitePolicyByName = new Map(sitePolicies.map((p) => [p.name.trim().toLowerCase(), p.id]));
 
-    const policyIds = policyRows
-      .map((r) => {
-        const name = r.policy.name?.trim().toLowerCase() ?? "";
-        return sitePolicyByName.get(name) ?? r.policy.unifiPolicyId ?? null;
-      })
-      .filter((id): id is string => !!id);
+    const policyIds = [
+      ...new Set(
+        policyRows
+          .map((r) => sitePolicyByName.get(r.policy.name?.trim().toLowerCase() ?? "") ?? null)
+          .filter((id): id is string => !!id),
+      ),
+    ];
 
     if (policyIds.length > 0) {
       log.info({ site: site.slug, unifiUserId, policyIds }, "Assigning access policies to site");
@@ -187,21 +206,10 @@ async function syncResidentToSite(
       // Re-enable by restoring the sendEndpointInvite call here.
     }
 
-    // Assign the user to the "Residents" group on this site (non-fatal).
-    try {
-      const groups = await client.listUserGroups();
-      const residentsGroup = groups.find((g) => g.name.trim().toLowerCase() === "residents");
-      if (residentsGroup) {
-        await client.assignUserToGroup(residentsGroup.id, unifiUserId);
-      } else {
-        log.warn({ site: site.slug, unifiUserId }, "No 'Residents' group found on site — skipping group assignment");
-      }
-    } catch (err) {
-      warnings.push(`Group: ${err instanceof Error ? err.message : String(err)}`);
-      log.warn({ site: site.slug, unifiUserId, err }, "Group assignment failed (non-fatal)");
-    }
+    // Group assignment is handled above via user_group_ids in the syncResident payload.
+    // A separate POST/PUT call for group membership is silently ignored by this NVR firmware.
 
-    log.info({ site: site.slug, unifiUserId }, "Site sync complete");
+    log.info({ site: site.slug, unifiUserId, groupId: residentsGroupId ?? null }, "Site sync complete");
     return {
       siteId: site.id,
       siteName: site.name,

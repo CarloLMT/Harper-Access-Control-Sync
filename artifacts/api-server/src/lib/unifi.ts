@@ -142,6 +142,7 @@ export interface UnifiUserPayload {
   phone?: string;
   employee_number?: string;
   user_type?: string;
+  user_group_ids?: string[];
 }
 
 /**
@@ -300,6 +301,7 @@ export interface UnifiSiteClient {
     email: string;
     phone: string;
     role: string;
+    groupIds?: string[];
   }): Promise<string>;
   probe(): Promise<{ connected: boolean; message: string }>;
 }
@@ -564,15 +566,20 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       email: string;
       phone: string;
       role: string;
+      groupIds?: string[];
     }): Promise<string> {
       // Email is excluded — createUser() and updateUser() both strip it before
       // sending to UniFi because this firmware triggers a Site Manager invite
       // whenever an email is present in any user payload (POST or PUT).
+      // user_group_ids is included here (in the main create/update payload) because
+      // a partial PUT containing only user_group_ids is silently ignored by this firmware
+      // (returns SUCCESS with data: null). Setting it alongside the full user fields works.
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
         ...(resident.phone ? { phone: resident.phone } : {}),
+        ...(resident.groupIds && resident.groupIds.length > 0 ? { user_group_ids: resident.groupIds } : {}),
       };
 
       let unifiUserId: string;
