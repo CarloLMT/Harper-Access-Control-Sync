@@ -22,7 +22,17 @@ import ImportPage from "@/pages/import";
 import PoolRegistration from "@/pages/pool-registration";
 import PoolRegistrations from "@/pages/pool-registrations";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 0,
+      refetchOnMount: true,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchInterval: 15_000,
+    },
+  },
+});
 
 function AuthRedirect({ to }: { to: string }) {
   const [, navigate] = useLocation();
