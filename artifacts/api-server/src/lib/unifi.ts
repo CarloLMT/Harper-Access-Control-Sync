@@ -138,7 +138,10 @@ export async function unifiProbe(
 export interface UnifiUserPayload {
   first_name: string;
   last_name: string;
+  /** SSO/invite email — triggers a Ubiquiti account invite. DO NOT use for residents. */
   email?: string;
+  /** Contact email — stored on the profile without triggering any invite. Use this. */
+  user_email?: string;
   phone?: string;
   employee_number?: string;
   user_type?: string;
@@ -559,15 +562,19 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       phone: string;
       role: string;
     }): Promise<string> {
-      // NOTE: email is intentionally excluded from the create/update payload.
-      // Including email in the UniFi user payload causes UniFi to send a "site manager"
-      // invitation email to the resident — this is not desired. Email is stored in our DB
-      // and used only via sendEndpointInvite (the Access mobile-app invite), which does
-      // not grant any management access.
+      // NOTE: We use `user_email` (contact email) NOT `email` (SSO email).
+      // Setting `email` in the payload causes UniFi to send a Ubiquiti account invite
+      // to the resident. `user_email` stores the address on the profile silently —
+      // staff can see it in the UniFi console and use it when sending endpoint invites
+      // manually, without triggering any automatic invite during sync.
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
+        // Always clear the SSO `email` field to prevent Ubiquiti invite emails.
+        // Use `user_email` for the contact address — stored on profile, no invite sent.
+        email: "",
+        ...(isRealEmail(resident.email) ? { user_email: resident.email } : { user_email: "" }),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
@@ -673,10 +680,12 @@ export async function syncResidentToUnifi(resident: {
   phone: string;
   role: string;
 }): Promise<string> {
-  // Email is intentionally excluded — see syncResident comment above.
+  // Use user_email (contact) not email (SSO invite) — see syncResident comment above.
   const payload: UnifiUserPayload = {
     first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
     last_name: resident.lastName,
+    email: "",
+    ...(isRealEmail(resident.email) ? { user_email: resident.email } : { user_email: "" }),
     ...(resident.phone ? { phone: resident.phone } : {}),
   };
   if (resident.unifiUserId) {
