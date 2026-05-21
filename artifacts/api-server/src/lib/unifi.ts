@@ -559,34 +559,16 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       phone: string;
       role: string;
     }): Promise<string> {
-      // NOTE: user_group_ids is intentionally omitted. The Developer API on this NVR firmware
-      // silently ignores it on every variant of PUT/POST — confirmed by live testing.
-      // Groups must be assigned manually via the UniFi console.
+      // NOTE: email is intentionally excluded from the create/update payload.
+      // Including email in the UniFi user payload causes UniFi to send a "site manager"
+      // invitation email to the resident — this is not desired. Email is stored in our DB
+      // and used only via sendEndpointInvite (the Access mobile-app invite), which does
+      // not grant any management access.
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
-        ...(resident.email ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
-      };
-
-      /** Helper: create user, falling back to no-email if the email is already in use. */
-      const createWithEmailFallback = async (p: UnifiUserPayload): Promise<UnifiUser> => {
-        try {
-          const user = await this.createUser(p);
-          logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
-          return user;
-        } catch (createErr) {
-          const msg = createErr instanceof Error ? createErr.message : String(createErr);
-          if (msg.includes("CODE_PARAMS_INVALID") && p.email) {
-            logger.warn({ siteSlug, email: p.email }, "User creation rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
-            const { email: _dropped, ...noEmail } = p;
-            const user = await this.createUser(noEmail);
-            logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user (without email)");
-            return user;
-          }
-          throw createErr;
-        }
       };
 
       let unifiUserId: string;
@@ -599,25 +581,18 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           const msg = updateErr instanceof Error ? updateErr.message : String(updateErr);
           if (msg.includes("CODE_USER_ACCOUNT_NOT_EXIST")) {
             // Ghost account — user was deleted from UniFi but our DB still has the old ID.
-            // Recreate the user (with email fallback) so the sync can proceed normally.
+            // Recreate the user so the sync can proceed normally.
             logger.warn({ siteSlug, oldUnifiUserId: resident.unifiUserId }, "Ghost account detected — user missing in UniFi, recreating");
-            const user = await createWithEmailFallback(payload);
+            const user = await this.createUser(payload);
             logger.info({ siteSlug, unifiUserId: user.id }, "Recreated UniFi user (replaced ghost account)");
             unifiUserId = user.id;
-          } else if (msg.includes("CODE_PARAMS_INVALID") && payload.email) {
-            // Update rejected — email is likely already in use by another UniFi account.
-            // Retry without email so name/phone/type still get updated.
-            logger.warn({ siteSlug, unifiUserId: resident.unifiUserId, email: payload.email }, "User update rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
-            const { email: _dropped, ...payloadWithoutEmail } = payload;
-            await this.updateUser(resident.unifiUserId, payloadWithoutEmail);
-            logger.info({ siteSlug, unifiUserId: resident.unifiUserId }, "Updated UniFi user (without email)");
-            unifiUserId = resident.unifiUserId;
           } else {
             throw updateErr;
           }
         }
       } else {
-        const user = await createWithEmailFallback(payload);
+        const user = await this.createUser(payload);
+        logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
         unifiUserId = user.id;
       }
 
@@ -698,10 +673,10 @@ export async function syncResidentToUnifi(resident: {
   phone: string;
   role: string;
 }): Promise<string> {
+  // Email is intentionally excluded — see syncResident comment above.
   const payload: UnifiUserPayload = {
     first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
     last_name: resident.lastName,
-    ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
     ...(resident.phone ? { phone: resident.phone } : {}),
   };
   if (resident.unifiUserId) {
