@@ -425,18 +425,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async assignUserToGroup(groupId: string, unifiUserId: string): Promise<void> {
-      // Primary: POST to the group's users sub-resource (confirmed working on NVR firmware)
-      let result = await req<{ code?: string }>("POST", `${ACCESS_API}/user_groups/${groupId}/users`, {
-        user_ids: [unifiUserId],
-      });
-
-      if (result.code && result.code !== "SUCCESS") {
-        // Fallback: PUT user with user_group_ids
-        logger.warn({ siteSlug, unifiUserId, groupId, code: result.code }, "assignUserToGroup: group sub-resource rejected — retrying via user update");
-        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
-          user_group_ids: [groupId],
-        });
-      }
+      // The NVR firmware requires a raw JSON array as the body — NOT a {user_ids:[...]} object.
+      // Every object-wrapped format (user_ids, id, ids, user_id, users, data) returns
+      // CODE_PARAMS_INVALID. Confirmed by exhaustive live format testing.
+      const result = await req<{ code?: string }>(
+        "POST",
+        `${ACCESS_API}/user_groups/${groupId}/users`,
+        [unifiUserId] as unknown as Record<string, unknown>,
+      );
 
       const code = result.code;
       if (code && code !== "SUCCESS") {

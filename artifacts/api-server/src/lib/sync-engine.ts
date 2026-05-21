@@ -108,11 +108,15 @@ async function syncResidentToSite(
       ),
     );
 
-  // NOTE: Group membership (e.g. "Residents") cannot be set via the UniFi Developer
-  // API on this NVR firmware. Every approach — user_group_ids in PUT/POST payloads,
-  // POST /user_groups/{id}/users (any body format), PUT /user_groups/{id} — returns
-  // SUCCESS but silently does nothing. Confirmed by exhaustive live testing.
-  // Groups must be assigned manually in the UniFi console.
+  // Group name is derived from the resident's role.
+  // The firmware requires a raw JSON array body for POST /user_groups/{id}/users —
+  // confirmed working after exhaustive format testing. Object-wrapped formats
+  // (user_ids, id, ids, etc.) all return CODE_PARAMS_INVALID.
+  const ROLE_TO_GROUP: Record<string, string> = {
+    resident: "Residents",
+    staff: "Staff",
+  };
+  const targetGroupName = ROLE_TO_GROUP[resident.role] ?? null;
 
   try {
     const unifiUserId = await client.syncResident({
@@ -128,6 +132,24 @@ async function syncResidentToSite(
     await upsertAccountRow(resident.id, site.id, unifiUserId, "synced", null, syncedAt);
 
     const warnings: string[] = [];
+
+    // Assign resident to the appropriate group on this site (name-based lookup).
+    if (targetGroupName) {
+      try {
+        const siteGroups = await client.listUserGroups();
+        const targetGroup = siteGroups.find(
+          (g) => g.name.trim().toLowerCase() === targetGroupName.toLowerCase(),
+        );
+        if (targetGroup) {
+          await client.assignUserToGroup(targetGroup.id, unifiUserId);
+        } else {
+          log.info({ site: site.slug, targetGroupName }, "No matching group found on this site — skipping group assignment");
+        }
+      } catch (err) {
+        warnings.push(`Group: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, targetGroupName, err }, "Group assignment failed (non-fatal)");
+      }
+    }
 
     if (vehicles.length > 0) {
       try {
