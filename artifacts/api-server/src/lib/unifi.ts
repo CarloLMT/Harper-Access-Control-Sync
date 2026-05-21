@@ -363,10 +363,13 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
-      // Throw a recognisable error if the user no longer exists in UniFi so
-      // callers can detect the "ghost account" case and recreate the user.
-      if ((result as { code?: string }).code === "CODE_USER_ACCOUNT_NOT_EXIST") {
+      const code = (result as { code?: string }).code;
+      // Throw recognisable errors so callers can detect and handle specific cases.
+      if (code === "CODE_USER_ACCOUNT_NOT_EXIST") {
         throw new Error(`UniFi user ${unifiUserId} not found on site ${siteSlug} (CODE_USER_ACCOUNT_NOT_EXIST)`);
+      }
+      if (code === "CODE_PARAMS_INVALID") {
+        throw new Error(`UniFi user ${unifiUserId} update rejected on site ${siteSlug} (CODE_PARAMS_INVALID)`);
       }
       return result.data;
     },
@@ -571,6 +574,25 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
+      /** Helper: create user, falling back to no-email if the email is already in use. */
+      const createWithEmailFallback = async (p: UnifiUserPayload): Promise<UnifiUser> => {
+        try {
+          const user = await this.createUser(p);
+          logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
+          return user;
+        } catch (createErr) {
+          const msg = createErr instanceof Error ? createErr.message : String(createErr);
+          if (msg.includes("CODE_PARAMS_INVALID") && p.email) {
+            logger.warn({ siteSlug, email: p.email }, "User creation rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
+            const { email: _dropped, ...noEmail } = p;
+            const user = await this.createUser(noEmail);
+            logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user (without email)");
+            return user;
+          }
+          throw createErr;
+        }
+      };
+
       let unifiUserId: string;
       if (resident.unifiUserId) {
         try {
@@ -581,34 +603,25 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           const msg = updateErr instanceof Error ? updateErr.message : String(updateErr);
           if (msg.includes("CODE_USER_ACCOUNT_NOT_EXIST")) {
             // Ghost account — user was deleted from UniFi but our DB still has the old ID.
-            // Recreate the user so the sync can proceed normally.
+            // Recreate the user (with email fallback) so the sync can proceed normally.
             logger.warn({ siteSlug, oldUnifiUserId: resident.unifiUserId }, "Ghost account detected — user missing in UniFi, recreating");
-            const user = await this.createUser(payload);
+            const user = await createWithEmailFallback(payload);
             logger.info({ siteSlug, unifiUserId: user.id }, "Recreated UniFi user (replaced ghost account)");
             unifiUserId = user.id;
+          } else if (msg.includes("CODE_PARAMS_INVALID") && payload.email) {
+            // Update rejected — email is likely already in use by another UniFi account.
+            // Retry without email so name/phone/type still get updated.
+            logger.warn({ siteSlug, unifiUserId: resident.unifiUserId, email: payload.email }, "User update rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
+            const { email: _dropped, ...payloadWithoutEmail } = payload;
+            await this.updateUser(resident.unifiUserId, payloadWithoutEmail);
+            logger.info({ siteSlug, unifiUserId: resident.unifiUserId }, "Updated UniFi user (without email)");
+            unifiUserId = resident.unifiUserId;
           } else {
             throw updateErr;
           }
         }
       } else {
-        let user: UnifiUser;
-        try {
-          user = await this.createUser(payload);
-          logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
-        } catch (createErr) {
-          const msg = createErr instanceof Error ? createErr.message : String(createErr);
-          // CODE_PARAMS_INVALID on creation usually means the email is already in use in UniFi
-          // (e.g. a previous partial sync left an orphan, or the email belongs to a site admin).
-          // Retry without email so the user is still created and credentials can sync.
-          if (msg.includes("CODE_PARAMS_INVALID") && payload.email) {
-            logger.warn({ siteSlug, email: payload.email }, "User creation rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
-            const { email: _dropped, ...payloadWithoutEmail } = payload;
-            user = await this.createUser(payloadWithoutEmail);
-            logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user (without email)");
-          } else {
-            throw createErr;
-          }
-        }
+        const user = await createWithEmailFallback(payload);
         unifiUserId = user.id;
       }
 
