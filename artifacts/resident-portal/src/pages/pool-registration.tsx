@@ -89,6 +89,17 @@ export default function PoolRegistration() {
   return (
     <div className="min-h-screen bg-muted/40 flex items-start justify-center py-10 px-4">
       <div className="w-full max-w-3xl">
+        {/* Back nav */}
+        <div className="mb-4 flex items-center gap-4 text-sm text-muted-foreground">
+          <button type="button" onClick={() => navigate("/login")} className="hover:text-foreground transition-colors">
+            ← Back to Login
+          </button>
+          <span>·</span>
+          <button type="button" onClick={() => navigate("/login?tab=gate")} className="hover:text-foreground transition-colors">
+            Gate Registration
+          </button>
+        </div>
+
         {done ? (
           <div className="bg-white rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
             <CheckCircle2 className="h-14 w-14 text-green-500" />

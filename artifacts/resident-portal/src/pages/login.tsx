@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { Shield, Eye, EyeOff, CheckCircle2, Plus, Trash2, Car, Waves } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,7 @@ function Field({
 export default function Login() {
   const { user, isLoading, login, refetch } = useAuth();
   const [, navigate] = useLocation();
+  const search = useSearch();
   const setupNeeded = useSetupNeeded();
   const [mode, setMode] = useState<Mode>("login");
 
@@ -97,6 +98,11 @@ export default function Login() {
       navigate(user.role === "board" ? "/board" : "/");
     }
   }, [user, isLoading, navigate]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    if (params.get("tab") === "gate") setMode("register");
+  }, [search]);
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -219,7 +225,12 @@ export default function Login() {
             </button>
             <button type="button" onClick={() => switchMode("register")}
               className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${mode === "register" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              Resident Registration
+              Gate Registration
+            </button>
+            <button type="button" onClick={() => navigate("/pool-registration")}
+              className="flex-1 rounded-md py-1.5 text-sm font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5">
+              <Waves className="h-3.5 w-3.5" />
+              Pool Registration
             </button>
           </div>
         )}
