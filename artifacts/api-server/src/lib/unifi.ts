@@ -591,8 +591,24 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           }
         }
       } else {
-        const user = await this.createUser(payload);
-        logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
+        let user: UnifiUser;
+        try {
+          user = await this.createUser(payload);
+          logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user");
+        } catch (createErr) {
+          const msg = createErr instanceof Error ? createErr.message : String(createErr);
+          // CODE_PARAMS_INVALID on creation usually means the email is already in use in UniFi
+          // (e.g. a previous partial sync left an orphan, or the email belongs to a site admin).
+          // Retry without email so the user is still created and credentials can sync.
+          if (msg.includes("CODE_PARAMS_INVALID") && payload.email) {
+            logger.warn({ siteSlug, email: payload.email }, "User creation rejected (CODE_PARAMS_INVALID) — retrying without email (email likely already in use in UniFi)");
+            const { email: _dropped, ...payloadWithoutEmail } = payload;
+            user = await this.createUser(payloadWithoutEmail);
+            logger.info({ siteSlug, unifiUserId: user.id }, "Created UniFi user (without email)");
+          } else {
+            throw createErr;
+          }
+        }
         unifiUserId = user.id;
       }
 
