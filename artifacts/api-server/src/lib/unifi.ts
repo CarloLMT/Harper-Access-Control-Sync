@@ -142,7 +142,6 @@ export interface UnifiUserPayload {
   phone?: string;
   employee_number?: string;
   user_type?: string;
-  user_group_ids?: string[];
 }
 
 /**
@@ -281,9 +280,10 @@ export interface UnifiSiteClient {
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
   /**
-   * Assigns the user to a UniFi user group (e.g. "Residents").
-   * Tries PUT /users/{id} with user_group_ids first; falls back to POST /user_groups/{groupId}/users.
-   * Gracefully skips on unsupported firmware.
+   * NOTE: Group assignment via the Developer API is not supported on this NVR firmware.
+   * Every approach (user_group_ids in PUT/POST, POST /user_groups/{id}/users, PUT /user_groups/{id})
+   * returns SUCCESS but has no effect. Groups must be assigned manually in the UniFi console.
+   * This method is retained for future firmware compatibility but currently does nothing useful.
    */
   assignUserToGroup(groupId: string, unifiUserId: string): Promise<void>;
   assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
@@ -301,7 +301,6 @@ export interface UnifiSiteClient {
     email: string;
     phone: string;
     role: string;
-    groupIds?: string[];
   }): Promise<string>;
   probe(): Promise<{ connected: boolean; message: string }>;
 }
@@ -560,18 +559,16 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       email: string;
       phone: string;
       role: string;
-      groupIds?: string[];
     }): Promise<string> {
-      // user_group_ids is included here (in the main create/update payload) because
-      // a partial PUT containing only user_group_ids is silently ignored by this firmware
-      // (returns SUCCESS with data: null). Setting it alongside the full user fields works.
+      // NOTE: user_group_ids is intentionally omitted. The Developer API on this NVR firmware
+      // silently ignores it on every variant of PUT/POST — confirmed by live testing.
+      // Groups must be assigned manually via the UniFi console.
       const payload: UnifiUserPayload = {
         first_name: resident.firstName,
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
         ...(resident.email ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
-        ...(resident.groupIds && resident.groupIds.length > 0 ? { user_group_ids: resident.groupIds } : {}),
       };
 
       let unifiUserId: string;

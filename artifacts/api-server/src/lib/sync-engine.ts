@@ -108,21 +108,11 @@ async function syncResidentToSite(
       ),
     );
 
-  // Look up the "Residents" group on this site before syncing the user so we
-  // can include user_group_ids in the main create/update payload. A separate
-  // POST/PUT for group assignment is silently ignored by this NVR firmware.
-  let residentsGroupId: string | undefined;
-  try {
-    const groups = await client.listUserGroups();
-    const match = groups.find((g) => g.name.trim().toLowerCase() === "residents");
-    if (match) {
-      residentsGroupId = match.id;
-    } else {
-      log.warn({ site: site.slug }, "No 'Residents' group found on site — group assignment skipped");
-    }
-  } catch (err) {
-    log.warn({ site: site.slug, err }, "Could not fetch user groups for group assignment (non-fatal)");
-  }
+  // NOTE: Group membership (e.g. "Residents") cannot be set via the UniFi Developer
+  // API on this NVR firmware. Every approach — user_group_ids in PUT/POST payloads,
+  // POST /user_groups/{id}/users (any body format), PUT /user_groups/{id} — returns
+  // SUCCESS but silently does nothing. Confirmed by exhaustive live testing.
+  // Groups must be assigned manually in the UniFi console.
 
   try {
     const unifiUserId = await client.syncResident({
@@ -132,7 +122,6 @@ async function syncResidentToSite(
       email: resident.email,
       phone: resident.phone ?? "",
       role: resident.role,
-      groupIds: residentsGroupId ? [residentsGroupId] : undefined,
     });
 
     const syncedAt = new Date();
@@ -206,10 +195,7 @@ async function syncResidentToSite(
       // Re-enable by restoring the sendEndpointInvite call here.
     }
 
-    // Group assignment is handled above via user_group_ids in the syncResident payload.
-    // A separate POST/PUT call for group membership is silently ignored by this NVR firmware.
-
-    log.info({ site: site.slug, unifiUserId, groupId: residentsGroupId ?? null }, "Site sync complete");
+    log.info({ site: site.slug, unifiUserId }, "Site sync complete");
     return {
       siteId: site.id,
       siteName: site.name,
