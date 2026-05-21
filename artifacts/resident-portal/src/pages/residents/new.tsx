@@ -476,7 +476,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Toyota"
                         value={vehicle?.make ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), make: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()) }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), make: e.target.value.toUpperCase() }))}
                       />
                     </div>
                     <div>
@@ -484,7 +484,7 @@ export default function NewResident() {
                       <Input
                         placeholder="Camry"
                         value={vehicle?.model ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), model: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()) }))}
+                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), model: e.target.value.toUpperCase() }))}
                       />
                     </div>
                     <div>

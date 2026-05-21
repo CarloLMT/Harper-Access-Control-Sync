@@ -904,11 +904,11 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Make</Label>
-                                    <Input name="make" placeholder="Toyota" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
+                                    <Input name="make" placeholder="Toyota" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                   <div className="space-y-2">
                                     <Label>Model</Label>
-                                    <Input name="model" placeholder="Camry" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
+                                    <Input name="model" placeholder="Camry" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
@@ -994,11 +994,11 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                 <div className="grid grid-cols-2 gap-4">
                                   <div className="space-y-2">
                                     <Label>Make</Label>
-                                    <Input name="make" defaultValue={editingVehicle?.make ?? ""} placeholder="Toyota" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
+                                    <Input name="make" defaultValue={editingVehicle?.make ?? ""} placeholder="Toyota" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                   <div className="space-y-2">
                                     <Label>Model</Label>
-                                    <Input name="model" defaultValue={editingVehicle?.model ?? ""} placeholder="Camry" onChange={e => { e.target.value = e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase()); }} />
+                                    <Input name="model" defaultValue={editingVehicle?.model ?? ""} placeholder="Camry" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
