@@ -353,21 +353,31 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-      // Never include email in the creation payload — UniFi sends a Site Manager
-      // invite to any email address supplied on user create/update regardless of
-      // user_type on this firmware. Email is stored in ResiSync only.
-      const { email: _email, ...payloadNoEmail } = payload;
+      // Always create WITHOUT email — including email in the POST triggers a
+      // Site Manager invite on this firmware regardless of user_type.
+      // Email is set via a follow-up PUT on the already-created user, which
+      // does not trigger an invite because the account already exists.
+      const { email, ...payloadNoEmail } = payload;
       const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
+      }
+      if (email) {
+        try {
+          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, {
+            email,
+            user_type: "EMPLOYEE",
+          });
+          logger.info({ siteSlug, unifiUserId: result.data.id }, "Set email on UniFi user via follow-up update");
+        } catch (emailErr) {
+          logger.warn({ siteSlug, unifiUserId: result.data.id, err: emailErr }, "Could not set email on newly created UniFi user (non-fatal)");
+        }
       }
       return result.data;
     },
 
     async updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-      // Strip email before sending — supplying it triggers a Site Manager invite.
-      const { email: _email, ...safePayload } = payload;
-      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, safePayload);
+      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
       // Throw a recognisable error if the user no longer exists in UniFi so
       // callers can detect the "ghost account" case and recreate the user.
       if ((result as { code?: string }).code === "CODE_USER_ACCOUNT_NOT_EXIST") {
@@ -565,14 +575,16 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       phone: string;
       role: string;
     }): Promise<string> {
-      // Email is intentionally excluded from the UniFi payload.
-      // Supplying an email on create or update triggers a Site Manager invite on
-      // this firmware regardless of user_type. Resident emails are stored in
-      // ResiSync only and are never forwarded to the UniFi controller.
+      // Email is included in the payload but createUser() always strips it from
+      // the initial POST (to avoid triggering a Site Manager invite) and sets it
+      // via a safe follow-up PUT on the already-created account.
+      // For existing users, updateUser() sends it directly in the PUT — no invite
+      // is triggered because the UniFi account already exists.
       const payload: UnifiUserPayload = {
         first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
+        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
