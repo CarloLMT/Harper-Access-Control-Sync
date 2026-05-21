@@ -353,30 +353,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
-      let result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
-      // Some controllers (e.g. UNVR running Access 4.x) reject the email field on creation.
-      // Retry without email, then attempt a follow-up update to set the email separately.
-      if ((result as { code?: string }).code === "CODE_PARAMS_INVALID" && payload.email) {
-        logger.warn({ siteSlug }, "createUser: CODE_PARAMS_INVALID with email — retrying without email");
-        const { email, ...payloadNoEmail } = payload;
-        result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
-        if (!result.data?.id) {
-          throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
-        }
-        // Set email via a follow-up PUT. Must include user_type: "EMPLOYEE" — sending
-        // email without it can cause the firmware to issue a Site Manager (admin)
-        // invite instead of an Access app (endpoint) invite.
-        try {
-          await req<unknown>("PUT", `${ACCESS_API}/users/${result.data.id}`, {
-            email,
-            user_type: "EMPLOYEE",
-          });
-          logger.info({ siteSlug, unifiUserId: result.data.id }, "Set email on UniFi user via follow-up update");
-        } catch (emailErr) {
-          logger.warn({ siteSlug, unifiUserId: result.data.id, err: emailErr }, "Could not set email on UniFi user — invite will not be sent");
-        }
-        return result.data;
-      }
+      // Never include email in the creation payload — UniFi sends a Site Manager
+      // invite to any email address supplied on user create/update regardless of
+      // user_type on this firmware. Email is stored in ResiSync only.
+      const { email: _email, ...payloadNoEmail } = payload;
+      const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payloadNoEmail);
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
       }
@@ -384,7 +365,9 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser> {
-      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, payload);
+      // Strip email before sending — supplying it triggers a Site Manager invite.
+      const { email: _email, ...safePayload } = payload;
+      const result = await req<{ data: UnifiUser; code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, safePayload);
       // Throw a recognisable error if the user no longer exists in UniFi so
       // callers can detect the "ghost account" case and recreate the user.
       if ((result as { code?: string }).code === "CODE_USER_ACCOUNT_NOT_EXIST") {
@@ -582,15 +565,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       phone: string;
       role: string;
     }): Promise<string> {
-      // user_type: "EMPLOYEE" prevents Site Manager (admin) invites.
-      // Email is included so residents appear correctly in UniFi and can receive
-      // the Access app mobile invite. createUser's retry logic handles NVR firmware
-      // that rejects email on POST (retries without, then sets via follow-up PUT).
+      // Email is intentionally excluded from the UniFi payload.
+      // Supplying an email on create or update triggers a Site Manager invite on
+      // this firmware regardless of user_type. Resident emails are stored in
+      // ResiSync only and are never forwarded to the UniFi controller.
       const payload: UnifiUserPayload = {
         first_name: buildUnifiDisplayName(resident.firstName, resident.lastName),
         last_name: resident.lastName,
         user_type: "EMPLOYEE",
-        ...(isRealEmail(resident.email) ? { email: resident.email } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 
