@@ -687,23 +687,13 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                           className="h-8 text-sm"
                         />
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs">Phone</Label>
-                          <Input
-                            value={formData.phone ?? resident.phone ?? ""}
-                            onChange={e => setFormData(f => ({ ...f, phone: e.target.value }))}
-                            className="h-8 text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Unit #</Label>
-                          <Input
-                            value={formData.unitNumber ?? resident.unitNumber ?? ""}
-                            onChange={e => setFormData(f => ({ ...f, unitNumber: e.target.value }))}
-                            className="h-8 text-sm"
-                          />
-                        </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Phone</Label>
+                        <Input
+                          value={formData.phone ?? resident.phone ?? ""}
+                          onChange={e => setFormData(f => ({ ...f, phone: e.target.value }))}
+                          className="h-8 text-sm"
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Address</Label>
