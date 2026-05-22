@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray } from "drizzle-orm";
-import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable } from "@workspace/db";
+import { eq, or, and, inArray, sql } from "drizzle-orm";
+import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 
@@ -290,6 +290,49 @@ router.get("/sync/download/:script", async (req, res): Promise<void> => {
     res.send(content);
   } catch {
     res.status(500).json({ error: "Could not read file" });
+  }
+});
+
+// ─── TEMPORARY: one-shot cleanup for duplicate policy id=14 ──────────────────
+// Remove this entire block after running once in production.
+router.post("/sync/admin/cleanup-duplicate-policy", async (req, res): Promise<void> => {
+  const secret = req.headers["x-admin-secret"];
+  if (!secret || secret !== "harpers-cleanup-v1-2025") {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+  try {
+    // 1. Migrate assignments from ghost id=14 → canonical id=19 (skip duplicates)
+    const migrated = await db.execute(sql`
+      INSERT INTO resident_access_policies (resident_id, policy_id)
+      SELECT resident_id, 19
+      FROM resident_access_policies
+      WHERE policy_id = 14
+        AND resident_id NOT IN (
+          SELECT resident_id FROM resident_access_policies WHERE policy_id = 19
+        )
+    `);
+    // 2. Delete all assignments to ghost id=14
+    await db.delete(residentAccessPoliciesTable)
+      .where(eq(residentAccessPoliciesTable.policyId, 14));
+    // 3. Delete ghost policy id=14
+    await db.delete(accessPoliciesTable)
+      .where(eq(accessPoliciesTable.id, 14));
+    // 4. Mark all residents with policy 19 as pending
+    const affected = await db
+      .selectDistinct({ id: residentAccessPoliciesTable.residentId })
+      .from(residentAccessPoliciesTable)
+      .where(eq(residentAccessPoliciesTable.policyId, 19));
+    if (affected.length > 0) {
+      await db.update(residentsTable)
+        .set({ syncStatus: "pending" })
+        .where(inArray(residentsTable.id, affected.map(r => r.id)));
+    }
+    req.log.info({ migrated: migrated.rowCount, markedPending: affected.length }, "Duplicate policy cleanup complete");
+    res.json({ ok: true, migrated: migrated.rowCount, markedPending: affected.length });
+  } catch (err) {
+    req.log.error({ err }, "Cleanup failed");
+    res.status(500).json({ error: String(err) });
   }
 });
 
