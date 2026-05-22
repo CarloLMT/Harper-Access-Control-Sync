@@ -109,7 +109,7 @@ export default function BridgeSetup() {
               <div>
                 <p className="font-semibold text-sm text-blue-900 dark:text-blue-200">Bridge is already configured for Harpers Preserve</p>
                 <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5 font-mono">
-                  node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445
+                  node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445 --site palmetto-nvr:192.168.1.107:12445
                 </p>
               </div>
               <div className="flex gap-2 shrink-0">
