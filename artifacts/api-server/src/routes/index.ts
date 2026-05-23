@@ -13,6 +13,7 @@ import dashboardRouter from "./dashboard";
 import sitesRouter from "./sites";
 import importRouter from "./import";
 import groupsRouter from "./groups";
+import backupRouter from "./backup";
 
 const router: IRouter = Router();
 
@@ -38,5 +39,6 @@ router.use(requireStaff, syncRouter);
 router.use(requireStaff, eventsRouter);
 router.use(requireStaff, importRouter);
 router.use(requireStaff, groupsRouter);
+router.use(requireStaff, backupRouter);
 
 export default router;
