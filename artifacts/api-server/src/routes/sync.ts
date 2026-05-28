@@ -1,10 +1,70 @@
 import { Router, type IRouter } from "express";
 import { eq, or, and, inArray, sql } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
+
+// ─── In-memory bulk sync job tracker (one job at a time) ─────────────────────
+// Bulk sync runs entirely in the background so the HTTP response returns
+// immediately — avoiding proxy timeouts on large communities.
+
+export interface BulkSyncJob {
+  id: string;
+  force: boolean;
+  startedAt: string;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
+  running: boolean;
+  finishedAt?: string;
+}
+
+let activeJob: BulkSyncJob | null = null;
+
+type ResidentRow = typeof residentsTable.$inferSelect;
+
+async function runBulkSyncBackground(jobId: string, residents: ResidentRow[]): Promise<void> {
+  const BATCH_SIZE = 5; // conservative — each resident makes many UniFi API calls through ngrok
+  for (let i = 0; i < residents.length; i += BATCH_SIZE) {
+    if (!activeJob || activeJob.id !== jobId) break; // job was superseded
+    const batch = residents.slice(i, i + BATCH_SIZE);
+    const results = await Promise.allSettled(
+      batch.map((r) => syncResidentFull(r.id, logger)),
+    );
+    for (let j = 0; j < results.length; j++) {
+      if (!activeJob || activeJob.id !== jobId) break;
+      activeJob.completed++;
+      const settled = results[j]!;
+      if (settled.status === "fulfilled" && settled.value.success) {
+        activeJob.succeeded++;
+      } else {
+        activeJob.failed++;
+        if (settled.status === "rejected") {
+          const resident = batch[j]!;
+          const message = settled.reason instanceof Error ? settled.reason.message : "Unknown error";
+          await db
+            .update(residentsTable)
+            .set({ syncStatus: "error", syncError: message, syncedAt: new Date() })
+            .where(eq(residentsTable.id, resident.id))
+            .catch(() => {});
+        }
+      }
+    }
+  }
+  if (activeJob?.id === jobId) {
+    activeJob.running = false;
+    activeJob.finishedAt = new Date().toISOString();
+    logger.info(
+      { jobId, total: activeJob.total, succeeded: activeJob.succeeded, failed: activeJob.failed },
+      "Bulk sync job complete",
+    );
+  }
+}
 
 // ─── GET /sync/status — global + per-site counts ─────────────────────────────
 
@@ -87,7 +147,15 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
   });
 });
 
-// ─── POST /sync/residents — bulk sync all residents with any unsynced site ───
+// ─── GET /sync/residents/progress — poll live job state ──────────────────────
+
+router.get("/sync/residents/progress", (_req, res): void => {
+  res.json(
+    activeJob ?? { running: false, total: 0, completed: 0, succeeded: 0, failed: 0 },
+  );
+});
+
+// ─── POST /sync/residents — start background bulk sync (returns immediately) ──
 
 router.post("/sync/residents", async (req, res): Promise<void> => {
   const force = req.query["force"] === "true" || req.query["force"] === "1";
@@ -186,34 +254,41 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       ? await db.select().from(residentsTable).where(inArray(residentsTable.id, needsSyncIds))
       : [];
 
-  const BATCH_SIZE = 10;
-  const allSettled: { success: boolean; residentId: number; unifiUserId: string | null; message: string; syncedAt: Date; siteResults: unknown[] }[] = [];
-
-  for (let i = 0; i < pendingResidents.length; i += BATCH_SIZE) {
-    const batch = pendingResidents.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.allSettled(batch.map((r) => syncResidentFull(r.id, req.log)));
-    for (let j = 0; j < batchResults.length; j++) {
-      const settled = batchResults[j];
-      if (settled.status === "fulfilled") {
-        const result = settled.value;
-        allSettled.push({ success: result.success, residentId: result.residentId, unifiUserId: result.unifiUserId, message: result.message, syncedAt: result.syncedAt, siteResults: result.siteResults });
-      } else {
-        const resident = batch[j];
-        const message = settled.reason instanceof Error ? settled.reason.message : "Unknown error";
-        const syncedAt = new Date();
-        await db
-          .update(residentsTable)
-          .set({ syncStatus: "error", syncError: message, syncedAt })
-          .where(eq(residentsTable.id, resident.id));
-        allSettled.push({ success: false, residentId: resident.id, unifiUserId: null, message, syncedAt, siteResults: [] });
-      }
-    }
+  // Reject if a job is already in progress
+  if (activeJob?.running) {
+    res.status(409).json({ error: "A bulk sync is already running", job: activeJob });
+    return;
   }
 
-  const succeeded = allSettled.filter((r) => r.success).length;
-  const failed = allSettled.filter((r) => !r.success).length;
+  if (pendingResidents.length === 0) {
+    res.json({ jobId: null, total: 0, running: false, alreadySynced: true });
+    return;
+  }
 
-  res.json({ total: pendingResidents.length, succeeded, failed, results: allSettled });
+  // Create job and return immediately — sync runs in background to avoid proxy timeout
+  const jobId = randomUUID();
+  activeJob = {
+    id: jobId,
+    force,
+    startedAt: new Date().toISOString(),
+    total: pendingResidents.length,
+    completed: 0,
+    succeeded: 0,
+    failed: 0,
+    running: true,
+  };
+
+  req.log.info({ jobId, total: pendingResidents.length, force }, "Bulk sync job started");
+  res.json({ jobId, total: pendingResidents.length, running: true });
+
+  // Fire-and-forget — never awaited so the HTTP response is already sent
+  runBulkSyncBackground(jobId, pendingResidents).catch((err) => {
+    logger.error({ err, jobId }, "Bulk sync background job crashed");
+    if (activeJob?.id === jobId) {
+      activeJob.running = false;
+      activeJob.finishedAt = new Date().toISOString();
+    }
+  });
 });
 
 // ─── Legacy LDAP/bridge pass-through endpoints (kept for backward compat) ────

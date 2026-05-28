@@ -1,16 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   useGetSyncStatus,
   getGetSyncStatusQueryKey,
   getGetEventPullStatusQueryKey,
-  useSyncAllResidents,
   useGetRecentActivity,
   useListSites,
   useTestSiteConnection,
   useGetEventPullStatus,
   useTriggerEventPull,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -435,6 +434,18 @@ function CloudflareTunnelGuide() {
 
 // ─── Main Sync Center ─────────────────────────────────────────────────────────
 
+interface BulkSyncProgress {
+  id?: string;
+  running: boolean;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
+  force?: boolean;
+  alreadySynced?: boolean;
+  finishedAt?: string;
+}
+
 export default function SyncCenter() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -442,8 +453,75 @@ export default function SyncCenter() {
   const { data: status, isLoading: isStatusLoading } = useGetSyncStatus();
   const { data: activity, isLoading: isActivityLoading } = useGetRecentActivity({ limit: 20 });
   const { data: sites, isLoading: isSitesLoading } = useListSites();
-  const syncAllMutation = useSyncAllResidents();
-  const forceResyncMutation = useSyncAllResidents();
+
+  // ── Background job tracking ──────────────────────────────────────────────────
+  const [jobActive, setJobActive] = useState(false);
+  const [isForce, setIsForce] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+
+  const { data: jobProgress } = useQuery<BulkSyncProgress>({
+    queryKey: ["sync-job-progress"],
+    queryFn: async () => {
+      const res = await fetch("/api/sync/residents/progress");
+      if (!res.ok) throw new Error("Failed to fetch progress");
+      return res.json() as Promise<BulkSyncProgress>;
+    },
+    enabled: jobActive,
+    refetchInterval: jobActive ? 2000 : false,
+  });
+
+  // When a running job transitions to complete, show toast + refresh status
+  useEffect(() => {
+    if (!jobActive) return;
+    if (!jobProgress || jobProgress.running) return;
+    setJobActive(false);
+    queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+    if (jobProgress.alreadySynced || jobProgress.total === 0) {
+      toast({
+        title: "Nothing to sync",
+        description: "All residents are already synced. Use Force Re-sync to push everyone again.",
+      });
+    } else {
+      toast({
+        title: isForce ? "Force re-sync complete" : "Bulk sync complete",
+        description: `${jobProgress.succeeded} succeeded · ${jobProgress.failed} failed · ${jobProgress.total} total`,
+      });
+    }
+  }, [jobProgress?.running]);
+
+  const startBulkSync = async (force: boolean) => {
+    setIsStarting(true);
+    try {
+      const res = await fetch(`/api/sync/residents${force ? "?force=true" : ""}`, { method: "POST" });
+      const data = await res.json() as BulkSyncProgress & { error?: string };
+      if (!res.ok) {
+        toast({ title: data.error ?? "Sync failed", variant: "destructive" });
+        return;
+      }
+      if (data.alreadySynced || data.total === 0) {
+        toast({
+          title: "Nothing to sync",
+          description: "All residents are already synced. Use Force Re-sync to push everyone again.",
+        });
+        return;
+      }
+      setIsForce(force);
+      setJobActive(true);
+      toast({
+        title: force ? "Force re-sync started" : "Bulk sync started",
+        description: `Syncing ${data.total} residents in the background — progress updates every 2 seconds.`,
+      });
+    } catch {
+      toast({ title: "Could not start sync", variant: "destructive" });
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  const isSyncing = jobActive && (jobProgress?.running ?? true);
+  const syncProgress = isSyncing && jobProgress && jobProgress.total > 0
+    ? Math.round((jobProgress.completed / jobProgress.total) * 100)
+    : 0;
 
   const total =
     (status?.synced ?? 0) +
@@ -453,39 +531,6 @@ export default function SyncCenter() {
   const progressPercent = total > 0 ? ((status?.synced ?? 0) / total) * 100 : 0;
 
   const activeSiteCount = sites?.filter((s) => s.isActive).length ?? 0;
-
-  const handleBulkSync = async () => {
-    try {
-      const result = await syncAllMutation.mutateAsync({});
-      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
-      if (result.total === 0) {
-        toast({
-          title: "Nothing to sync",
-          description: "All residents are already synced. Use Force Re-sync to push everyone again.",
-        });
-      } else {
-        toast({
-          title: `Bulk sync complete`,
-          description: `${result.succeeded} succeeded · ${result.failed} failed · ${result.total} total`,
-        });
-      }
-    } catch {
-      toast({ title: "Bulk sync failed", variant: "destructive" });
-    }
-  };
-
-  const handleForceResync = async () => {
-    try {
-      const result = await forceResyncMutation.mutateAsync({ params: { force: true } });
-      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
-      toast({
-        title: `Force re-sync complete`,
-        description: `${result.succeeded} succeeded · ${result.failed} failed · ${result.total} total`,
-      });
-    } catch {
-      toast({ title: "Force re-sync failed", variant: "destructive" });
-    }
-  };
 
   return (
     <Layout>
@@ -498,39 +543,58 @@ export default function SyncCenter() {
               Push resident data to all UniFi Access consoles simultaneously
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            {isStatusLoading ? (
-              <Skeleton className="h-6 w-32" />
-            ) : status?.unifiConnected ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 border border-green-200 dark:border-green-800/50" data-testid="status-unifi-connected">
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-                {activeSiteCount} {activeSiteCount === 1 ? "Site" : "Sites"} Active
-              </span>
-            ) : (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-destructive/10 text-destructive border border-destructive/20" data-testid="status-unifi-disconnected">
-                <ServerCrash className="w-4 h-4 mr-2" /> No Sites Configured
-              </span>
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-3">
+              {isStatusLoading ? (
+                <Skeleton className="h-6 w-32" />
+              ) : status?.unifiConnected ? (
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 border border-green-200 dark:border-green-800/50" data-testid="status-unifi-connected">
+                  <CheckCircle2 className="w-4 h-4 mr-2" />
+                  {activeSiteCount} {activeSiteCount === 1 ? "Site" : "Sites"} Active
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-destructive/10 text-destructive border border-destructive/20" data-testid="status-unifi-disconnected">
+                  <ServerCrash className="w-4 h-4 mr-2" /> No Sites Configured
+                </span>
+              )}
+              <Button
+                onClick={() => void startBulkSync(false)}
+                disabled={isSyncing || isStarting || !status?.unifiConnected}
+                className="min-w-[140px]"
+                data-testid="btn-bulk-sync"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${isSyncing && !isForce ? "animate-spin" : ""}`} />
+                {isSyncing && !isForce ? "Syncing…" : isStarting ? "Starting…" : "Sync All Data"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void startBulkSync(true)}
+                disabled={isSyncing || isStarting || !status?.unifiConnected}
+                className="min-w-[150px]"
+                data-testid="btn-force-resync"
+                title="Re-push every resident to UniFi, even those already marked Synced"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${isSyncing && isForce ? "animate-spin" : ""}`} />
+                {isSyncing && isForce ? "Re-syncing…" : "Force Re-sync All"}
+              </Button>
+            </div>
+
+            {/* Live progress bar — visible while a job is running */}
+            {isSyncing && jobProgress && (
+              <div className="w-full max-w-sm space-y-1">
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{isForce ? "Force re-syncing" : "Syncing"} residents…</span>
+                  <span>{jobProgress.completed}/{jobProgress.total} ({syncProgress}%)</span>
+                </div>
+                <Progress value={syncProgress} className="h-1.5" />
+                <div className="flex gap-3 text-xs">
+                  <span className="text-green-600 dark:text-green-400">{jobProgress.succeeded} ok</span>
+                  {jobProgress.failed > 0 && (
+                    <span className="text-destructive">{jobProgress.failed} failed</span>
+                  )}
+                </div>
+              </div>
             )}
-            <Button
-              onClick={handleBulkSync}
-              disabled={syncAllMutation.isPending || forceResyncMutation.isPending || !status?.unifiConnected}
-              className="min-w-[140px]"
-              data-testid="btn-bulk-sync"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${syncAllMutation.isPending ? "animate-spin" : ""}`} />
-              {syncAllMutation.isPending ? "Syncing…" : "Sync All Data"}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={handleForceResync}
-              disabled={forceResyncMutation.isPending || syncAllMutation.isPending || !status?.unifiConnected}
-              className="min-w-[150px]"
-              data-testid="btn-force-resync"
-              title="Re-push every resident to UniFi, even those already marked Synced"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${forceResyncMutation.isPending ? "animate-spin" : ""}`} />
-              {forceResyncMutation.isPending ? "Re-syncing…" : "Force Re-sync All"}
-            </Button>
           </div>
         </div>
 
