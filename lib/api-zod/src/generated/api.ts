@@ -1314,8 +1314,78 @@ export const GetRecentActivityResponseItem = zod.object({
   ]),
   status: zod.enum(["success", "error", "info"]),
   message: zod.string().nullish(),
+  performedBy: zod.string().nullish(),
   createdAt: zod.coerce.date(),
 });
 export const GetRecentActivityResponse = zod.array(
   GetRecentActivityResponseItem,
 );
+
+/**
+ * @summary Full paginated audit log with filters
+ */
+export const getAuditLogQueryPageDefault = 1;
+export const getAuditLogQueryLimitDefault = 50;
+
+export const GetAuditLogQueryParams = zod.object({
+  page: zod.coerce.number().default(getAuditLogQueryPageDefault),
+  limit: zod.coerce.number().default(getAuditLogQueryLimitDefault),
+  search: zod.coerce.string().optional(),
+  entityType: zod
+    .enum(["resident", "vehicle", "credential", "policy"])
+    .optional(),
+  action: zod
+    .enum([
+      "created",
+      "updated",
+      "deleted",
+      "synced",
+      "sync_failed",
+      "policy_assigned",
+      "policy_removed",
+    ])
+    .optional(),
+  performedBy: zod.coerce.string().optional(),
+  from: zod.date().optional(),
+  to: zod.date().optional(),
+});
+
+export const GetAuditLogResponse = zod.object({
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      entityType: zod.enum(["resident", "vehicle", "credential", "policy"]),
+      entityId: zod.number(),
+      entityName: zod.string(),
+      action: zod.enum([
+        "created",
+        "updated",
+        "deleted",
+        "synced",
+        "sync_failed",
+        "policy_assigned",
+        "policy_removed",
+      ]),
+      status: zod.enum(["success", "error", "info"]),
+      message: zod.string().nullish(),
+      performedBy: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  total: zod.number(),
+  page: zod.number(),
+  limit: zod.number(),
+  totalPages: zod.number(),
+});
+
+/**
+ * @summary Export audit log as CSV
+ */
+export const ExportAuditLogQueryParams = zod.object({
+  search: zod.coerce.string().optional(),
+  entityType: zod.coerce.string().optional(),
+  action: zod.coerce.string().optional(),
+  performedBy: zod.coerce.string().optional(),
+  from: zod.date().optional(),
+  to: zod.date().optional(),
+});

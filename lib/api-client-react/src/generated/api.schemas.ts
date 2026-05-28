@@ -736,7 +736,17 @@ export interface ActivityLog {
   status: ActivityLogStatus;
   /** @nullable */
   message?: string | null;
+  /** @nullable */
+  performedBy?: string | null;
   createdAt: string;
+}
+
+export interface AuditLogPage {
+  entries: ActivityLog[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface SetupStatus {
@@ -997,4 +1007,47 @@ export type GetAnomalyReportParams = {
 
 export type GetRecentActivityParams = {
   limit?: number;
+};
+
+export type GetAuditLogParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  entityType?: GetAuditLogEntityType;
+  action?: GetAuditLogAction;
+  performedBy?: string;
+  from?: string;
+  to?: string;
+};
+
+export type GetAuditLogEntityType =
+  (typeof GetAuditLogEntityType)[keyof typeof GetAuditLogEntityType];
+
+export const GetAuditLogEntityType = {
+  resident: "resident",
+  vehicle: "vehicle",
+  credential: "credential",
+  policy: "policy",
+} as const;
+
+export type GetAuditLogAction =
+  (typeof GetAuditLogAction)[keyof typeof GetAuditLogAction];
+
+export const GetAuditLogAction = {
+  created: "created",
+  updated: "updated",
+  deleted: "deleted",
+  synced: "synced",
+  sync_failed: "sync_failed",
+  policy_assigned: "policy_assigned",
+  policy_removed: "policy_removed",
+} as const;
+
+export type ExportAuditLogParams = {
+  search?: string;
+  entityType?: string;
+  action?: string;
+  performedBy?: string;
+  from?: string;
+  to?: string;
 };

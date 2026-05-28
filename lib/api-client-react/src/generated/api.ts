@@ -22,6 +22,7 @@ import type {
   ActivityLog,
   AnomalyReport,
   AssignAccessPolicyBody,
+  AuditLogPage,
   AuthUser,
   BulkDeleteResidentsBody,
   BulkDeleteResidentsResult,
@@ -37,8 +38,10 @@ import type {
   CredentialBreakdownReport,
   DashboardStats,
   ErrorResponse,
+  ExportAuditLogParams,
   GateActivityReport,
   GetAnomalyReportParams,
+  GetAuditLogParams,
   GetCredentialBreakdownReportParams,
   GetGateActivityReportParams,
   GetPeakUsageReportParams,
@@ -5443,6 +5446,194 @@ export function useGetRecentActivity<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetRecentActivityQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Full paginated audit log with filters
+ */
+export const getGetAuditLogUrl = (params?: GetAuditLogParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/activity?${stringifiedParams}`
+    : `/api/activity`;
+};
+
+export const getAuditLog = async (
+  params?: GetAuditLogParams,
+  options?: RequestInit,
+): Promise<AuditLogPage> => {
+  return customFetch<AuditLogPage>(getGetAuditLogUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAuditLogQueryKey = (params?: GetAuditLogParams) => {
+  return [`/api/activity`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetAuditLogQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuditLog>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetAuditLogParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAuditLog>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAuditLogQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditLog>>> = ({
+    signal,
+  }) => getAuditLog(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuditLog>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAuditLogQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuditLog>>
+>;
+export type GetAuditLogQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Full paginated audit log with filters
+ */
+
+export function useGetAuditLog<
+  TData = Awaited<ReturnType<typeof getAuditLog>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetAuditLogParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAuditLog>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAuditLogQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Export audit log as CSV
+ */
+export const getExportAuditLogUrl = (params?: ExportAuditLogParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/activity/export?${stringifiedParams}`
+    : `/api/activity/export`;
+};
+
+export const exportAuditLog = async (
+  params?: ExportAuditLogParams,
+  options?: RequestInit,
+): Promise<string> => {
+  return customFetch<string>(getExportAuditLogUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportAuditLogQueryKey = (params?: ExportAuditLogParams) => {
+  return [`/api/activity/export`, ...(params ? [params] : [])] as const;
+};
+
+export const getExportAuditLogQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportAuditLog>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ExportAuditLogParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportAuditLog>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getExportAuditLogQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof exportAuditLog>>> = ({
+    signal,
+  }) => exportAuditLog(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportAuditLog>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ExportAuditLogQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportAuditLog>>
+>;
+export type ExportAuditLogQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Export audit log as CSV
+ */
+
+export function useExportAuditLog<
+  TData = Awaited<ReturnType<typeof exportAuditLog>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ExportAuditLogParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportAuditLog>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getExportAuditLogQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -1553,6 +1553,102 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActivityLog"
 
+  /activity:
+    get:
+      operationId: getAuditLog
+      tags: [activity]
+      summary: Full paginated audit log with filters
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          schema:
+            type: string
+            enum: [resident, vehicle, credential, policy]
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [created, updated, deleted, synced, sync_failed, policy_assigned, policy_removed]
+        - name: performedBy
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
+
+  /activity/export:
+    get:
+      operationId: exportAuditLog
+      tags: [activity]
+      summary: Export audit log as CSV
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: performedBy
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
 components:
   schemas:
     HealthStatus:
@@ -2704,6 +2800,8 @@ components:
           enum: [success, error, info]
         message:
           type: ["string", "null"]
+        performedBy:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
@@ -2715,6 +2813,28 @@ components:
         - action
         - status
         - createdAt
+
+    AuditLogPage:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityLog"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+        - entries
+        - total
+        - page
+        - limit
+        - totalPages
 
     # ─── Auth schemas ──────────────────────────────────────────────────────────
 

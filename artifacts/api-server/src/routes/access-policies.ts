@@ -130,7 +130,7 @@ router.post("/access-policies", async (req, res): Promise<void> => {
     unifiPolicyId,
   }).returning();
 
-  await logActivity("policy", policy.id, policy.name, "created", "success");
+  await logActivity("policy", policy.id, policy.name, "created", "success", undefined, req.authUser?.username);
   res.status(201).json(policy);
 });
 
@@ -153,7 +153,7 @@ router.patch("/access-policies/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  await logActivity("policy", policy.id, policy.name, "updated", "success");
+  await logActivity("policy", policy.id, policy.name, "updated", "success", undefined, req.authUser?.username);
   res.json(policy);
 });
 
@@ -171,7 +171,7 @@ router.delete("/access-policies/:id", async (req, res): Promise<void> => {
   }
 
   await db.delete(accessPoliciesTable).where(eq(accessPoliciesTable.id, params.data.id));
-  await logActivity("policy", policy.id, policy.name, "deleted", "info");
+  await logActivity("policy", policy.id, policy.name, "deleted", "info", undefined, req.authUser?.username);
   res.sendStatus(204);
 });
 
@@ -230,7 +230,7 @@ router.post("/residents/:id/access-policies", async (req, res): Promise<void> =>
   }).returning();
 
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.id));
-  await logActivity("policy", policy.id, `${policy.name} → ${resident.firstName} ${resident.lastName}`, "policy_assigned", "success");
+  await logActivity("policy", policy.id, `${policy.name} → ${resident.firstName} ${resident.lastName}`, "policy_assigned", "success", undefined, req.authUser?.username);
 
   res.status(201).json({ id: rap.id, residentId: rap.residentId, policyId: rap.policyId, policy, assignedAt: rap.assignedAt });
 });

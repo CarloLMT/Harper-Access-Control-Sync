@@ -123,7 +123,7 @@ async function syncResidentToSite(
       unifiUserId: existing?.unifiUserId ?? null,
       firstName: resident.firstName,
       lastName: resident.lastName,
-      email: resident.email,
+      email: resident.email ?? "",
       phone: resident.phone ?? "",
       role: resident.role,
     });

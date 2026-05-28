@@ -29,6 +29,7 @@ export const activityLogsTable = pgTable("activity_logs", {
   action: activityActionEnum("action").notNull(),
   status: activityStatusEnum("status").notNull().default("info"),
   message: text("message"),
+  performedBy: text("performed_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

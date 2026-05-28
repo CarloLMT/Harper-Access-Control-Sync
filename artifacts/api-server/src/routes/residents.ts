@@ -92,6 +92,8 @@ router.post("/residents", async (req, res): Promise<void> => {
     `${resident.firstName} ${resident.lastName}`,
     "created",
     "success",
+    undefined,
+    req.authUser?.username,
   );
   res.status(201).json(resident);
 });
@@ -145,7 +147,7 @@ router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
         }
 
         await db.delete(residentsTable).where(eq(residentsTable.id, resident.id));
-        await logActivity("resident", resident.id, `${resident.firstName} ${resident.lastName}`, "deleted", "success");
+        await logActivity("resident", resident.id, `${resident.firstName} ${resident.lastName}`, "deleted", "success", undefined, req.authUser?.username);
         deleted++;
       } catch (err) {
         logger.error({ residentId: resident.id, err }, "Bulk delete: local delete failed");
@@ -231,6 +233,8 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
     `${resident.firstName} ${resident.lastName}`,
     "updated",
     "success",
+    undefined,
+    req.authUser?.username,
   );
   res.json(resident);
 });
@@ -297,6 +301,8 @@ router.delete("/residents/:id", async (req, res): Promise<void> => {
     `${resident.firstName} ${resident.lastName}`,
     "deleted",
     "info",
+    undefined,
+    req.authUser?.username,
   );
   res.sendStatus(204);
 });

@@ -49,7 +49,7 @@ router.post("/residents/:residentId/credentials", async (req, res): Promise<void
   }).returning();
 
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
-  await logActivity("credential", credential.id, `${parsed.data.type} credential (${resident.firstName} ${resident.lastName})`, "created", "success");
+  await logActivity("credential", credential.id, `${parsed.data.type} credential (${resident.firstName} ${resident.lastName})`, "created", "success", undefined, req.authUser?.username);
 
   res.status(201).json(credential);
 });
@@ -69,7 +69,7 @@ router.delete("/credentials/:id", async (req, res): Promise<void> => {
 
   await db.delete(credentialsTable).where(eq(credentialsTable.id, params.data.id));
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, credential.residentId));
-  await logActivity("credential", credential.id, `${credential.type} credential`, "deleted", "info");
+  await logActivity("credential", credential.id, `${credential.type} credential`, "deleted", "info", undefined, req.authUser?.username);
 
   res.sendStatus(204);
 });

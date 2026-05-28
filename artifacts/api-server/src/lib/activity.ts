@@ -11,7 +11,8 @@ export async function logActivity(
   entityName: string,
   action: Action,
   status: Status = "info",
-  message?: string
+  message?: string,
+  performedBy?: string,
 ): Promise<void> {
   try {
     await db.insert(activityLogsTable).values({
@@ -21,6 +22,7 @@ export async function logActivity(
       action,
       status,
       message: message ?? null,
+      performedBy: performedBy ?? null,
     });
   } catch {
     // Non-critical — don't let logging failures break the main flow

@@ -49,7 +49,7 @@ router.post("/residents/:residentId/vehicles", async (req, res): Promise<void> =
 
   // Mark resident as pending sync
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
-  await logActivity("vehicle", vehicle.id, `${parsed.data.licensePlate} (${resident.firstName} ${resident.lastName})`, "created", "success");
+  await logActivity("vehicle", vehicle.id, `${parsed.data.licensePlate} (${resident.firstName} ${resident.lastName})`, "created", "success", undefined, req.authUser?.username);
 
   res.status(201).json(vehicle);
 });
@@ -74,7 +74,7 @@ router.patch("/vehicles/:id", async (req, res): Promise<void> => {
   }
 
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, vehicle.residentId));
-  await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "updated", "success");
+  await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "updated", "success", undefined, req.authUser?.username);
 
   res.json(vehicle);
 });
@@ -94,7 +94,7 @@ router.delete("/vehicles/:id", async (req, res): Promise<void> => {
 
   await db.delete(vehiclesTable).where(eq(vehiclesTable.id, params.data.id));
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, vehicle.residentId));
-  await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "deleted", "info");
+  await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "deleted", "info", undefined, req.authUser?.username);
 
   res.sendStatus(204);
 });

@@ -22,6 +22,7 @@ import ImportPage from "@/pages/import";
 import PoolRegistration from "@/pages/pool-registration";
 import PoolRegistrations from "@/pages/pool-registrations";
 import BackupPage from "@/pages/backup";
+import AuditLog from "@/pages/audit";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -100,6 +101,9 @@ function Router() {
       </Route>
       <Route path="/backups">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <BackupPage />}
+      </Route>
+      <Route path="/audit">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <AuditLog />}
       </Route>
 
       <Route component={NotFound} />
