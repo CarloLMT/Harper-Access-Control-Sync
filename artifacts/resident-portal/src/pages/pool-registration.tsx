@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
 import { CheckCircle2, Plus, Trash2, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,8 +35,6 @@ function Field({
 }
 
 export default function PoolRegistration() {
-  const [, navigate] = useLocation();
-
   const [name, setName] = useState("");
   const [cellPhone, setCellPhone] = useState("");
   const [spouseName, setSpouseName] = useState("");
@@ -89,17 +86,6 @@ export default function PoolRegistration() {
   return (
     <div className="min-h-screen bg-muted/40 flex items-start justify-center py-10 px-4">
       <div className="w-full max-w-3xl">
-        {/* Back nav */}
-        <div className="mb-4 flex items-center gap-4 text-sm text-muted-foreground">
-          <button type="button" onClick={() => navigate("/login")} className="hover:text-foreground transition-colors">
-            ← Back to Login
-          </button>
-          <span>·</span>
-          <button type="button" onClick={() => navigate("/gate-registration")} className="hover:text-foreground transition-colors">
-            Gate Registration
-          </button>
-        </div>
-
         {done ? (
           <div className="bg-white rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
             <CheckCircle2 className="h-14 w-14 text-green-500" />
@@ -109,9 +95,6 @@ export default function PoolRegistration() {
                 Your registration has been received. Our staff will review and process your pool access request.
               </p>
             </div>
-            <Button variant="outline" className="mt-2" onClick={() => navigate("/login")}>
-              Back to Sign In
-            </Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit}>
@@ -277,12 +260,9 @@ export default function PoolRegistration() {
                 )}
 
                 {/* Actions */}
-                <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                  <Button type="submit" disabled={submitting} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white">
+                <div className="pt-2">
+                  <Button type="submit" disabled={submitting} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
                     {submitting ? "Submitting…" : "Submit Pool Registration"}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => navigate("/login")} disabled={submitting}>
-                    Back to Sign In
                   </Button>
                 </div>
               </div>
