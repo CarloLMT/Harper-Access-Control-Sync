@@ -2,7 +2,7 @@ import { db } from "@workspace/db";
 import { activityLogsTable } from "@workspace/db";
 
 type EntityType = "resident" | "vehicle" | "credential" | "policy";
-type Action = "created" | "updated" | "deleted" | "synced" | "sync_failed" | "policy_assigned" | "policy_removed";
+type Action = "created" | "updated" | "deleted" | "synced" | "sync_failed" | "policy_assigned" | "policy_removed" | "archived" | "restored";
 type Status = "success" | "error" | "info";
 
 export async function logActivity(

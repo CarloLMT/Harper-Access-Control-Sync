@@ -5,6 +5,8 @@ import {
   useDeleteResident,
   useSyncAllResidents,
   useBulkDeleteResidents,
+  useArchiveResident,
+  useRestoreResident,
   getListResidentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,8 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -36,6 +38,7 @@ export default function Residents() {
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
+  const [showArchived, setShowArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
@@ -46,14 +49,17 @@ export default function Residents() {
 
   const { data: residents, isLoading } = useListResidents({
     search: search || undefined,
-    role: role !== "all" ? (role as any) : undefined,
-    syncStatus: syncStatus !== "all" ? (syncStatus as any) : undefined,
-    hasFilter: hasFilter !== "all" ? (hasFilter as any) : undefined,
+    role: role !== "all" ? (role as "resident" | "staff" | "vendor" | "guest") : undefined,
+    syncStatus: syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
+    hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
+    archived: showArchived ? "true" : "false",
   });
 
   const deleteMutation = useDeleteResident();
   const syncAllMutation = useSyncAllResidents();
   const bulkDeleteMutation = useBulkDeleteResidents();
+  const archiveMutation = useArchiveResident();
+  const restoreMutation = useRestoreResident();
 
   const allIds = residents?.map((r) => r.id) ?? [];
   const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
@@ -86,8 +92,8 @@ export default function Residents() {
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       if (selectedId === deleteId) setSelectedId(null);
       setCheckedIds((prev) => { const n = new Set(prev); n.delete(deleteId); return n; });
-      toast({ title: "Resident deleted successfully" });
-    } catch (e) {
+      toast({ title: "Resident deleted" });
+    } catch {
       toast({ title: "Failed to delete resident", variant: "destructive" });
     } finally {
       setDeleteId(null);
@@ -105,7 +111,7 @@ export default function Residents() {
         ? `${result.deleted} deleted, ${result.failed} failed`
         : `${result.deleted} resident${result.deleted !== 1 ? "s" : ""} deleted`;
       toast({ title: msg });
-    } catch (e) {
+    } catch {
       toast({ title: "Bulk delete failed", variant: "destructive" });
     } finally {
       setShowBulkDeleteConfirm(false);
@@ -121,19 +127,40 @@ export default function Residents() {
         title: "Sync complete",
         description: `${result.succeeded ?? 0} synced, ${result.failed ?? 0} failed`,
       });
-    } catch (e) {
+    } catch {
       toast({ title: "Sync failed", variant: "destructive" });
     } finally {
       setIsSyncingAll(false);
     }
   };
 
+  const handleArchive = async (id: number) => {
+    try {
+      await archiveMutation.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      if (selectedId === id) setSelectedId(null);
+      toast({ title: "Resident archived", description: "They've been moved to the archive and won't appear in the active list." });
+    } catch {
+      toast({ title: "Failed to archive resident", variant: "destructive" });
+    }
+  };
+
+  const handleRestore = async (id: number) => {
+    try {
+      await restoreMutation.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      toast({ title: "Resident restored", description: "They've been moved back to the active residents list." });
+    } catch {
+      toast({ title: "Failed to restore resident", variant: "destructive" });
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "synced": return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300";
-      case "pending": return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300";
-      case "error": return "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300";
-      default: return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300";
+      case "synced": return "bg-green-100 text-green-800";
+      case "pending": return "bg-yellow-100 text-yellow-800";
+      case "error": return "bg-red-100 text-red-800";
+      default: return "bg-gray-100 text-gray-800";
     }
   };
 
@@ -143,24 +170,48 @@ export default function Residents() {
     <Layout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between gap-4">
-          <h1 className="text-3xl font-bold tracking-tight">Residents</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold tracking-tight">Residents</h1>
+            <div className="flex items-center rounded-lg border bg-muted p-1 gap-0.5">
+              <button
+                onClick={() => { setShowArchived(false); setCheckedIds(new Set()); }}
+                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                  !showArchived ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Active
+              </button>
+              <button
+                onClick={() => { setShowArchived(true); setCheckedIds(new Set()); }}
+                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                  showArchived ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Archived
+              </button>
+            </div>
+          </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={handleSyncAll}
-              disabled={isSyncingAll}
-              data-testid="btn-sync-all"
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${isSyncingAll ? "animate-spin" : ""}`} />
-              {isSyncingAll ? "Syncing…" : "Sync All"}
-            </Button>
-            <Link
-              href="/residents/new"
-              className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-              data-testid="btn-add-resident"
-            >
-              <Plus className="w-4 h-4 mr-2" /> Add Resident
-            </Link>
+            {!showArchived && (
+              <Button
+                variant="outline"
+                onClick={handleSyncAll}
+                disabled={isSyncingAll}
+                data-testid="btn-sync-all"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${isSyncingAll ? "animate-spin" : ""}`} />
+                {isSyncingAll ? "Syncing…" : "Sync All"}
+              </Button>
+            )}
+            {!showArchived && (
+              <Link
+                href="/residents/new"
+                className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+                data-testid="btn-add-resident"
+              >
+                <Plus className="w-4 h-4 mr-2" /> Add Resident
+              </Link>
+            )}
           </div>
         </div>
 
@@ -187,18 +238,20 @@ export default function Residents() {
               <SelectItem value="guest">Guest</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={syncStatus} onValueChange={setSyncStatus}>
-            <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-sync-filter">
-              <SelectValue placeholder="All Sync Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="synced">Synced</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="error">Error</SelectItem>
-              <SelectItem value="not_synced">Not Synced</SelectItem>
-            </SelectContent>
-          </Select>
+          {!showArchived && (
+            <Select value={syncStatus} onValueChange={setSyncStatus}>
+              <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-sync-filter">
+                <SelectValue placeholder="All Sync Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="synced">Synced</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="error">Error</SelectItem>
+                <SelectItem value="not_synced">Not Synced</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
           <Select value={hasFilter} onValueChange={setHasFilter}>
             <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-has-filter">
               <SelectValue placeholder="Any Attributes" />
@@ -221,11 +274,7 @@ export default function Residents() {
               {checkedCount} resident{checkedCount !== 1 ? "s" : ""} selected
             </span>
             <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCheckedIds(new Set())}
-              >
+              <Button variant="ghost" size="sm" onClick={() => setCheckedIds(new Set())}>
                 Clear selection
               </Button>
               <Button
@@ -239,6 +288,13 @@ export default function Residents() {
                 Delete {checkedCount} selected
               </Button>
             </div>
+          </div>
+        )}
+
+        {showArchived && (
+          <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">
+            <Archive className="w-4 h-4 shrink-0" />
+            Showing archived residents — use <strong className="mx-1">Restore</strong> to move them back to the active list.
           </div>
         )}
 
@@ -257,7 +313,7 @@ export default function Residents() {
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{showArchived ? "Archived" : "Sync Status"}</TableHead>
                 <TableHead className="w-[60px]"></TableHead>
               </TableRow>
             </TableHeader>
@@ -275,7 +331,7 @@ export default function Residents() {
               ) : residents?.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                    No residents found.
+                    {showArchived ? "No archived residents." : "No residents found."}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -289,7 +345,7 @@ export default function Residents() {
                         : selectedId === resident.id
                         ? "bg-muted/60"
                         : "hover:bg-muted/40"
-                    }`}
+                    } ${resident.archivedAt ? "opacity-75" : ""}`}
                     onClick={() => setSelectedId(resident.id)}
                   >
                     <TableCell onClick={(e) => e.stopPropagation()}>
@@ -300,20 +356,30 @@ export default function Residents() {
                       />
                     </TableCell>
                     <TableCell>
-                      <div className="font-medium">{resident.firstName} {resident.lastName}</div>
+                      <div className="font-medium flex items-center gap-2">
+                        {resident.firstName} {resident.lastName}
+                      </div>
                       <div className="text-sm text-muted-foreground">{resident.email}</div>
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary" className="capitalize">{resident.role}</Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none`}>
-                        {resident.syncStatus.replace('_', ' ')}
-                      </Badge>
-                      {resident.syncError && resident.syncStatus === "error" && (
-                        <p className="text-xs text-destructive mt-1 max-w-[150px] truncate" title={resident.syncError}>
-                          {resident.syncError}
-                        </p>
+                      {resident.archivedAt ? (
+                        <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">
+                          Archived {new Date(resident.archivedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                        </Badge>
+                      ) : (
+                        <>
+                          <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none`}>
+                            {resident.syncStatus.replace('_', ' ')}
+                          </Badge>
+                          {resident.syncError && resident.syncStatus === "error" && (
+                            <p className="text-xs text-destructive mt-1 max-w-[150px] truncate" title={resident.syncError}>
+                              {resident.syncError}
+                            </p>
+                          )}
+                        </>
                       )}
                     </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
@@ -325,9 +391,27 @@ export default function Residents() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
-                              <Edit className="h-4 w-4 mr-2" /> View & Edit
-                            </DropdownMenuItem>
+                            {!resident.archivedAt && (
+                              <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
+                                <Edit className="h-4 w-4 mr-2" /> View & Edit
+                              </DropdownMenuItem>
+                            )}
+                            {resident.archivedAt ? (
+                              <DropdownMenuItem
+                                className="cursor-pointer"
+                                onClick={() => handleRestore(resident.id)}
+                              >
+                                <ArchiveRestore className="h-4 w-4 mr-2" /> Restore
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                className="cursor-pointer text-amber-700 focus:bg-amber-50 focus:text-amber-800"
+                                onClick={() => handleArchive(resident.id)}
+                              >
+                                <Archive className="h-4 w-4 mr-2" /> Archive
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
                             <DropdownMenuItem
                               className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
                               onClick={() => setDeleteId(resident.id)}
@@ -351,9 +435,10 @@ export default function Residents() {
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogTitle>Permanently delete this resident?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. This will permanently delete the resident and revoke all physical access immediately.
+              This cannot be undone. All data will be removed and physical access revoked immediately.
+              Consider <strong>archiving</strong> instead to preserve the record.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and, inArray, sql } from "drizzle-orm";
+import { eq, ilike, or, and, inArray, sql, isNull, isNotNull } from "drizzle-orm";
 import { normalizeResidentFields } from "../lib/format";
 import {
   db,
@@ -22,6 +22,8 @@ import {
   DeleteResidentParams,
   SyncResidentParams,
   BulkDeleteResidentsBody,
+  ArchiveResidentParams,
+  RestoreResidentParams,
 } from "@workspace/api-zod";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logActivity } from "../lib/activity";
@@ -35,11 +37,17 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived } = parsed.data;
 
   let query = db.select().from(residentsTable).$dynamic();
 
   const conditions = [];
+  // Default: only active residents; pass archived="true" to see the archive
+  if (archived === "true") {
+    conditions.push(isNotNull(residentsTable.archivedAt));
+  } else {
+    conditions.push(isNull(residentsTable.archivedAt));
+  }
   if (search) {
     conditions.push(
       or(
@@ -402,6 +410,70 @@ router.post("/residents/:id/sync", async (req, res): Promise<void> => {
     syncedAt: result.syncedAt,
     siteResults: result.siteResults,
   });
+});
+
+// ─── Archive / Restore ────────────────────────────────────────────────────────
+
+router.post("/residents/:id/archive", async (req, res): Promise<void> => {
+  const params = ArchiveResidentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [resident] = await db
+    .update(residentsTable)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(residentsTable.id, params.data.id), isNull(residentsTable.archivedAt)))
+    .returning();
+
+  if (!resident) {
+    res.status(404).json({ error: "Resident not found or already archived" });
+    return;
+  }
+
+  await logActivity(
+    "resident",
+    resident.id,
+    `${resident.firstName} ${resident.lastName}`,
+    "archived",
+    "info",
+    undefined,
+    req.authUser?.displayName,
+  );
+  req.log.info({ residentId: resident.id }, "Resident archived");
+  res.json({ ok: true });
+});
+
+router.post("/residents/:id/restore", async (req, res): Promise<void> => {
+  const params = RestoreResidentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [resident] = await db
+    .update(residentsTable)
+    .set({ archivedAt: null })
+    .where(and(eq(residentsTable.id, params.data.id), isNotNull(residentsTable.archivedAt)))
+    .returning();
+
+  if (!resident) {
+    res.status(404).json({ error: "Resident not found or not archived" });
+    return;
+  }
+
+  await logActivity(
+    "resident",
+    resident.id,
+    `${resident.firstName} ${resident.lastName}`,
+    "restored",
+    "success",
+    undefined,
+    req.authUser?.displayName,
+  );
+  req.log.info({ residentId: resident.id }, "Resident restored from archive");
+  res.json({ ok: true });
 });
 
 export default router;

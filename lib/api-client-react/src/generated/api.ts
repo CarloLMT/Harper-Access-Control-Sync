@@ -21,6 +21,7 @@ import type {
   AccessPolicy,
   ActivityLog,
   AnomalyReport,
+  ArchiveResident200,
   AssignAccessPolicyBody,
   AuditLogPage,
   AuthUser,
@@ -63,6 +64,7 @@ import type {
   ResidentGroupBody,
   ResidentHistoryReport,
   ResidentSiteAccess,
+  RestoreResident200,
   SetupBody,
   SetupStatus,
   SiteConnectionTest,
@@ -1495,6 +1497,174 @@ export const useSyncResident = <
   TContext
 > => {
   return useMutation(getSyncResidentMutationOptions(options));
+};
+
+/**
+ * @summary Archive a resident (soft delete — hides from active list, preserves all data)
+ */
+export const getArchiveResidentUrl = (id: number) => {
+  return `/api/residents/${id}/archive`;
+};
+
+export const archiveResident = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ArchiveResident200> => {
+  return customFetch<ArchiveResident200>(getArchiveResidentUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getArchiveResidentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archiveResident>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof archiveResident>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["archiveResident"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof archiveResident>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return archiveResident(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ArchiveResidentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof archiveResident>>
+>;
+
+export type ArchiveResidentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Archive a resident (soft delete — hides from active list, preserves all data)
+ */
+export const useArchiveResident = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof archiveResident>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof archiveResident>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getArchiveResidentMutationOptions(options));
+};
+
+/**
+ * @summary Restore an archived resident back to active status
+ */
+export const getRestoreResidentUrl = (id: number) => {
+  return `/api/residents/${id}/restore`;
+};
+
+export const restoreResident = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RestoreResident200> => {
+  return customFetch<RestoreResident200>(getRestoreResidentUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRestoreResidentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restoreResident>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof restoreResident>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["restoreResident"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof restoreResident>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return restoreResident(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RestoreResidentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof restoreResident>>
+>;
+
+export type RestoreResidentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Restore an archived resident back to active status
+ */
+export const useRestoreResident = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restoreResident>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof restoreResident>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getRestoreResidentMutationOptions(options));
 };
 
 /**

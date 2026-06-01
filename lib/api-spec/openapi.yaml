@@ -255,6 +255,12 @@ paths:
             type: string
             enum: [has_vehicle, no_vehicle, has_ez_tag, has_toll_tag, has_credential, no_credential]
           description: Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential
+        - name: archived
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+          description: "If 'true', return only archived residents. Defaults to active (non-archived) residents."
       responses:
         "200":
           description: List of residents
@@ -407,6 +413,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SyncResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/archive:
+    post:
+      operationId: archiveResident
+      tags: [residents]
+      summary: Archive a resident (soft delete — hides from active list, preserves all data)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resident archived
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/{id}/restore:
+    post:
+      operationId: restoreResident
+      tags: [residents]
+      summary: Restore an archived resident back to active status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resident restored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
         "404":
           description: Not found
           content:
@@ -1736,6 +1800,9 @@ components:
         syncError:
           type: ["string", "null"]
         syncedAt:
+          type: ["string", "null"]
+          format: date-time
+        archivedAt:
           type: ["string", "null"]
           format: date-time
         createdAt:

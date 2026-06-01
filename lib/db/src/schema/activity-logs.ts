@@ -17,6 +17,8 @@ export const activityActionEnum = pgEnum("activity_action", [
   "sync_failed",
   "policy_assigned",
   "policy_removed",
+  "archived",
+  "restored",
 ]);
 
 export const activityStatusEnum = pgEnum("activity_status", ["success", "error", "info"]);

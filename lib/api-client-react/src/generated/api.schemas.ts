@@ -70,6 +70,8 @@ export interface Resident {
   syncError?: string | null;
   /** @nullable */
   syncedAt?: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -829,6 +831,10 @@ export type ListResidentsParams = {
    * Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential
    */
   hasFilter?: ListResidentsHasFilter;
+  /**
+   * If 'true', return only archived residents. Defaults to active (non-archived) residents.
+   */
+  archived?: ListResidentsArchived;
 };
 
 export type ListResidentsRole =
@@ -862,6 +868,22 @@ export const ListResidentsHasFilter = {
   has_credential: "has_credential",
   no_credential: "no_credential",
 } as const;
+
+export type ListResidentsArchived =
+  (typeof ListResidentsArchived)[keyof typeof ListResidentsArchived];
+
+export const ListResidentsArchived = {
+  true: "true",
+  false: "false",
+} as const;
+
+export type ArchiveResident200 = {
+  ok: boolean;
+};
+
+export type RestoreResident200 = {
+  ok: boolean;
+};
 
 export type SyncAllResidentsParams = {
   /**
