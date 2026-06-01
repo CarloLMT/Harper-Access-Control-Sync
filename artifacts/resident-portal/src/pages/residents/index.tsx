@@ -35,6 +35,7 @@ export default function Residents() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
+  const [hasFilter, setHasFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
@@ -47,6 +48,7 @@ export default function Residents() {
     search: search || undefined,
     role: role !== "all" ? (role as any) : undefined,
     syncStatus: syncStatus !== "all" ? (syncStatus as any) : undefined,
+    hasFilter: hasFilter !== "all" ? (hasFilter as any) : undefined,
   });
 
   const deleteMutation = useDeleteResident();
@@ -195,6 +197,20 @@ export default function Residents() {
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="error">Error</SelectItem>
               <SelectItem value="not_synced">Not Synced</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={hasFilter} onValueChange={setHasFilter}>
+            <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-has-filter">
+              <SelectValue placeholder="Any Attributes" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any Attributes</SelectItem>
+              <SelectItem value="has_vehicle">Has Vehicle</SelectItem>
+              <SelectItem value="no_vehicle">No Vehicle</SelectItem>
+              <SelectItem value="has_ez_tag">Has EZ Tag</SelectItem>
+              <SelectItem value="has_toll_tag">Has Toll Tag</SelectItem>
+              <SelectItem value="has_credential">Has Credential</SelectItem>
+              <SelectItem value="no_credential">No Credential</SelectItem>
             </SelectContent>
           </Select>
         </div>

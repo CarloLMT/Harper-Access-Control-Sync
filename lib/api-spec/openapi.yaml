@@ -249,6 +249,12 @@ paths:
           schema:
             type: string
             enum: [synced, pending, error, not_synced]
+        - name: hasFilter
+          in: query
+          schema:
+            type: string
+            enum: [has_vehicle, no_vehicle, has_ez_tag, has_toll_tag, has_credential, no_credential]
+          description: Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential
       responses:
         "200":
           description: List of residents

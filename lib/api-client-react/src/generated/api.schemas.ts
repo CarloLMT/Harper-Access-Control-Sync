@@ -825,6 +825,10 @@ export type ListResidentsParams = {
   search?: string;
   role?: ListResidentsRole;
   syncStatus?: ListResidentsSyncStatus;
+  /**
+   * Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential
+   */
+  hasFilter?: ListResidentsHasFilter;
 };
 
 export type ListResidentsRole =
@@ -845,6 +849,18 @@ export const ListResidentsSyncStatus = {
   pending: "pending",
   error: "error",
   not_synced: "not_synced",
+} as const;
+
+export type ListResidentsHasFilter =
+  (typeof ListResidentsHasFilter)[keyof typeof ListResidentsHasFilter];
+
+export const ListResidentsHasFilter = {
+  has_vehicle: "has_vehicle",
+  no_vehicle: "no_vehicle",
+  has_ez_tag: "has_ez_tag",
+  has_toll_tag: "has_toll_tag",
+  has_credential: "has_credential",
+  no_credential: "no_credential",
 } as const;
 
 export type SyncAllResidentsParams = {

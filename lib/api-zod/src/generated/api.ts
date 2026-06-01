@@ -119,6 +119,19 @@ export const ListResidentsQueryParams = zod.object({
     .describe("Search by name, email, phone, or unit"),
   role: zod.enum(["resident", "staff", "vendor", "guest"]).optional(),
   syncStatus: zod.enum(["synced", "pending", "error", "not_synced"]).optional(),
+  hasFilter: zod
+    .enum([
+      "has_vehicle",
+      "no_vehicle",
+      "has_ez_tag",
+      "has_toll_tag",
+      "has_credential",
+      "no_credential",
+    ])
+    .optional()
+    .describe(
+      "Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential",
+    ),
 });
 
 export const ListResidentsResponseItem = zod.object({

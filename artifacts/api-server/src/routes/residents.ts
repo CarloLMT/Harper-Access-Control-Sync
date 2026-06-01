@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and, inArray } from "drizzle-orm";
+import { eq, ilike, or, and, inArray, sql } from "drizzle-orm";
 import {
   db,
   residentsTable,
@@ -34,7 +34,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus } = parsed.data;
+  const { search, role, syncStatus, hasFilter } = parsed.data;
 
   let query = db.select().from(residentsTable).$dynamic();
 
@@ -62,6 +62,28 @@ router.get("/residents", async (req, res): Promise<void> => {
         syncStatus as "not_synced" | "pending" | "synced" | "error",
       ),
     );
+  }
+  if (hasFilter) {
+    switch (hasFilter) {
+      case "has_vehicle":
+        conditions.push(sql`exists (select 1 from vehicles where vehicles.resident_id = ${residentsTable.id})`);
+        break;
+      case "no_vehicle":
+        conditions.push(sql`not exists (select 1 from vehicles where vehicles.resident_id = ${residentsTable.id})`);
+        break;
+      case "has_ez_tag":
+        conditions.push(sql`exists (select 1 from vehicles where vehicles.resident_id = ${residentsTable.id} and vehicles.rfid_tag is not null and vehicles.rfid_tag <> '')`);
+        break;
+      case "has_toll_tag":
+        conditions.push(sql`exists (select 1 from vehicles where vehicles.resident_id = ${residentsTable.id} and vehicles.toll_tag_number is not null and vehicles.toll_tag_number <> '')`);
+        break;
+      case "has_credential":
+        conditions.push(sql`exists (select 1 from credentials where credentials.resident_id = ${residentsTable.id})`);
+        break;
+      case "no_credential":
+        conditions.push(sql`not exists (select 1 from credentials where credentials.resident_id = ${residentsTable.id})`);
+        break;
+    }
   }
 
   if (conditions.length > 0) {
