@@ -1,8 +1,40 @@
+import { useState } from "react";
 import { useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock } from "lucide-react";
+import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock, Shield, Waves, Copy, Check } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+
+function CopyLinkButton({ path, label, icon: Icon, color }: {
+  path: string; label: string; icon: React.ElementType; color: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}`;
+
+  function handleCopy() {
+    void navigator.clipboard.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-4 py-3">
+      <div className={`flex-shrink-0 rounded-md p-2 ${color}`}>
+        <Icon className="h-4 w-4 text-white" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground font-mono truncate">{url}</p>
+      </div>
+      <Button size="sm" variant="outline" onClick={handleCopy} className="flex-shrink-0 gap-1.5">
+        {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied ? "Copied!" : "Copy"}
+      </Button>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
@@ -93,6 +125,18 @@ export default function Dashboard() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Registration Links */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Resident Registration Links</CardTitle>
+            <CardDescription>Share these links with residents so they can register on their own.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <CopyLinkButton path="/gate-registration" label="Gate Access Registration" icon={Shield} color="bg-slate-600" />
+            <CopyLinkButton path="/pool-registration" label="Pool Registration" icon={Waves} color="bg-blue-600" />
+          </CardContent>
+        </Card>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
           <Card className="col-span-4">

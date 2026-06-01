@@ -95,7 +95,7 @@ export default function PoolRegistration() {
             ← Back to Login
           </button>
           <span>·</span>
-          <button type="button" onClick={() => navigate("/login?tab=gate")} className="hover:text-foreground transition-colors">
+          <button type="button" onClick={() => navigate("/gate-registration")} className="hover:text-foreground transition-colors">
             Gate Registration
           </button>
         </div>
