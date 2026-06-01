@@ -6,11 +6,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
 
+declare const __REPLIT_DOMAINS__: string;
+
 function CopyLinkButton({ path, label, icon: Icon, color }: {
   path: string; label: string; icon: React.ElementType; color: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const url = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}`;
+  const productionDomain = (typeof __REPLIT_DOMAINS__ !== "undefined" && __REPLIT_DOMAINS__)
+    ? `https://${__REPLIT_DOMAINS__.split(",")[0].trim()}`
+    : null;
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const url = `${productionDomain ?? window.location.origin}${base}${path}`;
 
   function handleCopy() {
     void navigator.clipboard.writeText(url).then(() => {
