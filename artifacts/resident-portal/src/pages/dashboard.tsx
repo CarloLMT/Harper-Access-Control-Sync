@@ -12,9 +12,12 @@ function CopyLinkButton({ path, label, icon: Icon, color }: {
   path: string; label: string; icon: React.ElementType; color: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const productionDomain = (typeof __REPLIT_DOMAINS__ !== "undefined" && __REPLIT_DOMAINS__)
-    ? `https://${__REPLIT_DOMAINS__.split(",")[0].trim()}`
-    : null;
+  const productionDomain = (() => {
+    if (typeof __REPLIT_DOMAINS__ === "undefined" || !__REPLIT_DOMAINS__) return null;
+    const domains = __REPLIT_DOMAINS__.split(",").map((d) => d.trim()).filter(Boolean);
+    const primary = domains.find((d) => d.endsWith(".replit.app")) ?? domains[0];
+    return primary ? `https://${primary}` : null;
+  })();
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   const url = `${productionDomain ?? window.location.origin}${base}${path}`;
 
