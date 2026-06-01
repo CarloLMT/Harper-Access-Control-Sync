@@ -1,0 +1,65 @@
+Enhancements and Fixes for HOA Resident Management Platform
+
+1. Add Resident Archive Feature
+
+* Add an “Archive Resident” function in the resident management module.
+* Archived residents should:
+
+  * no longer sync to UniFi Access
+  * be excluded from active resident lists
+  * retain historical records and logs
+  * remain searchable through an archived residents section
+* Add restore/unarchive capability.
+
+2. Auto-Format Resident Name and Email
+
+* Automatically normalize user input formatting during resident creation and editing.
+* Example:
+
+  * “JUAN DELA CRUZ” → “Juan Dela Cruz”
+  * “[JOHNDOE@EMAIL.COM](mailto:JOHNDOE@EMAIL.COM)” → “[johndoe@email.com](mailto:johndoe@email.com)”
+* Apply formatting consistently across:
+
+  * resident forms
+  * imports
+  * profile edits
+
+3. Support Multiple Vehicles per Resident
+
+* Add “Add Another Vehicle” option in the Create Resident form.
+* Residents should support multiple vehicle entries.
+* Each vehicle entry should include:
+
+  * plate number
+  * vehicle type
+  * model/description
+  * RFID/EZ Tag (if applicable)
+
+4. Pool Registration Improvements
+
+* Add Edit functionality for pool registrations.
+* Add Delete functionality for pool registrations.
+* Ensure changes update immediately in the UI and database.
+
+5. Auto-Select Access Policy
+
+* When creating a new resident, automatically select the default access policy.
+* Reduce manual setup steps during resident onboarding.
+
+6. Pending Registration Visibility
+
+* Newly added residents should immediately appear under “Pending Registration.”
+* This should happen automatically until onboarding/verification is completed.
+
+7. EZ Tag to UniFi NFC Mapping
+
+* Map EZ Tags to NFC Cards in UniFi Access.
+* Ensure EZ Tags function as UniFi-compatible NFC credentials.
+* Sync mappings properly during resident provisioning and updates.
+
+8. General Requirements
+
+* Preserve backward compatibility with existing residents and UniFi integrations.
+* Apply proper validation and error handling.
+* Ensure UI consistency across desktop and mobile layouts.
+* Add audit logs for archive, restore, edit, and delete actions.
