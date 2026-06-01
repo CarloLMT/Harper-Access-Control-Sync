@@ -225,7 +225,7 @@ export default function Login() {
             </button>
             <button type="button" onClick={() => switchMode("register")}
               className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${mode === "register" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              Gate Registration
+              Access Registration
             </button>
             <button type="button" onClick={() => navigate("/pool-registration")}
               className="flex-1 rounded-md py-1.5 text-sm font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5">
@@ -280,9 +280,9 @@ export default function Login() {
         {!isSetup && mode === "register" && (
           <Card>
             <CardHeader className="pb-4">
-              <CardTitle className="text-lg">Gate Access Registration</CardTitle>
+              <CardTitle className="text-lg">Access Registration</CardTitle>
               <CardDescription>
-                Submit your information to request gate access. Our staff will review and contact you.
+                Submit your information to request community access. Our staff will review and contact you.
               </CardDescription>
             </CardHeader>
             <CardContent>

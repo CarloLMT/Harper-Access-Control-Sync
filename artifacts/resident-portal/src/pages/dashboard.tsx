@@ -139,7 +139,7 @@ export default function Dashboard() {
             <CardDescription>Share these links with residents so they can register on their own.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <CopyLinkButton path="/gate-registration" label="Gate Access Registration" icon={Shield} color="bg-slate-600" />
+            <CopyLinkButton path="/access-registration" label="Access Registration" icon={Shield} color="bg-slate-600" />
             <CopyLinkButton path="/pool-registration" label="Pool Registration" icon={Waves} color="bg-blue-600" />
           </CardContent>
         </Card>

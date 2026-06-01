@@ -20,7 +20,7 @@ import BoardPortal from "@/pages/board-portal";
 import UsersPage from "@/pages/users";
 import ImportPage from "@/pages/import";
 import PoolRegistration from "@/pages/pool-registration";
-import GateRegistration from "@/pages/gate-registration";
+import AccessRegistration from "@/pages/access-registration";
 import PoolRegistrations from "@/pages/pool-registrations";
 import BackupPage from "@/pages/backup";
 import AuditLog from "@/pages/audit";
@@ -58,7 +58,8 @@ function Router() {
     <Switch>
       {/* Always accessible */}
       <Route path="/login" component={Login} />
-      <Route path="/gate-registration" component={GateRegistration} />
+      <Route path="/access-registration" component={AccessRegistration} />
+      <Route path="/gate-registration"><AuthRedirect to="/access-registration" /></Route>
       <Route path="/pool-registration" component={PoolRegistration} />
       <Route path="/reports/board" component={BoardReport} />
 
