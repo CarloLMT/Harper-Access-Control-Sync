@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock, Shield, Waves, Copy, Check } from "lucide-react";
+import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock, Shield, Waves, Copy, Check, ClipboardList, ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
@@ -126,6 +127,30 @@ export default function Dashboard() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Pending self-registrations alert */}
+        {!statsLoading && (stats?.pendingRegistrations ?? 0) > 0 && (
+          <div className="flex items-center gap-4 rounded-lg border border-amber-300 bg-amber-50 px-5 py-4">
+            <div className="flex-shrink-0 rounded-full bg-amber-100 p-2.5">
+              <ClipboardList className="h-5 w-5 text-amber-700" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-amber-900">
+                {stats!.pendingRegistrations} pending registration{stats!.pendingRegistrations !== 1 ? "s" : ""} need review
+              </p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                {stats!.pendingRegistrations === 1
+                  ? "A resident filled out the access registration form and is waiting for your approval."
+                  : `${stats!.pendingRegistrations} residents filled out the access registration form and are waiting for your approval.`}
+              </p>
+            </div>
+            <Link href="/residents" className="flex-shrink-0">
+              <Button variant="outline" className="border-amber-400 text-amber-800 hover:bg-amber-100 gap-1.5">
+                Review <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* Registration Links */}
         <Card>

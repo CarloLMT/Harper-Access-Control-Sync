@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, isNull } from "drizzle-orm";
 import { db, residentsTable, vehiclesTable, credentialsTable, residentAccessPoliciesTable, activityLogsTable } from "@workspace/db";
 import { GetRecentActivityQueryParams } from "@workspace/api-zod";
 import { sql } from "drizzle-orm";
@@ -7,7 +7,10 @@ import { sql } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/dashboard/stats", async (_req, res): Promise<void> => {
-  const residents = await db.select().from(residentsTable);
+  const residents = await db
+    .select()
+    .from(residentsTable)
+    .where(isNull(residentsTable.archivedAt));
 
   const byRole = { resident: 0, staff: 0, vendor: 0, guest: 0 };
   let synced = 0, pending = 0, error = 0;
@@ -21,6 +24,18 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
 
   const [{ count: vehicleCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(vehiclesTable);
   const [{ count: credCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(credentialsTable);
+
+  // Pending self-registrations awaiting staff review (not yet synced, not archived)
+  const [{ count: pendingRegistrations }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(residentsTable)
+    .where(
+      and(
+        eq(residentsTable.selfRegistered, true),
+        eq(residentsTable.syncStatus, "pending"),
+        isNull(residentsTable.archivedAt),
+      ),
+    );
 
   // Count residents per location based on assigned access policies
   const locationRows = await db.execute(sql`
@@ -43,6 +58,7 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
     syncedCount: synced,
     pendingSyncCount: pending,
     errorCount: error,
+    pendingRegistrations,
     byRole,
     byLocation,
   });

@@ -1805,6 +1805,8 @@ components:
         archivedAt:
           type: ["string", "null"]
           format: date-time
+        selfRegistered:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -2811,6 +2813,8 @@ components:
           type: integer
         errorCount:
           type: integer
+        pendingRegistrations:
+          type: integer
         byRole:
           type: object
           properties:
@@ -2839,6 +2843,7 @@ components:
         - syncedCount
         - pendingSyncCount
         - errorCount
+        - pendingRegistrations
         - byRole
         - byLocation
 

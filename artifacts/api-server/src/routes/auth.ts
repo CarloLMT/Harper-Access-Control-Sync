@@ -93,6 +93,7 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       role: "resident",
       source: "resisync",
       syncStatus: "pending",
+      selfRegistered: true,
       secFirstName,
       secLastName,
       secAddress,

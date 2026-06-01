@@ -160,6 +160,7 @@ export const ListResidentsResponseItem = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   archivedAt: zod.coerce.date().nullish(),
+  selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -224,6 +225,7 @@ export const GetResidentResponse = zod
     syncError: zod.string().nullish(),
     syncedAt: zod.coerce.date().nullish(),
     archivedAt: zod.coerce.date().nullish(),
+    selfRegistered: zod.boolean().optional(),
     createdAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   })
@@ -331,6 +333,7 @@ export const UpdateResidentResponse = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   archivedAt: zod.coerce.date().nullish(),
+  selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -1319,6 +1322,7 @@ export const GetDashboardStatsResponse = zod.object({
   syncedCount: zod.number(),
   pendingSyncCount: zod.number(),
   errorCount: zod.number(),
+  pendingRegistrations: zod.number(),
   byRole: zod.object({
     resident: zod.number(),
     staff: zod.number(),

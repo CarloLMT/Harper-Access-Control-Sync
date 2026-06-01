@@ -72,6 +72,7 @@ export interface Resident {
   syncedAt?: string | null;
   /** @nullable */
   archivedAt?: string | null;
+  selfRegistered?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -693,6 +694,7 @@ export interface DashboardStats {
   syncedCount: number;
   pendingSyncCount: number;
   errorCount: number;
+  pendingRegistrations: number;
   byRole: DashboardStatsByRole;
   byLocation: LocationCount[];
 }
