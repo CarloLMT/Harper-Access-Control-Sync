@@ -135,13 +135,24 @@ export default function NewResident() {
   const updateVehicle = (i: number, field: keyof VehicleEntry, value: string) =>
     setVehicles((prev) => prev.map((v, idx) => (idx === i ? { ...v, [field]: value } : v)));
 
+  const role = form.watch("role");
+
+  // Auto-select "Residents Access" policies (all of them) when the form first loads
   useEffect(() => {
     if (!allPolicies || allPolicies.length === 0 || selectedPolicyIds.length > 0) return;
-    const synced = allPolicies.filter((p) => p.unifiPolicyId);
-    if (synced.length === 0) return;
-    const def = synced.find((p) => p.name.toLowerCase().includes("residents access")) ?? synced[0];
-    setSelectedPolicyIds([def.id]);
+    const matching = allPolicies.filter((p) => p.name.toLowerCase().includes("residents access"));
+    const toSelect = matching.length > 0 ? matching : [allPolicies[0]];
+    setSelectedPolicyIds(toSelect.map((p) => p.id));
   }, [allPolicies]);
+
+  // Auto-select the group that matches the chosen role (e.g. "Residents" group for role=resident)
+  useEffect(() => {
+    if (!allGroups || allGroups.length === 0) return;
+    const roleName = role?.toLowerCase() ?? "";
+    const match = allGroups.find((g) => g.name.toLowerCase().includes(roleName));
+    if (!match) return;
+    setSelectedGroupIds((prev) => prev.includes(match.id) ? prev : [...prev, match.id]);
+  }, [role, allGroups]);
 
   const onSubmit = async (values: FormValues) => {
     setIsSubmitting(true);
