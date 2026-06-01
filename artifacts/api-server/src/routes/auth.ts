@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { and, eq, sql } from "drizzle-orm";
+import { toTitleCase, toLowerEmail } from "../lib/format";
 import {
   RunSetupBody,
   LoginBody,
@@ -54,10 +55,10 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
   const str = (key: string) =>
     typeof body[key] === "string" ? (body[key] as string).trim() : "";
 
-  const firstName = str("firstName");
-  const lastName = str("lastName");
+  const firstName = toTitleCase(str("firstName"));
+  const lastName = toTitleCase(str("lastName"));
   const address = str("address");
-  const email = str("email");
+  const email = toLowerEmail(str("email"));
   const phone = str("phone");
 
   if (!firstName || !lastName || !address || !email || !phone) {
@@ -70,10 +71,10 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
   }
 
   const sec = body["secondaryContact"] as Record<string, string> | undefined;
-  const secFirstName = sec?.["firstName"]?.trim() || null;
-  const secLastName = sec?.["lastName"]?.trim() || null;
+  const secFirstName = sec?.["firstName"] ? toTitleCase(sec["firstName"].trim()) : null;
+  const secLastName = sec?.["lastName"] ? toTitleCase(sec["lastName"].trim()) : null;
   const secAddress = sec?.["address"]?.trim() || null;
-  const secEmail = sec?.["email"]?.trim() || null;
+  const secEmail = sec?.["email"] ? toLowerEmail(sec["email"].trim()) : null;
   const secPhone = sec?.["phone"]?.trim() || null;
 
   const vehicles = Array.isArray(body["vehicles"])
@@ -91,7 +92,7 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       phone,
       role: "resident",
       source: "resisync",
-      syncStatus: "not_synced",
+      syncStatus: "pending",
       secFirstName,
       secLastName,
       secAddress,
@@ -218,6 +219,97 @@ router.get("/auth/pool-registrations", requireStaff, async (_req, res): Promise<
   }, {});
 
   res.json(registrations.map((r) => ({ ...r, persons: personsByReg[r.id] ?? [] })));
+});
+
+// PUT /auth/pool-registrations/:id — staff: update a pool registration
+router.put("/auth/pool-registrations/:id", requireStaff, async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid registration ID" });
+    return;
+  }
+
+  const body = req.body as Record<string, unknown>;
+  const str = (key: string) =>
+    typeof body[key] === "string" ? (body[key] as string).trim() : "";
+
+  const name = str("name");
+  const streetAddress = str("streetAddress");
+  const email1 = str("email1");
+
+  if (!name || !streetAddress || !email1) {
+    res.status(400).json({ error: "Name, street address, and email are required" });
+    return;
+  }
+
+  const applicantType = str("applicantType") || "resident";
+  if (!["resident", "tenant", "guest"].includes(applicantType)) {
+    res.status(400).json({ error: "Invalid applicant type" });
+    return;
+  }
+
+  const [registration] = await db
+    .update(poolRegistrationsTable)
+    .set({
+      name,
+      cellPhone: str("cellPhone") || null,
+      spouseName: str("spouseName") || null,
+      spouseCellPhone: str("spouseCellPhone") || null,
+      streetAddress,
+      otherPhone: str("otherPhone") || null,
+      email1,
+      email2: str("email2") || null,
+      applicantType,
+    })
+    .where(eq(poolRegistrationsTable.id, id))
+    .returning({ id: poolRegistrationsTable.id });
+
+  if (!registration) {
+    res.status(404).json({ error: "Registration not found" });
+    return;
+  }
+
+  await db.delete(poolAccessPersonsTable).where(eq(poolAccessPersonsTable.poolRegistrationId, id));
+
+  const persons = Array.isArray(body["poolPersons"])
+    ? (body["poolPersons"] as Array<{ name?: string; relationship?: string; age?: string }>)
+    : [];
+  const validPersons = persons.filter((p) => p.name?.trim());
+  if (validPersons.length > 0) {
+    await db.insert(poolAccessPersonsTable).values(
+      validPersons.map((p) => ({
+        poolRegistrationId: id,
+        name: (p.name ?? "").trim(),
+        relationship: p.relationship?.trim() ?? null,
+        age: p.age?.trim() ?? null,
+      })),
+    );
+  }
+
+  req.log.info({ registrationId: id }, "Pool registration updated");
+  res.json({ ok: true });
+});
+
+// DELETE /auth/pool-registrations/:id — staff: delete a pool registration
+router.delete("/auth/pool-registrations/:id", requireStaff, async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid registration ID" });
+    return;
+  }
+
+  const [deleted] = await db
+    .delete(poolRegistrationsTable)
+    .where(eq(poolRegistrationsTable.id, id))
+    .returning({ id: poolRegistrationsTable.id });
+
+  if (!deleted) {
+    res.status(404).json({ error: "Registration not found" });
+    return;
+  }
+
+  req.log.info({ registrationId: id }, "Pool registration deleted");
+  res.status(204).send();
 });
 
 // GET /auth/setup-needed — is first-run setup required?

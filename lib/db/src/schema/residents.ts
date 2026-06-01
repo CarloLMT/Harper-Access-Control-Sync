@@ -23,7 +23,7 @@ export const residentsTable = pgTable("residents", {
   secPhone: text("sec_phone"),
   source: residentSourceEnum("source").notNull().default("resisync"),
   unifiUserId: text("unifi_user_id"),
-  syncStatus: syncStatusEnum("sync_status").notNull().default("not_synced"),
+  syncStatus: syncStatusEnum("sync_status").notNull().default("pending"),
   syncError: text("sync_error"),
   syncedAt: timestamp("synced_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

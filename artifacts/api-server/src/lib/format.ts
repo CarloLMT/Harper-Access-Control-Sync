@@ -24,18 +24,18 @@ export function toLowerEmail(value: string | null | undefined): string {
  * Only normalizes keys that are present (partial-safe for PATCH).
  */
 export function normalizeResidentFields<T extends Record<string, unknown>>(data: T): T {
-  const out = { ...data };
-  const nameKeys = ["firstName", "lastName", "secFirstName", "secLastName"] as const;
-  const emailKeys = ["email", "secEmail"] as const;
+  const out: Record<string, unknown> = { ...data };
+  const nameKeys = ["firstName", "lastName", "secFirstName", "secLastName"];
+  const emailKeys = ["email", "secEmail"];
   for (const k of nameKeys) {
     if (k in out && typeof out[k] === "string") {
-      out[k] = toTitleCase(out[k] as string) as T[typeof k];
+      out[k] = toTitleCase(out[k] as string);
     }
   }
   for (const k of emailKeys) {
     if (k in out && typeof out[k] === "string") {
-      out[k] = toLowerEmail(out[k] as string) as T[typeof k];
+      out[k] = toLowerEmail(out[k] as string);
     }
   }
-  return out;
+  return out as T;
 }

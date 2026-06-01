@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, ilike, or, and, inArray, sql } from "drizzle-orm";
+import { normalizeResidentFields } from "../lib/format";
 import {
   db,
   residentsTable,
@@ -106,7 +107,7 @@ router.post("/residents", async (req, res): Promise<void> => {
     address: "",
     email: "",
     phone: "",
-    ...parsed.data,
+    ...normalizeResidentFields(parsed.data),
   }).returning();
   await logActivity(
     "resident",
@@ -240,7 +241,7 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
 
   const [resident] = await db
     .update(residentsTable)
-    .set({ ...parsed.data, syncStatus: "pending" })
+    .set({ ...normalizeResidentFields(parsed.data), syncStatus: "pending" })
     .where(eq(residentsTable.id, params.data.id))
     .returning();
 

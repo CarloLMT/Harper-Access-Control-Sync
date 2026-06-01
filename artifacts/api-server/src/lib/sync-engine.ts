@@ -10,6 +10,7 @@ import {
   residentUnifiAccountsTable,
 } from "@workspace/db";
 import { createSiteClient, isRealEmail } from "./unifi";
+import { ezTagToWiegand26Hex } from "./wiegand";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import type { Logger } from "pino";
@@ -82,7 +83,7 @@ type ResidentRow = typeof residentsTable.$inferSelect;
 async function syncResidentToSite(
   resident: ResidentRow,
   site: SiteRow,
-  vehicles: { licensePlate: string }[],
+  vehicles: { licensePlate: string; rfidTag: string | null }[],
   creds: { type: string; pinValue: string | null; nfcToken: string | null }[],
   policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
   log: Logger,
@@ -183,6 +184,22 @@ async function syncResidentToSite(
       // the Endpoint app invite manually from the UniFi dashboard for these residents.
     }
 
+    // Assign EZ Tags as Wiegand-26 NFC credentials so gate readers recognize windshield transponders.
+    for (const vehicle of vehicles) {
+      if (!vehicle.rfidTag) continue;
+      const nfcToken = ezTagToWiegand26Hex(vehicle.rfidTag);
+      if (!nfcToken) {
+        log.warn({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag }, "EZ tag Wiegand conversion failed — skipping");
+        continue;
+      }
+      try {
+        await client.assignNfcToUser(unifiUserId, nfcToken);
+      } catch (err) {
+        warnings.push(`EZ Tag NFC: ${err instanceof Error ? err.message : String(err)}`);
+        log.warn({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag, err }, "EZ tag NFC sync failed (non-fatal)");
+      }
+    }
+
     // Resolve policy IDs for this specific site by name only.
     // Each NVR has its own set of policy UUIDs — the stored unifiPolicyId belongs to
     // whichever site it was first synced from and must NOT be sent to other sites.
@@ -270,7 +287,7 @@ export async function syncResidentFull(
   }
 
   const [vehicles, creds, policyRows] = await Promise.all([
-    db.select({ licensePlate: vehiclesTable.licensePlate }).from(vehiclesTable).where(eq(vehiclesTable.residentId, residentId)),
+    db.select({ licensePlate: vehiclesTable.licensePlate, rfidTag: vehiclesTable.rfidTag }).from(vehiclesTable).where(eq(vehiclesTable.residentId, residentId)),
     db.select().from(credentialsTable).where(eq(credentialsTable.residentId, residentId)),
     db
       .select({ policy: accessPoliciesTable })

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -61,8 +61,7 @@ export default function NewResident() {
   const [credentials, setCredentials] = useState<CredentialEntry[]>([]);
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<number[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
-  const [vehicle, setVehicle] = useState<VehicleEntry | null>(null);
-  const [showVehicle, setShowVehicle] = useState(false);
+  const [vehicles, setVehicles] = useState<VehicleEntry[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [newCred, setNewCred] = useState<{ type: "pin" | "nfc" | "mobile_app"; label: string; value: string }>({
@@ -128,6 +127,22 @@ export default function NewResident() {
   const toggleGroup = (id: number) =>
     setSelectedGroupIds((prev) => prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]);
 
+  const emptyVehicle = (): VehicleEntry => ({
+    licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "",
+  });
+  const addVehicle = () => setVehicles((prev) => [...prev, emptyVehicle()]);
+  const removeVehicle = (i: number) => setVehicles((prev) => prev.filter((_, idx) => idx !== i));
+  const updateVehicle = (i: number, field: keyof VehicleEntry, value: string) =>
+    setVehicles((prev) => prev.map((v, idx) => (idx === i ? { ...v, [field]: value } : v)));
+
+  useEffect(() => {
+    if (!allPolicies || allPolicies.length === 0 || selectedPolicyIds.length > 0) return;
+    const synced = allPolicies.filter((p) => p.unifiPolicyId);
+    if (synced.length === 0) return;
+    const def = synced.find((p) => p.name.toLowerCase().includes("residents access")) ?? synced[0];
+    setSelectedPolicyIds([def.id]);
+  }, [allPolicies]);
+
   const onSubmit = async (values: FormValues) => {
     setIsSubmitting(true);
     try {
@@ -169,18 +184,19 @@ export default function NewResident() {
         tasks.push(addToGroup.mutateAsync({ id, data: { groupId } }));
       }
 
-      if (vehicle && vehicle.licensePlate) {
+      for (const v of vehicles) {
+        if (!v.licensePlate.trim()) continue;
         tasks.push(
           createVehicle.mutateAsync({
             residentId: id,
             data: {
-              licensePlate: vehicle.licensePlate,
-              make: vehicle.make || "",
-              model: vehicle.model || "",
-              color: vehicle.color || "",
-              state: vehicle.state || "",
-              rfidTag: vehicle.rfidTag || "",
-              tollTagNumber: vehicle.tollTagNumber || "",
+              licensePlate: v.licensePlate,
+              make: v.make || "",
+              model: v.model || "",
+              color: v.color || "",
+              state: v.state || "",
+              rfidTag: v.rfidTag || "",
+              tollTagNumber: v.tollTagNumber || "",
             },
           }),
         );
@@ -439,96 +455,101 @@ export default function NewResident() {
               </CardContent>
             </Card>
 
-            {/* ── Vehicle ── */}
+            {/* ── Vehicles ── */}
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2"><Car className="w-4 h-4" /> Vehicle</CardTitle>
-                  {!showVehicle && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setShowVehicle(true)} className="gap-1.5">
-                      <Plus className="w-3.5 h-3.5" /> Add Vehicle
-                    </Button>
-                  )}
+                  <CardTitle className="flex items-center gap-2"><Car className="w-4 h-4" /> Vehicles</CardTitle>
+                  <Button type="button" variant="outline" size="sm" onClick={addVehicle} className="gap-1.5">
+                    <Plus className="w-3.5 h-3.5" /> Add Vehicle
+                  </Button>
                 </div>
               </CardHeader>
-              {showVehicle && (
-                <CardContent className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <Label className="text-xs mb-1.5 block">License Plate <span className="text-destructive">*</span></Label>
-                      <Input
-                        placeholder="ABC-1234"
-                        value={vehicle?.licensePlate ?? ""}
-                        className="uppercase"
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { make: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), licensePlate: e.target.value.toUpperCase() }))}
-                      />
+              {vehicles.length > 0 && (
+                <CardContent className="space-y-4">
+                  {vehicles.map((v, i) => (
+                    <div key={i} className="border rounded-lg p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-muted-foreground">Vehicle {i + 1}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeVehicle(i)}
+                          className="h-7 px-2 text-muted-foreground hover:text-destructive"
+                        >
+                          <X className="w-3.5 h-3.5 mr-1" /> Remove
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-xs mb-1.5 block">License Plate <span className="text-destructive">*</span></Label>
+                          <Input
+                            placeholder="ABC-1234"
+                            value={v.licensePlate}
+                            className="uppercase"
+                            onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">State</Label>
+                          <Input
+                            placeholder="TX"
+                            value={v.state}
+                            onChange={(e) => updateVehicle(i, "state", e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">Make</Label>
+                          <Input
+                            placeholder="Toyota"
+                            value={v.make}
+                            onChange={(e) => updateVehicle(i, "make", e.target.value.toUpperCase())}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">Model</Label>
+                          <Input
+                            placeholder="Camry"
+                            value={v.model}
+                            onChange={(e) => updateVehicle(i, "model", e.target.value.toUpperCase())}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">Color</Label>
+                          <Input
+                            placeholder="Silver"
+                            value={v.color}
+                            onChange={(e) => updateVehicle(i, "color", e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">EZ-Tag #</Label>
+                          <Input
+                            placeholder="e.g. HCTR11342201"
+                            value={v.rfidTag}
+                            onChange={(e) => updateVehicle(i, "rfidTag", e.target.value.toUpperCase())}
+                          />
+                          {(() => {
+                            const hex = ezTagToWiegand26Hex(v.rfidTag);
+                            return hex ? (
+                              <p className="mt-1 text-xs text-muted-foreground font-mono">
+                                Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                              </p>
+                            ) : null;
+                          })()}
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">Toll Tag #</Label>
+                          <Input
+                            placeholder="Toll Tag number"
+                            value={v.tollTagNumber}
+                            onChange={(e) => updateVehicle(i, "tollTagNumber", e.target.value.toUpperCase())}
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">State</Label>
-                      <Input
-                        placeholder="TX"
-                        value={vehicle?.state ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", rfidTag: "", tollTagNumber: "" }), state: e.target.value }))}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">Make</Label>
-                      <Input
-                        placeholder="Toyota"
-                        value={vehicle?.make ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), make: e.target.value.toUpperCase() }))}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">Model</Label>
-                      <Input
-                        placeholder="Camry"
-                        value={vehicle?.model ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", color: "", state: "", rfidTag: "", tollTagNumber: "" }), model: e.target.value.toUpperCase() }))}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">Color</Label>
-                      <Input
-                        placeholder="Silver"
-                        value={vehicle?.color ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", state: "", rfidTag: "", tollTagNumber: "" }), color: e.target.value }))}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">EZ-Tag #</Label>
-                      <Input
-                        placeholder="e.g. HCTR11342201"
-                        value={vehicle?.rfidTag ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", tollTagNumber: "" }), rfidTag: e.target.value.toUpperCase() }))}
-                      />
-                      {(() => {
-                        const hex = ezTagToWiegand26Hex(vehicle?.rfidTag ?? "");
-                        return hex ? (
-                          <p className="mt-1 text-xs text-muted-foreground font-mono">
-                            Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
-                          </p>
-                        ) : null;
-                      })()}
-                    </div>
-                    <div>
-                      <Label className="text-xs mb-1.5 block">Toll Tag #</Label>
-                      <Input
-                        placeholder="Toll Tag number"
-                        value={vehicle?.tollTagNumber ?? ""}
-                        onChange={(e) => setVehicle((v) => ({ ...(v ?? { licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "" }), tollTagNumber: e.target.value.toUpperCase() }))}
-                      />
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground"
-                    onClick={() => { setShowVehicle(false); setVehicle(null); }}
-                  >
-                    <X className="w-3.5 h-3.5 mr-1" /> Remove vehicle
-                  </Button>
+                  ))}
                 </CardContent>
               )}
             </Card>
