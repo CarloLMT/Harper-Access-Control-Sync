@@ -172,7 +172,8 @@ export default function Residents() {
       setSyncAllSites(false);
       setSelectedSiteSlugs(new Set([activeSites[0]!.siteSlug]));
     } else {
-      setSyncAllSites(true);
+      // Default: show individual sites so staff explicitly choose destinations
+      setSyncAllSites(false);
       setSelectedSiteSlugs(new Set());
     }
     setShowSyncPicker(true);
