@@ -160,11 +160,32 @@ router.get("/sync/residents/progress", (_req, res): void => {
 router.post("/sync/residents", async (req, res): Promise<void> => {
   const force = req.query["force"] === "true" || req.query["force"] === "1";
 
-  const activeSites = await db
-    .select({ id: unifiSitesTable.id })
+  // Parse optional siteSlug filter — Express parses repeated params as string[]
+  const rawSlug = req.query["siteSlug"];
+  const slugFilter: string[] | null =
+    rawSlug == null ? null
+    : Array.isArray(rawSlug) ? (rawSlug as string[]).filter((s) => typeof s === "string")
+    : typeof rawSlug === "string" ? [rawSlug]
+    : null;
+
+  const allActiveSites = await db
+    .select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug })
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
-  const activeSiteIds = activeSites.map((s) => s.id);
+
+  // Validate and apply slug filter if provided
+  let filteredSites = allActiveSites;
+  if (slugFilter !== null && slugFilter.length > 0) {
+    const unknownSlugs = slugFilter.filter((sl) => !allActiveSites.some((s) => s.slug === sl));
+    if (unknownSlugs.length > 0) {
+      res.status(400).json({ error: `Unknown or inactive site slugs: ${unknownSlugs.join(", ")}` });
+      return;
+    }
+    filteredSites = allActiveSites.filter((s) => slugFilter.includes(s.slug));
+    req.log.info({ slugFilter, filteredCount: filteredSites.length }, "Bulk sync restricted to selected sites");
+  }
+
+  const activeSiteIds = filteredSites.map((s) => s.id);
 
   const allResidentIds = (await db.select({ id: residentsTable.id }).from(residentsTable)).map((r) => r.id);
 

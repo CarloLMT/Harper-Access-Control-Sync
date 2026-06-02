@@ -893,6 +893,11 @@ export type SyncAllResidentsParams = {
 
  */
   force?: boolean;
+  /**
+ * Optional list of site slugs to restrict the bulk sync to. Repeat the parameter for each site (e.g. ?siteSlug=pool-barn&siteSlug=palmetto). When omitted, all active sites are included. Returns 400 for unknown or inactive slugs.
+
+ */
+  siteSlug?: string[];
 };
 
 export type TriggerLdapRefresh200 = {

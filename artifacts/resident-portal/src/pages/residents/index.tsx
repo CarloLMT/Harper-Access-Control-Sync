@@ -3,11 +3,11 @@ import { Link } from "wouter";
 import {
   useListResidents,
   useDeleteResident,
-  useSyncAllResidents,
   useBulkDeleteResidents,
   useArchiveResident,
   useRestoreResident,
   getListResidentsQueryKey,
+  useGetSyncStatus,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -31,6 +31,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ResidentSheet } from "@/components/resident-sheet";
 
 export default function Residents() {
@@ -42,6 +50,9 @@ export default function Residents() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [showSyncPicker, setShowSyncPicker] = useState(false);
+  const [syncAllSites, setSyncAllSites] = useState(true);
+  const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const { toast } = useToast();
@@ -56,10 +67,12 @@ export default function Residents() {
   });
 
   const deleteMutation = useDeleteResident();
-  const syncAllMutation = useSyncAllResidents();
   const bulkDeleteMutation = useBulkDeleteResidents();
   const archiveMutation = useArchiveResident();
   const restoreMutation = useRestoreResident();
+
+  const { data: siteData } = useGetSyncStatus();
+  const activeSites = siteData?.sites ?? [];
 
   const allIds = residents?.map((r) => r.id) ?? [];
   const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
@@ -118,20 +131,49 @@ export default function Residents() {
     }
   };
 
-  const handleSyncAll = async () => {
+  const handleSyncAll = async (slugs?: string[]) => {
+    setShowSyncPicker(false);
     setIsSyncingAll(true);
     try {
-      const result = await syncAllMutation.mutateAsync({});
-      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({
-        title: "Sync complete",
-        description: `${result.succeeded ?? 0} synced, ${result.failed ?? 0} failed`,
-      });
+      const url = new URL("/api/sync/residents", window.location.origin);
+      if (slugs && slugs.length > 0) {
+        for (const slug of slugs) url.searchParams.append("siteSlug", slug);
+      }
+      const res = await fetch(url.toString(), { method: "POST" });
+      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string };
+      if (!res.ok) {
+        toast({ title: data.error ?? "Sync failed", variant: "destructive" });
+        return;
+      }
+      if (data.alreadySynced || data.total === 0) {
+        toast({ title: "Nothing to sync", description: "All residents are already up to date." });
+      } else {
+        queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+        const siteLabel = slugs && slugs.length > 0
+          ? slugs.length === 1
+            ? `to ${activeSites.find((s) => s.siteSlug === slugs[0])?.siteName ?? slugs[0]}`
+            : `to ${slugs.length} sites`
+          : "to all sites";
+        toast({
+          title: "Sync started",
+          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${siteLabel}`,
+        });
+      }
     } catch {
       toast({ title: "Sync failed", variant: "destructive" });
     } finally {
       setIsSyncingAll(false);
     }
+  };
+
+  const openSyncPicker = () => {
+    setSyncAllSites(true);
+    setSelectedSiteSlugs(new Set());
+    setShowSyncPicker(true);
+  };
+
+  const confirmSyncAll = () => {
+    void handleSyncAll(syncAllSites ? undefined : Array.from(selectedSiteSlugs));
   };
 
   const handleArchive = async (id: number) => {
@@ -195,7 +237,7 @@ export default function Residents() {
             {!showArchived && (
               <Button
                 variant="outline"
-                onClick={handleSyncAll}
+                onClick={openSyncPicker}
                 disabled={isSyncingAll}
                 data-testid="btn-sync-all"
               >
@@ -474,6 +516,92 @@ export default function Residents() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Site picker modal ──────────────────────────────────────────── */}
+      <Dialog open={showSyncPicker} onOpenChange={setShowSyncPicker}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Choose sync destinations</DialogTitle>
+            <DialogDescription>
+              Select which UniFi sites to push resident data to.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 py-1">
+            <label className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors">
+              <Checkbox
+                checked={syncAllSites}
+                onCheckedChange={(checked) => {
+                  setSyncAllSites(!!checked);
+                  if (checked) setSelectedSiteSlugs(new Set());
+                }}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold">All Sites</div>
+                <div className="text-xs text-muted-foreground">Push to every active UniFi site</div>
+              </div>
+            </label>
+
+            {!syncAllSites && (
+              <div className="space-y-1.5 pt-1">
+                {activeSites.length === 0 ? (
+                  <p className="text-xs text-muted-foreground px-3 py-2">No active sites configured</p>
+                ) : (
+                  activeSites.map((site) => {
+                    const checked = selectedSiteSlugs.has(site.siteSlug);
+                    return (
+                      <label
+                        key={site.siteSlug}
+                        className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(c) => {
+                            setSelectedSiteSlugs((prev) => {
+                              const next = new Set(prev);
+                              if (c) next.add(site.siteSlug);
+                              else next.delete(site.siteSlug);
+                              return next;
+                            });
+                          }}
+                        />
+                        <Server className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium">{site.siteName}</div>
+                          <div className="flex gap-2 mt-0.5">
+                            {site.pending > 0 && (
+                              <span className="text-xs text-yellow-700 dark:text-yellow-400">{site.pending} pending</span>
+                            )}
+                            {site.error > 0 && (
+                              <span className="text-xs text-destructive">{site.error} error{site.error !== 1 ? "s" : ""}</span>
+                            )}
+                            {site.pending === 0 && site.error === 0 && (
+                              <span className="text-xs text-muted-foreground">Up to date</span>
+                            )}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSyncPicker(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={confirmSyncAll}
+              disabled={!syncAllSites && selectedSiteSlugs.size === 0}
+            >
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Start Sync
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

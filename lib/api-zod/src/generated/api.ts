@@ -819,6 +819,12 @@ export const SyncAllResidentsQueryParams = zod.object({
     .describe(
       'When true, re-syncs ALL residents regardless of current sync status. Use this to recover from a situation where residents show \"Synced\" in the app but were never actually pushed to UniFi (e.g. after a fresh production deployment).\n',
     ),
+  siteSlug: zod
+    .array(zod.coerce.string())
+    .optional()
+    .describe(
+      "Optional list of site slugs to restrict the bulk sync to. Repeat the parameter for each site (e.g. ?siteSlug=pool-barn&siteSlug=palmetto). When omitted, all active sites are included. Returns 400 for unknown or inactive slugs.\n",
+    ),
 });
 
 export const SyncAllResidentsResponse = zod.object({

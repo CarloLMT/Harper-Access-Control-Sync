@@ -1046,6 +1046,19 @@ paths:
             Use this to recover from a situation where residents show "Synced" in
             the app but were never actually pushed to UniFi (e.g. after a fresh
             production deployment).
+        - in: query
+          name: siteSlug
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: >
+            Optional list of site slugs to restrict the bulk sync to. Repeat the
+            parameter for each site (e.g. ?siteSlug=pool-barn&siteSlug=palmetto).
+            When omitted, all active sites are included. Returns 400 for unknown
+            or inactive slugs.
       responses:
         "200":
           description: Bulk sync result
