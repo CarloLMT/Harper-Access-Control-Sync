@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
@@ -187,7 +187,13 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   const activeSiteIds = filteredSites.map((s) => s.id);
 
-  const allResidentIds = (await db.select({ id: residentsTable.id }).from(residentsTable)).map((r) => r.id);
+  // Only operate on non-archived residents — archived residents are never synced
+  const allResidentIds = (
+    await db
+      .select({ id: residentsTable.id })
+      .from(residentsTable)
+      .where(isNull(residentsTable.archivedAt))
+  ).map((r) => r.id);
 
   let needsSyncIds: number[];
 
@@ -267,7 +273,12 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       missingRowIds.push(...missing);
     }
 
-    needsSyncIds = [...new Set([...globalPendingIds, ...perSiteFailedIds, ...missingRowIds])];
+    // Intersect with allResidentIds (non-archived) to ensure archived residents
+    // are never queued even if their syncStatus is pending/error/not_synced
+    const activeIdSet = new Set(allResidentIds);
+    needsSyncIds = [...new Set([...globalPendingIds, ...perSiteFailedIds, ...missingRowIds])].filter(
+      (id) => activeIdSet.has(id),
+    );
   }
 
   const pendingResidents =

@@ -834,9 +834,9 @@ export type ListResidentsParams = {
    */
   hasFilter?: ListResidentsHasFilter;
   /**
-   * If 'true', return only archived residents. Defaults to active (non-archived) residents.
+   * When true, return only archived residents; when omitted/false, return only active residents
    */
-  archived?: ListResidentsArchived;
+  archived?: boolean;
   /**
    * If 'true', return only residents who self-registered via the access registration form.
    */
@@ -875,14 +875,6 @@ export const ListResidentsHasFilter = {
   no_credential: "no_credential",
 } as const;
 
-export type ListResidentsArchived =
-  (typeof ListResidentsArchived)[keyof typeof ListResidentsArchived];
-
-export const ListResidentsArchived = {
-  true: "true",
-  false: "false",
-} as const;
-
 export type ListResidentsSelfRegistered =
   (typeof ListResidentsSelfRegistered)[keyof typeof ListResidentsSelfRegistered];
 
@@ -890,14 +882,6 @@ export const ListResidentsSelfRegistered = {
   true: "true",
   false: "false",
 } as const;
-
-export type ArchiveResident200 = {
-  ok: boolean;
-};
-
-export type RestoreResident200 = {
-  ok: boolean;
-};
 
 export type SyncAllResidentsParams = {
   /**

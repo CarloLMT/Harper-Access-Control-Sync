@@ -132,11 +132,11 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential",
     ),
-  archived: zod
-    .enum(["true", "false"])
+  archived: zod.coerce
+    .boolean()
     .optional()
     .describe(
-      "If 'true', return only archived residents. Defaults to active (non-archived) residents.",
+      "When true, return only archived residents; when omitted\/false, return only active residents",
     ),
   selfRegistered: zod
     .enum(["true", "false"])
@@ -367,25 +367,67 @@ export const SyncResidentResponse = zod.object({
 });
 
 /**
- * @summary Archive a resident (soft delete — hides from active list, preserves all data)
+ * @summary Archive a resident (soft-delete — suspends UniFi access without deleting the record)
  */
 export const ArchiveResidentParams = zod.object({
   id: zod.coerce.number(),
 });
 
 export const ArchiveResidentResponse = zod.object({
-  ok: zod.boolean(),
+  id: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  unitNumber: zod.string(),
+  address: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  role: zod.enum(["resident", "staff", "vendor", "guest"]),
+  notes: zod.string().nullish(),
+  secFirstName: zod.string().nullish(),
+  secLastName: zod.string().nullish(),
+  secAddress: zod.string().nullish(),
+  secEmail: zod.string().nullish(),
+  secPhone: zod.string().nullish(),
+  unifiUserId: zod.string().nullish(),
+  syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+  syncError: zod.string().nullish(),
+  syncedAt: zod.coerce.date().nullish(),
+  archivedAt: zod.coerce.date().nullish(),
+  selfRegistered: zod.boolean().optional(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
 });
 
 /**
- * @summary Restore an archived resident back to active status
+ * @summary Restore an archived resident to active status
  */
-export const RestoreResidentParams = zod.object({
+export const UnarchiveResidentParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const RestoreResidentResponse = zod.object({
-  ok: zod.boolean(),
+export const UnarchiveResidentResponse = zod.object({
+  id: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  unitNumber: zod.string(),
+  address: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  role: zod.enum(["resident", "staff", "vendor", "guest"]),
+  notes: zod.string().nullish(),
+  secFirstName: zod.string().nullish(),
+  secLastName: zod.string().nullish(),
+  secAddress: zod.string().nullish(),
+  secEmail: zod.string().nullish(),
+  secPhone: zod.string().nullish(),
+  unifiUserId: zod.string().nullish(),
+  syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+  syncError: zod.string().nullish(),
+  syncedAt: zod.coerce.date().nullish(),
+  archivedAt: zod.coerce.date().nullish(),
+  selfRegistered: zod.boolean().optional(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
 });
 
 /**

@@ -5,7 +5,7 @@ import {
   useDeleteResident,
   useBulkDeleteResidents,
   useArchiveResident,
-  useRestoreResident,
+  useUnarchiveResident,
   getListResidentsQueryKey,
   useGetSyncStatus,
 } from "@workspace/api-client-react";
@@ -51,6 +51,7 @@ export default function Residents() {
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [archiveId, setArchiveId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [showSyncPicker, setShowSyncPicker] = useState(false);
   const [syncAllSites, setSyncAllSites] = useState(true);
@@ -63,11 +64,15 @@ export default function Residents() {
   const { data: residents, isLoading } = useListResidents({
     search: search || undefined,
     role: role !== "all" ? (role as "resident" | "staff" | "vendor" | "guest") : undefined,
-    syncStatus: syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
+    syncStatus: !showArchived && syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
     archived: showArchived ? "true" : "false",
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
   });
+
+  // Count archived residents for badge (always fetch without filters)
+  const { data: archivedResidents } = useListResidents({ archived: "true" });
+  const archivedCount = archivedResidents?.length ?? 0;
 
   // Keep URL in sync with selfRegisteredOnly filter
   useEffect(() => {
@@ -83,7 +88,7 @@ export default function Residents() {
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
   const archiveMutation = useArchiveResident();
-  const restoreMutation = useRestoreResident();
+  const unarchiveMutation = useUnarchiveResident();
 
   const { data: siteData } = useGetSyncStatus();
   const activeSites = siteData?.sites ?? [];
@@ -112,11 +117,16 @@ export default function Residents() {
     });
   };
 
+  const invalidateResidents = () => {
+    queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey({ archived: true }) });
+  };
+
   const handleDelete = async () => {
     if (!deleteId) return;
     try {
       await deleteMutation.mutateAsync({ id: deleteId });
-      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      invalidateResidents();
       if (selectedId === deleteId) setSelectedId(null);
       setCheckedIds((prev) => { const n = new Set(prev); n.delete(deleteId); return n; });
       toast({ title: "Resident deleted" });
@@ -127,11 +137,36 @@ export default function Residents() {
     }
   };
 
+  const handleArchive = async () => {
+    if (!archiveId) return;
+    try {
+      await archiveMutation.mutateAsync({ id: archiveId });
+      invalidateResidents();
+      if (selectedId === archiveId) setSelectedId(null);
+      setCheckedIds((prev) => { const n = new Set(prev); n.delete(archiveId); return n; });
+      toast({ title: "Resident archived", description: "Their UniFi access has been suspended." });
+    } catch (e) {
+      toast({ title: "Failed to archive resident", variant: "destructive" });
+    } finally {
+      setArchiveId(null);
+    }
+  };
+
+  const handleRestore = async (id: number) => {
+    try {
+      await unarchiveMutation.mutateAsync({ id });
+      invalidateResidents();
+      toast({ title: "Resident restored", description: "They have been returned to active status." });
+    } catch (e) {
+      toast({ title: "Failed to restore resident", variant: "destructive" });
+    }
+  };
+
   const handleBulkDelete = async () => {
     const ids = Array.from(checkedIds);
     try {
       const result = await bulkDeleteMutation.mutateAsync({ data: { ids } });
-      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      invalidateResidents();
       setCheckedIds(new Set());
       if (selectedId && checkedIds.has(selectedId)) setSelectedId(null);
       const msg = result.failed > 0
@@ -197,25 +232,13 @@ export default function Residents() {
     void handleSyncAll(syncAllSites ? undefined : Array.from(selectedSiteSlugs));
   };
 
-  const handleArchive = async (id: number) => {
-    try {
-      await archiveMutation.mutateAsync({ id });
-      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      if (selectedId === id) setSelectedId(null);
-      toast({ title: "Resident archived", description: "They've been moved to the archive and won't appear in the active list." });
-    } catch {
-      toast({ title: "Failed to archive resident", variant: "destructive" });
-    }
-  };
-
-  const handleRestore = async (id: number) => {
-    try {
-      await restoreMutation.mutateAsync({ id });
-      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({ title: "Resident restored", description: "They've been moved back to the active residents list." });
-    } catch {
-      toast({ title: "Failed to restore resident", variant: "destructive" });
-    }
+  const switchTab = (archived: boolean) => {
+    setShowArchived(archived);
+    setCheckedIds(new Set());
+    setSelectedId(null);
+    setSearch("");
+    setSyncStatus("all");
+    setHasFilter("all");
   };
 
   const getStatusColor = (status: string) => {
@@ -235,24 +258,16 @@ export default function Residents() {
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <div className="flex items-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight">Residents</h1>
-            <div className="flex items-center rounded-lg border bg-muted p-1 gap-0.5">
+            {archivedCount > 0 && !showArchived && (
               <button
-                onClick={() => { setShowArchived(false); setCheckedIds(new Set()); }}
-                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-                  !showArchived ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-                }`}
+                onClick={() => switchTab(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-colors"
+                title="View archived residents"
               >
-                Active
+                <Archive className="w-3 h-3" />
+                {archivedCount} archived
               </button>
-              <button
-                onClick={() => { setShowArchived(true); setCheckedIds(new Set()); }}
-                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-                  showArchived ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Archived
-              </button>
-            </div>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {!showArchived && (
@@ -276,6 +291,36 @@ export default function Residents() {
               </Link>
             )}
           </div>
+        </div>
+
+        {/* Active / Archived tabs */}
+        <div className="flex gap-1 border-b">
+          <button
+            onClick={() => switchTab(false)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              !showArchived
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Active
+          </button>
+          <button
+            onClick={() => switchTab(true)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
+              showArchived
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Archive className="w-3.5 h-3.5" />
+            Archived
+            {archivedCount > 0 && (
+              <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium">
+                {archivedCount}
+              </span>
+            )}
+          </button>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 bg-card p-4 border rounded-lg">
@@ -372,9 +417,12 @@ export default function Residents() {
         )}
 
         {showArchived && (
-          <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">
+          <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
             <Archive className="w-4 h-4 shrink-0" />
-            Showing archived residents — use <strong className="mx-1">Restore</strong> to move them back to the active list.
+            <span>
+              Archived residents are hidden from the active list and excluded from UniFi sync.
+              Restoring a resident returns them to active status.
+            </span>
           </div>
         )}
 
@@ -424,6 +472,8 @@ export default function Residents() {
                         ? "bg-destructive/5"
                         : selectedId === resident.id
                         ? "bg-muted/60"
+                        : showArchived
+                        ? "opacity-70 hover:opacity-90 hover:bg-muted/40"
                         : "hover:bg-muted/40"
                     } ${resident.archivedAt ? "opacity-75" : ""}`}
                     onClick={() => setSelectedId(resident.id)}
@@ -445,10 +495,12 @@ export default function Residents() {
                       <Badge variant="secondary" className="capitalize">{resident.role}</Badge>
                     </TableCell>
                     <TableCell>
-                      {resident.archivedAt ? (
-                        <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">
-                          Archived {new Date(resident.archivedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                        </Badge>
+                      {showArchived ? (
+                        <span className="text-xs text-muted-foreground">
+                          {resident.archivedAt
+                            ? new Date(resident.archivedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+                            : "—"}
+                        </span>
                       ) : (
                         <>
                           <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none`}>
@@ -471,22 +523,21 @@ export default function Residents() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            {!resident.archivedAt && (
-                              <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
-                                <Edit className="h-4 w-4 mr-2" /> View & Edit
-                              </DropdownMenuItem>
-                            )}
-                            {resident.archivedAt ? (
+                            <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
+                              <Edit className="h-4 w-4 mr-2" /> View & Edit
+                            </DropdownMenuItem>
+                            {showArchived ? (
                               <DropdownMenuItem
-                                className="cursor-pointer"
+                                className="cursor-pointer text-green-700 focus:bg-green-50 focus:text-green-700 dark:text-green-400 dark:focus:bg-green-900/20"
                                 onClick={() => handleRestore(resident.id)}
+                                disabled={unarchiveMutation.isPending}
                               >
                                 <ArchiveRestore className="h-4 w-4 mr-2" /> Restore
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem
-                                className="cursor-pointer text-amber-700 focus:bg-amber-50 focus:text-amber-800"
-                                onClick={() => handleArchive(resident.id)}
+                                className="cursor-pointer text-amber-700 focus:bg-amber-50 focus:text-amber-700 dark:text-amber-400 dark:focus:bg-amber-900/20"
+                                onClick={() => setArchiveId(resident.id)}
                               >
                                 <Archive className="h-4 w-4 mr-2" /> Archive
                               </DropdownMenuItem>
@@ -512,6 +563,30 @@ export default function Residents() {
 
       <ResidentSheet residentId={selectedId} onClose={() => setSelectedId(null)} />
 
+      {/* Archive confirmation dialog */}
+      <AlertDialog open={!!archiveId} onOpenChange={(open) => !open && setArchiveId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive this resident?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will suspend their UniFi access and remove them from the active list.
+              Their record and history are preserved — you can restore them at any time from the Archived tab.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleArchive}
+              className="bg-amber-600 text-white hover:bg-amber-700"
+              data-testid="btn-confirm-archive"
+            >
+              Archive Resident
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Single delete confirmation dialog */}
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

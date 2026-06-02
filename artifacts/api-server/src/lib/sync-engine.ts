@@ -273,6 +273,19 @@ export async function syncResidentFull(
     .where(eq(residentsTable.id, residentId));
   if (!resident) throw new Error(`Resident ${residentId} not found`);
 
+  // Skip archived residents — their access is suspended at the sync layer
+  if (resident.archivedAt) {
+    const syncedAt = new Date();
+    return {
+      success: false,
+      residentId,
+      unifiUserId: null,
+      message: "Resident is archived — sync skipped",
+      syncedAt,
+      siteResults: [],
+    };
+  }
+
   const allActiveSites = await db
     .select()
     .from(unifiSitesTable)

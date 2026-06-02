@@ -21,7 +21,6 @@ import type {
   AccessPolicy,
   ActivityLog,
   AnomalyReport,
-  ArchiveResident200,
   AssignAccessPolicyBody,
   AuditLogPage,
   AuthUser,
@@ -64,7 +63,6 @@ import type {
   ResidentGroupBody,
   ResidentHistoryReport,
   ResidentSiteAccess,
-  RestoreResident200,
   SetupBody,
   SetupStatus,
   SiteConnectionTest,
@@ -1500,7 +1498,7 @@ export const useSyncResident = <
 };
 
 /**
- * @summary Archive a resident (soft delete — hides from active list, preserves all data)
+ * @summary Archive a resident (soft-delete — suspends UniFi access without deleting the record)
  */
 export const getArchiveResidentUrl = (id: number) => {
   return `/api/residents/${id}/archive`;
@@ -1509,8 +1507,8 @@ export const getArchiveResidentUrl = (id: number) => {
 export const archiveResident = async (
   id: number,
   options?: RequestInit,
-): Promise<ArchiveResident200> => {
-  return customFetch<ArchiveResident200>(getArchiveResidentUrl(id), {
+): Promise<Resident> => {
+  return customFetch<Resident>(getArchiveResidentUrl(id), {
     ...options,
     method: "POST",
   });
@@ -1561,7 +1559,7 @@ export type ArchiveResidentMutationResult = NonNullable<
 export type ArchiveResidentMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Archive a resident (soft delete — hides from active list, preserves all data)
+ * @summary Archive a resident (soft-delete — suspends UniFi access without deleting the record)
  */
 export const useArchiveResident = <
   TError = ErrorType<ErrorResponse>,
@@ -1584,40 +1582,40 @@ export const useArchiveResident = <
 };
 
 /**
- * @summary Restore an archived resident back to active status
+ * @summary Restore an archived resident to active status
  */
-export const getRestoreResidentUrl = (id: number) => {
-  return `/api/residents/${id}/restore`;
+export const getUnarchiveResidentUrl = (id: number) => {
+  return `/api/residents/${id}/unarchive`;
 };
 
-export const restoreResident = async (
+export const unarchiveResident = async (
   id: number,
   options?: RequestInit,
-): Promise<RestoreResident200> => {
-  return customFetch<RestoreResident200>(getRestoreResidentUrl(id), {
+): Promise<Resident> => {
+  return customFetch<Resident>(getUnarchiveResidentUrl(id), {
     ...options,
     method: "POST",
   });
 };
 
-export const getRestoreResidentMutationOptions = <
+export const getUnarchiveResidentMutationOptions = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof restoreResident>>,
+    Awaited<ReturnType<typeof unarchiveResident>>,
     TError,
     { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof restoreResident>>,
+  Awaited<ReturnType<typeof unarchiveResident>>,
   TError,
   { id: number },
   TContext
 > => {
-  const mutationKey = ["restoreResident"];
+  const mutationKey = ["unarchiveResident"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -1627,44 +1625,44 @@ export const getRestoreResidentMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof restoreResident>>,
+    Awaited<ReturnType<typeof unarchiveResident>>,
     { id: number }
   > = (props) => {
     const { id } = props ?? {};
 
-    return restoreResident(id, requestOptions);
+    return unarchiveResident(id, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type RestoreResidentMutationResult = NonNullable<
-  Awaited<ReturnType<typeof restoreResident>>
+export type UnarchiveResidentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unarchiveResident>>
 >;
 
-export type RestoreResidentMutationError = ErrorType<ErrorResponse>;
+export type UnarchiveResidentMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Restore an archived resident back to active status
+ * @summary Restore an archived resident to active status
  */
-export const useRestoreResident = <
+export const useUnarchiveResident = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof restoreResident>>,
+    Awaited<ReturnType<typeof unarchiveResident>>,
     TError,
     { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof restoreResident>>,
+  Awaited<ReturnType<typeof unarchiveResident>>,
   TError,
   { id: number },
   TContext
 > => {
-  return useMutation(getRestoreResidentMutationOptions(options));
+  return useMutation(getUnarchiveResidentMutationOptions(options));
 };
 
 /**
