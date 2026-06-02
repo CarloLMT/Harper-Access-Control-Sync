@@ -258,8 +258,9 @@ paths:
         - name: archived
           in: query
           schema:
-            type: boolean
-          description: When true, return only archived residents; when omitted/false, return only active residents
+            type: string
+            enum: ["true", "false"]
+          description: When 'true', return only archived residents; when omitted or 'false', return only active residents
         - name: selfRegistered
           in: query
           schema:

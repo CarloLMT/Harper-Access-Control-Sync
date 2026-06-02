@@ -1,0 +1,1 @@
+- [zod-coerce-boolean-bug](zod-coerce-boolean-bug.md) — zod.coerce.boolean() treats ALL non-empty strings (including "false") as true; use string enums for query params instead

@@ -132,11 +132,11 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "Filter residents by whether they have a vehicle, EZ tag, toll tag, or credential",
     ),
-  archived: zod.coerce
-    .boolean()
+  archived: zod
+    .enum(["true", "false"])
     .optional()
     .describe(
-      "When true, return only archived residents; when omitted\/false, return only active residents",
+      "When 'true', return only archived residents; when omitted or 'false', return only active residents",
     ),
   selfRegistered: zod
     .enum(["true", "false"])

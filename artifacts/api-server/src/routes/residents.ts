@@ -43,8 +43,8 @@ router.get("/residents", async (req, res): Promise<void> => {
 
   const conditions = [];
 
-  // By default only return active (non-archived) residents; pass archived=true for the archived list
-  if (archived) {
+  // By default only return active (non-archived) residents; pass archived="true" for the archived list
+  if (archived === "true") {
     conditions.push(isNotNull(residentsTable.archivedAt));
   } else {
     conditions.push(isNull(residentsTable.archivedAt));

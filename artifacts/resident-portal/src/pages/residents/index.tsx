@@ -66,7 +66,7 @@ export default function Residents() {
     role: role !== "all" ? (role as "resident" | "staff" | "vendor" | "guest") : undefined,
     syncStatus: !showArchived && syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
-    archived: showArchived ? "true" : "false",
+    archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
   });
 
@@ -119,7 +119,7 @@ export default function Residents() {
 
   const invalidateResidents = () => {
     queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey({ archived: true }) });
+    queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey({ archived: "true" }) });
   };
 
   const handleDelete = async () => {
