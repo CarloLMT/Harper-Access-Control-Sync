@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -20,11 +21,14 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Sheet, SheetContent, SheetHeader, SheetTitle,
+} from "@/components/ui/sheet";
+import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Waves, Search, ChevronDown, ChevronRight, Users,
-  MoreHorizontal, Edit, Trash2, Plus, X,
+  Waves, Search, Users, MoreHorizontal, Edit, Trash2, Plus, X,
+  Mail, Phone, MapPin, User, Calendar,
 } from "lucide-react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -83,6 +87,76 @@ function typeBadge(type: string) {
 
 function RegistrationRow({
   reg,
+  onSelect,
+  onEdit,
+  onDelete,
+}: {
+  reg: PoolRegistration;
+  onSelect: (r: PoolRegistration) => void;
+  onEdit: (r: PoolRegistration) => void;
+  onDelete: (id: number) => void;
+}) {
+  return (
+    <TableRow
+      className="hover:bg-muted/50 cursor-pointer"
+      onClick={() => onSelect(reg)}
+    >
+      <TableCell className="font-medium">
+        {reg.name}
+        {reg.spouseName && (
+          <span className="block text-xs text-muted-foreground">+ {reg.spouseName}</span>
+        )}
+      </TableCell>
+      <TableCell className="text-sm">
+        <div>{reg.email1}</div>
+        {reg.email2 && <div className="text-muted-foreground text-xs">{reg.email2}</div>}
+      </TableCell>
+      <TableCell className="text-sm text-muted-foreground">{reg.streetAddress}</TableCell>
+      <TableCell>
+        {reg.cellPhone && <span className="text-xs text-muted-foreground">{reg.cellPhone}</span>}
+      </TableCell>
+      <TableCell>{typeBadge(reg.applicantType)}</TableCell>
+      <TableCell className="text-center">
+        {reg.persons.length > 0 ? (
+          <Badge variant="secondary" className="gap-1">
+            <Users className="h-3 w-3" />
+            {reg.persons.length}
+          </Badge>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+      </TableCell>
+      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+        {new Date(reg.createdAt).toLocaleDateString(undefined, {
+          year: "numeric", month: "short", day: "numeric",
+        })}
+      </TableCell>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8">
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem className="cursor-pointer" onClick={() => onEdit(reg)}>
+              <Edit className="h-4 w-4 mr-2" /> Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+              onClick={() => onDelete(reg.id)}
+            >
+              <Trash2 className="h-4 w-4 mr-2" /> Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function RegistrationDetail({
+  reg,
   onEdit,
   onDelete,
 }: {
@@ -90,108 +164,128 @@ function RegistrationRow({
   onEdit: (r: PoolRegistration) => void;
   onDelete: (id: number) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const hasPeople = reg.persons.length > 0;
-
   return (
-    <>
-      <TableRow className="hover:bg-muted/50">
-        <TableCell className="w-8 cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {hasPeople ? (
-            expanded
-              ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
-              : <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <span className="w-4 block" />
-          )}
-        </TableCell>
-        <TableCell className="font-medium cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {reg.name}
-          {reg.spouseName && (
-            <span className="block text-xs text-muted-foreground">+ {reg.spouseName}</span>
-          )}
-        </TableCell>
-        <TableCell className="text-sm cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          <div>{reg.email1}</div>
-          {reg.email2 && <div className="text-muted-foreground text-xs">{reg.email2}</div>}
-        </TableCell>
-        <TableCell className="text-sm text-muted-foreground cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {reg.streetAddress}
-        </TableCell>
-        <TableCell className="cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {reg.cellPhone && <span className="text-xs text-muted-foreground">{reg.cellPhone}</span>}
-        </TableCell>
-        <TableCell className="cursor-pointer" onClick={() => setExpanded((v) => !v)}>
+    <div className="flex flex-col h-full">
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+        {/* Type + date */}
+        <div className="flex items-center justify-between">
           {typeBadge(reg.applicantType)}
-        </TableCell>
-        <TableCell className="text-center cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {hasPeople ? (
-            <Badge variant="secondary" className="gap-1">
-              <Users className="h-3 w-3" />
-              {reg.persons.length}
-            </Badge>
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          )}
-        </TableCell>
-        <TableCell className="text-xs text-muted-foreground whitespace-nowrap cursor-pointer" onClick={() => setExpanded((v) => !v)}>
-          {new Date(reg.createdAt).toLocaleDateString(undefined, {
-            year: "numeric", month: "short", day: "numeric",
-          })}
-        </TableCell>
-        <TableCell onClick={(e) => e.stopPropagation()}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem className="cursor-pointer" onClick={() => onEdit(reg)}>
-                <Edit className="h-4 w-4 mr-2" /> Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                onClick={() => onDelete(reg.id)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" /> Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </TableCell>
-      </TableRow>
+          <span className="text-xs text-muted-foreground flex items-center gap-1">
+            <Calendar className="h-3.5 w-3.5" />
+            Submitted {new Date(reg.createdAt).toLocaleDateString(undefined, {
+              year: "numeric", month: "long", day: "numeric",
+            })}
+          </span>
+        </div>
 
-      {expanded && hasPeople && (
-        <TableRow className="bg-muted/20 hover:bg-muted/20">
-          <TableCell />
-          <TableCell colSpan={8} className="pb-4 pt-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-              Registered Persons for Pool Access
-            </p>
-            <div className="rounded-md border bg-white overflow-hidden">
+        <Separator />
+
+        {/* Primary applicant */}
+        <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Primary Applicant</p>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm">
+              <User className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span className="font-medium">{reg.name}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span>{reg.email1}</span>
+            </div>
+            {reg.email2 && (
+              <div className="flex items-center gap-2 text-sm">
+                <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-muted-foreground">{reg.email2}</span>
+              </div>
+            )}
+            {reg.cellPhone && (
+              <div className="flex items-center gap-2 text-sm">
+                <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span>{reg.cellPhone}</span>
+              </div>
+            )}
+            {reg.otherPhone && (
+              <div className="flex items-center gap-2 text-sm">
+                <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-muted-foreground">{reg.otherPhone} (other)</span>
+              </div>
+            )}
+            <div className="flex items-center gap-2 text-sm">
+              <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span>{reg.streetAddress}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Spouse / co-applicant */}
+        {reg.spouseName && (
+          <>
+            <Separator />
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Spouse / Co-Applicant</p>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <User className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <span className="font-medium">{reg.spouseName}</span>
+                </div>
+                {reg.spouseCellPhone && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span>{reg.spouseCellPhone}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Pool persons */}
+        <Separator />
+        <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Registered Pool Persons ({reg.persons.length})
+          </p>
+          {reg.persons.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No persons registered.</p>
+          ) : (
+            <div className="rounded-md border overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr>
-                    <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Name</th>
-                    <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Relationship</th>
-                    <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Age</th>
+                    <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Name</th>
+                    <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Relationship</th>
+                    <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">Age</th>
                   </tr>
                 </thead>
                 <tbody>
                   {reg.persons.map((p) => (
                     <tr key={p.id} className="border-t">
-                      <td className="px-4 py-2">{p.name}</td>
-                      <td className="px-4 py-2 text-muted-foreground">{p.relationship ?? "—"}</td>
-                      <td className="px-4 py-2 text-muted-foreground">{p.age ?? "—"}</td>
+                      <td className="px-3 py-2 font-medium">{p.name}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{p.relationship ?? "—"}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{p.age ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </TableCell>
-        </TableRow>
-      )}
-    </>
+          )}
+        </div>
+      </div>
+
+      {/* Sticky footer actions */}
+      <div className="border-t px-6 py-4 flex gap-2 bg-background">
+        <Button className="flex-1" variant="outline" onClick={() => onEdit(reg)}>
+          <Edit className="h-4 w-4 mr-2" /> Edit
+        </Button>
+        <Button
+          variant="outline"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+          onClick={() => onDelete(reg.id)}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -201,6 +295,7 @@ export default function PoolRegistrations() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
 
+  const [selectedReg, setSelectedReg] = useState<PoolRegistration | null>(null);
   const [editReg, setEditReg] = useState<PoolRegistration | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
@@ -261,10 +356,15 @@ export default function PoolRegistrations() {
         const err = await res.json().catch(() => ({})) as { error?: string };
         throw new Error(err.error ?? "Failed to update");
       }
+      return res.json() as Promise<PoolRegistration>;
     },
-    onSuccess: () => {
+    onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       setEditReg(null);
+      // Keep the sheet open with fresh data
+      if (selectedReg && selectedReg.id === updated.id) {
+        setSelectedReg(updated);
+      }
       toast({ title: "Registration updated" });
     },
     onError: (err: Error) => {
@@ -283,6 +383,7 @@ export default function PoolRegistrations() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       setDeleteId(null);
+      setSelectedReg(null);
       toast({ title: "Registration deleted" });
     },
     onError: () => {
@@ -347,7 +448,6 @@ export default function PoolRegistrations() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8" />
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Address</TableHead>
@@ -362,14 +462,14 @@ export default function PoolRegistrations() {
                 {isLoading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
-                      {Array.from({ length: 9 }).map((_, j) => (
+                      {Array.from({ length: 8 }).map((_, j) => (
                         <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                       ))}
                     </TableRow>
                   ))
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-12 text-muted-foreground">
+                    <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                       {search ? "No registrations match your search." : "No pool registrations submitted yet."}
                     </TableCell>
                   </TableRow>
@@ -378,6 +478,7 @@ export default function PoolRegistrations() {
                     <RegistrationRow
                       key={reg.id}
                       reg={reg}
+                      onSelect={setSelectedReg}
                       onEdit={openEdit}
                       onDelete={setDeleteId}
                     />
@@ -388,6 +489,25 @@ export default function PoolRegistrations() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Detail Sheet ── */}
+      <Sheet open={!!selectedReg} onOpenChange={(open) => !open && setSelectedReg(null)}>
+        <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
+          <SheetHeader className="px-6 py-4 border-b">
+            <SheetTitle className="text-lg">{selectedReg?.name}</SheetTitle>
+            {selectedReg?.spouseName && (
+              <p className="text-sm text-muted-foreground">+ {selectedReg.spouseName}</p>
+            )}
+          </SheetHeader>
+          {selectedReg && (
+            <RegistrationDetail
+              reg={selectedReg}
+              onEdit={(r) => { openEdit(r); }}
+              onDelete={(id) => setDeleteId(id)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* ── Edit Dialog ── */}
       <Dialog open={!!editReg} onOpenChange={(open) => !open && setEditReg(null)}>
