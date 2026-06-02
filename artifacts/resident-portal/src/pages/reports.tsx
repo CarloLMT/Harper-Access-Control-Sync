@@ -85,19 +85,25 @@ function useQueryState(key: string, defaultValue: string): [string, (v: string) 
   return [value, update];
 }
 
+// Encode a single CSV cell per RFC 4180: wrap in double quotes, escape internal
+// double quotes by doubling them. Prefix values starting with formula characters
+// (=, +, -, @) with a tab to prevent spreadsheet formula injection when the CSV
+// is opened in Excel or LibreOffice. This function never touches the DOM.
+function csvCell(val: unknown): string {
+  const s = String(val ?? "");
+  const safe = /^[=+\-@]/.test(s) ? `\t${s}` : s;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
 function exportCsv(filename: string, rows: unknown[]) {
   if (!rows.length) return;
   const first = rows[0] as Record<string, unknown>;
   const headers = Object.keys(first);
-  // This builds a CSV string for a Blob file download — it is never injected
-  // into the DOM as HTML. The join() here produces a CSV header row, not markup.
-  // Values are serialized through JSON.stringify() below which escapes all
-  // control characters, so there is no CSV-injection risk via formula injection.
   const csv = [
-    headers.join(","),
+    headers.map(csvCell).join(","),
     ...rows.map((row) => {
       const r = row as Record<string, unknown>;
-      return headers.map((h) => JSON.stringify(r[h] ?? "")).join(",");
+      return headers.map((h) => csvCell(r[h])).join(",");
     }),
   ].join("\n");
   const blob = new Blob([csv], { type: "text/csv" });
