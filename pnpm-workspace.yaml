@@ -159,11 +159,12 @@ overrides:
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
   esbuild: "0.27.3"
   # Security: bump transitive deps with known CVEs to patched versions
+  # Note: yaml is intentionally omitted — yaml@2.8.2 (Vite's peer) already has the fix
+  # (CVE affects yaml < 2.8.1 only); overriding it breaks Vite's pnpm store path.
   fast-uri: "^3.1.2"
   path-to-regexp: "^8.4.0"
   lodash: "^4.18.0"
   picomatch: "^4.0.4"
   brace-expansion: "^2.0.3"
   qs: "^6.15.2"
-  yaml: "^2.8.3"
   postcss: "^8.5.10"
