@@ -37,7 +37,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered } = parsed.data;
 
   let query = db.select().from(residentsTable).$dynamic();
 
@@ -93,6 +93,9 @@ router.get("/residents", async (req, res): Promise<void> => {
         conditions.push(sql`not exists (select 1 from credentials where credentials.resident_id = ${residentsTable.id})`);
         break;
     }
+  }
+  if (selfRegistered === "true") {
+    conditions.push(eq(residentsTable.selfRegistered, true));
   }
 
   if (conditions.length > 0) {

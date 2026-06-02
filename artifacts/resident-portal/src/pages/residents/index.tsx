@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import {
   useListResidents,
@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -42,11 +42,13 @@ import {
 import { ResidentSheet } from "@/components/resident-sheet";
 
 export default function Residents() {
+  const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState(false);
+  const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
@@ -64,7 +66,19 @@ export default function Residents() {
     syncStatus: syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
     archived: showArchived ? "true" : "false",
+    selfRegistered: selfRegisteredOnly ? "true" : undefined,
   });
+
+  // Keep URL in sync with selfRegisteredOnly filter
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (selfRegisteredOnly) {
+      url.searchParams.set("selfRegistered", "true");
+    } else {
+      url.searchParams.delete("selfRegistered");
+    }
+    window.history.replaceState(null, "", url.toString());
+  }, [selfRegisteredOnly]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -316,6 +330,23 @@ export default function Residents() {
             </SelectContent>
           </Select>
         </div>
+
+        {selfRegisteredOnly && (
+          <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+            <ClipboardList className="h-4 w-4 text-amber-700 shrink-0" />
+            <p className="flex-1 text-sm font-medium text-amber-900">
+              Showing only pending access registration submissions
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-amber-700 hover:bg-amber-100 hover:text-amber-900"
+              onClick={() => setSelfRegisteredOnly(false)}
+            >
+              <X className="h-3.5 w-3.5 mr-1" /> Clear
+            </Button>
+          </div>
+        )}
 
         {checkedCount > 0 && (
           <div className="flex items-center justify-between bg-destructive/5 border border-destructive/20 rounded-lg px-4 py-3">

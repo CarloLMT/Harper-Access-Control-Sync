@@ -837,6 +837,10 @@ export type ListResidentsParams = {
    * If 'true', return only archived residents. Defaults to active (non-archived) residents.
    */
   archived?: ListResidentsArchived;
+  /**
+   * If 'true', return only residents who self-registered via the access registration form.
+   */
+  selfRegistered?: ListResidentsSelfRegistered;
 };
 
 export type ListResidentsRole =
@@ -875,6 +879,14 @@ export type ListResidentsArchived =
   (typeof ListResidentsArchived)[keyof typeof ListResidentsArchived];
 
 export const ListResidentsArchived = {
+  true: "true",
+  false: "false",
+} as const;
+
+export type ListResidentsSelfRegistered =
+  (typeof ListResidentsSelfRegistered)[keyof typeof ListResidentsSelfRegistered];
+
+export const ListResidentsSelfRegistered = {
   true: "true",
   false: "false",
 } as const;

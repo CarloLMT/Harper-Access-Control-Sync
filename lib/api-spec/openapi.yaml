@@ -261,6 +261,12 @@ paths:
             type: string
             enum: ["true", "false"]
           description: "If 'true', return only archived residents. Defaults to active (non-archived) residents."
+        - name: selfRegistered
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+          description: "If 'true', return only residents who self-registered via the access registration form."
       responses:
         "200":
           description: List of residents

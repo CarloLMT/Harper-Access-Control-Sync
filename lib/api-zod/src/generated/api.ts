@@ -138,6 +138,12 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "If 'true', return only archived residents. Defaults to active (non-archived) residents.",
     ),
+  selfRegistered: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "If 'true', return only residents who self-registered via the access registration form.",
+    ),
 });
 
 export const ListResidentsResponseItem = zod.object({
