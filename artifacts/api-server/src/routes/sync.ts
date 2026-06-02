@@ -28,13 +28,13 @@ let activeJob: BulkSyncJob | null = null;
 
 type ResidentRow = typeof residentsTable.$inferSelect;
 
-async function runBulkSyncBackground(jobId: string, residents: ResidentRow[]): Promise<void> {
+async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], siteIds?: number[]): Promise<void> {
   const BATCH_SIZE = 5; // conservative — each resident makes many UniFi API calls through ngrok
   for (let i = 0; i < residents.length; i += BATCH_SIZE) {
     if (!activeJob || activeJob.id !== jobId) break; // job was superseded
     const batch = residents.slice(i, i + BATCH_SIZE);
     const results = await Promise.allSettled(
-      batch.map((r) => syncResidentFull(r.id, logger)),
+      batch.map((r) => syncResidentFull(r.id, logger, siteIds)),
     );
     for (let j = 0; j < results.length; j++) {
       if (!activeJob || activeJob.id !== jobId) break;
@@ -299,11 +299,14 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     running: true,
   };
 
-  req.log.info({ jobId, total: pendingResidents.length, force }, "Bulk sync job started");
+  req.log.info({ jobId, total: pendingResidents.length, force, slugFilter }, "Bulk sync job started");
   res.json({ jobId, total: pendingResidents.length, running: true });
 
+  // Thread the site filter so each resident only syncs to the chosen sites
+  const siteIdsFilter = slugFilter !== null && slugFilter.length > 0 ? activeSiteIds : undefined;
+
   // Fire-and-forget — never awaited so the HTTP response is already sent
-  runBulkSyncBackground(jobId, pendingResidents).catch((err) => {
+  runBulkSyncBackground(jobId, pendingResidents, siteIdsFilter).catch((err) => {
     logger.error({ err, jobId }, "Bulk sync background job crashed");
     if (activeJob?.id === jobId) {
       activeJob.running = false;

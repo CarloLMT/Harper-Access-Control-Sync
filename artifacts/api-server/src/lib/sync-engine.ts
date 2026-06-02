@@ -265,6 +265,7 @@ async function syncResidentToSite(
 export async function syncResidentFull(
   residentId: number,
   log: Logger = rootLogger,
+  siteIds?: number[],
 ): Promise<ResidentSyncResult> {
   const [resident] = await db
     .select()
@@ -272,18 +273,27 @@ export async function syncResidentFull(
     .where(eq(residentsTable.id, residentId));
   if (!resident) throw new Error(`Resident ${residentId} not found`);
 
-  const sites = await db
+  const allActiveSites = await db
     .select()
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
 
-  if (sites.length === 0) {
+  // When siteIds is provided, restrict fan-out to only those sites
+  const targetSites =
+    siteIds && siteIds.length > 0
+      ? allActiveSites.filter((s) => siteIds.includes(s.id))
+      : allActiveSites;
+
+  if (targetSites.length === 0) {
     const syncedAt = new Date();
+    const msg = siteIds && siteIds.length > 0
+      ? "None of the requested sites are active"
+      : "No active UniFi sites configured";
     await db
       .update(residentsTable)
-      .set({ syncStatus: "error", syncError: "No active UniFi sites configured", syncedAt })
+      .set({ syncStatus: "error", syncError: msg, syncedAt })
       .where(eq(residentsTable.id, residentId));
-    return { success: false, residentId, unifiUserId: null, message: "No active UniFi sites configured", syncedAt, siteResults: [] };
+    return { success: false, residentId, unifiUserId: null, message: msg, syncedAt, siteResults: [] };
   }
 
   const [vehicles, creds, policyRows] = await Promise.all([
@@ -299,14 +309,14 @@ export async function syncResidentFull(
   // Mark resident as pending before parallel fan-out
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, residentId));
 
-  // ── Parallel fan-out ───────────────────────────────────────────────────────
+  // ── Parallel fan-out — restricted to targetSites ───────────────────────────
   const settled = await Promise.allSettled(
-    sites.map((site) => syncResidentToSite(resident, site, vehicles, creds, policyRows, log)),
+    targetSites.map((site) => syncResidentToSite(resident, site, vehicles, creds, policyRows, log)),
   );
 
   const siteResults: SiteSyncOutcome[] = settled.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
-    const site = sites[i];
+    const site = targetSites[i]!;
     const errMsg = r.reason instanceof Error ? r.reason.message : String(r.reason);
     upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((err) =>
       log.warn({ err }, "failed to record site sync error in DB"),
@@ -347,8 +357,8 @@ export async function syncResidentFull(
     unifiUserId: primaryUnifiUserId,
     message:
       failWarnings.length > 0
-        ? `Synced to ${successes.length}/${sites.length} site(s) (${failWarnings.join("; ")})`
-        : `Resident synced to ${sites.length} UniFi site(s)`,
+        ? `Synced to ${successes.length}/${targetSites.length} site(s) (${failWarnings.join("; ")})`
+        : `Resident synced to ${targetSites.length} UniFi site(s)`,
     syncedAt,
     siteResults,
   };

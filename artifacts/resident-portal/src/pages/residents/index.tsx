@@ -167,8 +167,14 @@ export default function Residents() {
   };
 
   const openSyncPicker = () => {
-    setSyncAllSites(true);
-    setSelectedSiteSlugs(new Set());
+    if (activeSites.length === 1) {
+      // Single site — pre-select it so staff just click confirm
+      setSyncAllSites(false);
+      setSelectedSiteSlugs(new Set([activeSites[0]!.siteSlug]));
+    } else {
+      setSyncAllSites(true);
+      setSelectedSiteSlugs(new Set());
+    }
     setShowSyncPicker(true);
   };
 
@@ -523,40 +529,50 @@ export default function Residents() {
           <DialogHeader>
             <DialogTitle>Choose sync destinations</DialogTitle>
             <DialogDescription>
-              Select which UniFi sites to push resident data to.
+              {activeSites.length === 1
+                ? "Confirm syncing resident data to the configured UniFi site."
+                : "Select which UniFi sites to push resident data to."}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2 py-1">
-            <label className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors">
-              <Checkbox
-                checked={syncAllSites}
-                onCheckedChange={(checked) => {
-                  setSyncAllSites(!!checked);
-                  if (checked) setSelectedSiteSlugs(new Set());
-                }}
-              />
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">All Sites</div>
-                <div className="text-xs text-muted-foreground">Push to every active UniFi site</div>
-              </div>
-            </label>
+            {/* "All Sites" toggle — hidden when only one site is configured */}
+            {activeSites.length !== 1 && (
+              <label className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors">
+                <Checkbox
+                  checked={syncAllSites}
+                  onCheckedChange={(checked) => {
+                    setSyncAllSites(!!checked);
+                    if (checked) setSelectedSiteSlugs(new Set());
+                  }}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold">All Sites</div>
+                  <div className="text-xs text-muted-foreground">Push to every active UniFi site</div>
+                </div>
+              </label>
+            )}
 
-            {!syncAllSites && (
+            {/* Individual site list — shown when "All Sites" is unchecked, or always for single-site */}
+            {(!syncAllSites || activeSites.length === 1) && (
               <div className="space-y-1.5 pt-1">
                 {activeSites.length === 0 ? (
                   <p className="text-xs text-muted-foreground px-3 py-2">No active sites configured</p>
                 ) : (
                   activeSites.map((site) => {
                     const checked = selectedSiteSlugs.has(site.siteSlug);
+                    const isSingleSite = activeSites.length === 1;
                     return (
                       <label
                         key={site.siteSlug}
-                        className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50 transition-colors"
+                        className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${
+                          isSingleSite ? "cursor-default" : "cursor-pointer hover:bg-muted/50"
+                        }`}
                       >
                         <Checkbox
                           checked={checked}
-                          onCheckedChange={(c) => {
+                          disabled={isSingleSite}
+                          onCheckedChange={isSingleSite ? undefined : (c) => {
                             setSelectedSiteSlugs((prev) => {
                               const next = new Set(prev);
                               if (c) next.add(site.siteSlug);
@@ -568,14 +584,17 @@ export default function Residents() {
                         <Server className="w-4 h-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium">{site.siteName}</div>
-                          <div className="flex gap-2 mt-0.5">
+                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
+                            {!site.tokenConfigured && (
+                              <span className="text-xs text-amber-700 dark:text-amber-400">No token configured</span>
+                            )}
                             {site.pending > 0 && (
                               <span className="text-xs text-yellow-700 dark:text-yellow-400">{site.pending} pending</span>
                             )}
                             {site.error > 0 && (
                               <span className="text-xs text-destructive">{site.error} error{site.error !== 1 ? "s" : ""}</span>
                             )}
-                            {site.pending === 0 && site.error === 0 && (
+                            {site.tokenConfigured && site.pending === 0 && site.error === 0 && (
                               <span className="text-xs text-muted-foreground">Up to date</span>
                             )}
                           </div>
