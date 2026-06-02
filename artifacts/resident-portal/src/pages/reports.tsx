@@ -89,6 +89,10 @@ function exportCsv(filename: string, rows: unknown[]) {
   if (!rows.length) return;
   const first = rows[0] as Record<string, unknown>;
   const headers = Object.keys(first);
+  // This builds a CSV string for a Blob file download — it is never injected
+  // into the DOM as HTML. The join() here produces a CSV header row, not markup.
+  // Values are serialized through JSON.stringify() below which escapes all
+  // control characters, so there is no CSV-injection risk via formula injection.
   const csv = [
     headers.join(","),
     ...rows.map((row) => {

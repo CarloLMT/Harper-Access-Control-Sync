@@ -18,6 +18,9 @@ function getPort(): number {
   return parts.length > 1 ? parseInt(parts[1], 10) : 443;
 }
 
+// The UniFi controller presents a self-signed certificate that Node.js would
+// reject by default. This agent scopes the bypass to UniFi API calls only —
+// it does NOT set NODE_TLS_REJECT_UNAUTHORIZED globally.
 const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 
 // ─── Raw HTTP request to bridge ───────────────────────────────────────────────

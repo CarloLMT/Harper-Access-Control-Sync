@@ -69,12 +69,23 @@ router.get("/reports/gate-activity", async (req, res): Promise<void> => {
     return;
   }
 
-  // validated by Zod enum — safe to embed as SQL literal
-  const gran = granularity === "month" ? "month" : granularity === "week" ? "week" : "day";
+  // granularity is a Zod-validated enum ("day"|"week"|"month"). PostgreSQL's
+  // date_trunc() requires a string literal as its first argument — it cannot be
+  // passed as a query parameter. Use a static lookup map so no user-supplied
+  // string ever reaches sql.raw(); only one of three pre-defined literals can
+  // appear in the generated SQL.
+  const GRAN_SQL = {
+    day:   sql.raw("'day'"),
+    week:  sql.raw("'week'"),
+    month: sql.raw("'month'"),
+  } as const;
+  type Gran = keyof typeof GRAN_SQL;
+  const gran: Gran = granularity === "month" ? "month" : granularity === "week" ? "week" : "day";
+  const granSql = GRAN_SQL[gran];
 
   const rows = await db
     .select({
-      date: sql<string>`TO_CHAR(date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp}), 'YYYY-MM-DD')`,
+      date: sql<string>`TO_CHAR(date_trunc(${granSql}, ${accessEventsTable.eventTimestamp}), 'YYYY-MM-DD')`,
       doorName: sql<string>`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
       entries: sql<number>`COUNT(*) FILTER (WHERE ${accessEventsTable.outcome} = 'granted')::int`,
       // exits require a dedicated exit reader on the door — currently 0 unless hardware supports it
@@ -85,10 +96,10 @@ router.get("/reports/gate-activity", async (req, res): Promise<void> => {
     .from(accessEventsTable)
     .where(and(...filters.conditions))
     .groupBy(
-      sql`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})`,
+      sql`date_trunc(${granSql}, ${accessEventsTable.eventTimestamp})`,
       sql`COALESCE(${accessEventsTable.doorName}, 'Unknown')`,
     )
-    .orderBy(sql`date_trunc(${sql.raw(`'${gran}'`)}, ${accessEventsTable.eventTimestamp})`);
+    .orderBy(sql`date_trunc(${granSql}, ${accessEventsTable.eventTimestamp})`);
 
   res.json({ rows });
 });
