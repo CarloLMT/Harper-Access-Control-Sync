@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -14,9 +15,6 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-} from "@/components/ui/dialog";
-import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -27,19 +25,17 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Ticket, Search, MoreHorizontal, Plus, Trash2, Edit, CheckCircle2, Clock, CircleDot, XCircle, AlertTriangle, ChevronDown,
+  Ticket, Search, MoreHorizontal, Plus, Trash2, Edit, CheckCircle2, Clock, CircleDot, XCircle, AlertTriangle,
 } from "lucide-react";
 import {
   useListTickets,
-  useCreateTicket,
   useUpdateTicket,
   useDeleteTicket,
   getListTicketsQueryKey,
 } from "@workspace/api-client-react";
-import type { Ticket as TicketType, CreateTicketBody, UpdateTicketBody } from "@workspace/api-client-react";
+import type { Ticket as TicketType, UpdateTicketBody } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/contexts/auth-context";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
   open: { label: "Open", color: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300", icon: CircleDot },
@@ -60,16 +56,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   access_issue: "Access Issue",
   general_support: "General Support",
   other: "Other",
-};
-
-const EMPTY_FORM: CreateTicketBody = {
-  title: "",
-  description: "",
-  category: "general_support",
-  priority: "medium",
-  residentName: "",
-  unitNumber: "",
-  notes: "",
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -98,18 +84,15 @@ export default function TicketsPage() {
   const [filterPriority, setFilterPriority] = useState("all");
   const [filterCategory, setFilterCategory] = useState("all");
 
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [form, setForm] = useState<CreateTicketBody>(EMPTY_FORM);
-
   const [selectedTicket, setSelectedTicket] = useState<TicketType | null>(null);
   const [editForm, setEditForm] = useState<UpdateTicketBody>({});
   const [isEditing, setIsEditing] = useState(false);
 
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
+  const [, navigate] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
 
   const { data: tickets, isLoading } = useListTickets({
     search: search || undefined,
@@ -121,20 +104,6 @@ export default function TicketsPage() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
   };
-
-  const createMutation = useCreateTicket({
-    mutation: {
-      onSuccess: () => {
-        invalidate();
-        setShowCreateDialog(false);
-        setForm(EMPTY_FORM);
-        toast({ title: "Ticket created", description: "The ticket has been submitted." });
-      },
-      onError: () => {
-        toast({ title: "Failed to create ticket", variant: "destructive" });
-      },
-    },
-  });
 
   const updateMutation = useUpdateTicket({
     mutation: {
@@ -163,11 +132,6 @@ export default function TicketsPage() {
       },
     },
   });
-
-  const handleCreate = () => {
-    if (!form.title.trim() || !form.description.trim()) return;
-    createMutation.mutate({ data: form });
-  };
 
   const handleUpdate = () => {
     if (!selectedTicket) return;
@@ -218,7 +182,7 @@ export default function TicketsPage() {
               Track and manage maintenance, access, and support requests
             </p>
           </div>
-          <Button onClick={() => { setForm(EMPTY_FORM); setShowCreateDialog(true); }}>
+          <Button onClick={() => navigate("/tickets/new")}>
             <Plus className="h-4 w-4 mr-2" />
             New Ticket
           </Button>
@@ -415,96 +379,6 @@ export default function TicketsPage() {
           </Table>
         </div>
       </div>
-
-      {/* ── Create Ticket Dialog ── */}
-      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>New Support Ticket</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Title <span className="text-destructive">*</span></Label>
-              <Input
-                placeholder="Brief summary of the issue"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Category <span className="text-destructive">*</span></Label>
-                <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v as CreateTicketBody["category"] })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="maintenance">Maintenance</SelectItem>
-                    <SelectItem value="access_issue">Access Issue</SelectItem>
-                    <SelectItem value="general_support">General Support</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Priority</Label>
-                <Select value={form.priority ?? "medium"} onValueChange={(v) => setForm({ ...form, priority: v as CreateTicketBody["priority"] })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="urgent">Urgent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Description <span className="text-destructive">*</span></Label>
-              <Textarea
-                placeholder="Describe the issue in detail…"
-                rows={4}
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Resident Name</Label>
-                <Input
-                  placeholder="Optional"
-                  value={form.residentName ?? ""}
-                  onChange={(e) => setForm({ ...form, residentName: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Unit Number</Label>
-                <Input
-                  placeholder="Optional"
-                  value={form.unitNumber ?? ""}
-                  onChange={(e) => setForm({ ...form, unitNumber: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Internal Notes</Label>
-              <Textarea
-                placeholder="Any internal notes for staff…"
-                rows={2}
-                value={form.notes ?? ""}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowCreateDialog(false)}>Cancel</Button>
-            <Button
-              onClick={handleCreate}
-              disabled={!form.title.trim() || !form.description.trim() || createMutation.isPending}
-            >
-              {createMutation.isPending ? "Submitting…" : "Submit Ticket"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* ── Ticket Detail Sheet ── */}
       <Sheet open={!!selectedTicket} onOpenChange={(open) => { if (!open) { setSelectedTicket(null); setIsEditing(false); } }}>
