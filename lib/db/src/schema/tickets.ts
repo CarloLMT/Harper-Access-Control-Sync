@@ -37,6 +37,7 @@ export const ticketsTable = pgTable("tickets", {
   assignedTo: text("assigned_to"),
   notes: text("notes"),
   createdBy: text("created_by"),
+  erpTicketNumber: text("erp_ticket_number"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),

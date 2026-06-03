@@ -1535,6 +1535,10 @@ export const ListTicketsResponseItem = zod.object({
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
   resolvedAt: zod.coerce.date().nullish(),
+  erpTicketNumber: zod
+    .string()
+    .nullish()
+    .describe("Ticket number returned by the external ERP after submission"),
 });
 export const ListTicketsResponse = zod.array(ListTicketsResponseItem);
 
@@ -1585,6 +1589,10 @@ export const GetTicketResponse = zod.object({
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
   resolvedAt: zod.coerce.date().nullish(),
+  erpTicketNumber: zod
+    .string()
+    .nullish()
+    .describe("Ticket number returned by the external ERP after submission"),
 });
 
 /**
@@ -1630,6 +1638,10 @@ export const UpdateTicketResponse = zod.object({
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
   resolvedAt: zod.coerce.date().nullish(),
+  erpTicketNumber: zod
+    .string()
+    .nullish()
+    .describe("Ticket number returned by the external ERP after submission"),
 });
 
 /**

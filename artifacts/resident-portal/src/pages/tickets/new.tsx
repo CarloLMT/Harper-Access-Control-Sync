@@ -33,9 +33,24 @@ export default function NewTicketPage() {
 
   const createMutation = useCreateTicket({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (data) => {
         queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-        toast({ title: "Ticket created", description: "The ticket has been submitted." });
+        const erp = (data as any).erpTicketNumber as string | null | undefined;
+        const erpErr = (data as any).erpError as string | null | undefined;
+        if (erp) {
+          toast({
+            title: "Ticket submitted",
+            description: `ERP ticket #${erp} has been created.`,
+          });
+        } else if (erpErr) {
+          toast({
+            title: "Ticket saved — ERP sync failed",
+            description: erpErr,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Ticket created", description: "The ticket has been submitted." });
+        }
         navigate("/tickets");
       },
       onError: () => {

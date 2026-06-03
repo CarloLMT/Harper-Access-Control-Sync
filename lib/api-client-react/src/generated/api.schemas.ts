@@ -58,6 +58,8 @@ export interface Ticket {
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string | null;
+  /** Ticket number returned by the external ERP after submission */
+  erpTicketNumber?: string | null;
 }
 
 export type CreateTicketBodyCategory =

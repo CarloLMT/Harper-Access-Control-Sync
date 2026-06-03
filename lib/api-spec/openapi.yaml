@@ -1923,6 +1923,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        erpTicketNumber:
+          type: string
+          nullable: true
+          description: Ticket number returned by the external ERP after submission
       required:
         - id
         - title

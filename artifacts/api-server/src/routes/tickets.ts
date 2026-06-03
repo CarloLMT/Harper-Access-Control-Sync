@@ -9,6 +9,7 @@ import {
   UpdateTicketBody,
   DeleteTicketParams,
 } from "@workspace/api-zod";
+import { submitTicketToERP, mapPriority } from "../lib/lmt";
 
 const router: IRouter = Router();
 
@@ -60,7 +61,28 @@ router.post("/tickets", async (req, res): Promise<void> => {
     .values({ ...parsed.data, createdBy })
     .returning();
 
-  res.status(201).json(ticket);
+  let erpTicketNumber: string | null = null;
+  let erpError: string | null = null;
+
+  try {
+    const erp = await submitTicketToERP({
+      clientName: parsed.data.residentName?.trim() || createdBy,
+      subject: parsed.data.title,
+      description: parsed.data.description || undefined,
+      priority: mapPriority(parsed.data.priority),
+    });
+    erpTicketNumber = erp.ticketNumber;
+
+    await db
+      .update(ticketsTable)
+      .set({ erpTicketNumber })
+      .where(eq(ticketsTable.id, ticket.id));
+  } catch (err) {
+    req.log.warn({ err }, "ERP ticket submission failed — local ticket still saved");
+    erpError = err instanceof Error ? err.message : "ERP submission failed";
+  }
+
+  res.status(201).json({ ...ticket, erpTicketNumber, erpError });
 });
 
 router.get("/tickets/:id", async (req, res): Promise<void> => {
