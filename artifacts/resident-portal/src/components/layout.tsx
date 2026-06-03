@@ -12,6 +12,7 @@ import {
   Waves,
   Database,
   ClipboardList,
+  Ticket,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -32,6 +33,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/audit", label: "Audit Log", icon: ClipboardList },
+    { href: "/tickets", label: "Tickets", icon: Ticket },
     { href: "/pool-registrations", label: "Pool Registrations", icon: Waves },
     { href: "/import", label: "Import from UniFi", icon: Download },
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },

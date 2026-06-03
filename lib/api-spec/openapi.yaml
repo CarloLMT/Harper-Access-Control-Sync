@@ -30,6 +30,8 @@ tags:
     description: Dashboard and analytics
   - name: auth
     description: Authentication, session management, and portal user management
+  - name: tickets
+    description: Support ticket management
 
 paths:
   /healthz:
@@ -1730,6 +1732,133 @@ paths:
               schema:
                 type: string
 
+  /api/tickets:
+    get:
+      tags: [tickets]
+      summary: List all tickets
+      operationId: listTickets
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, in_progress, resolved, closed]
+          description: Filter by status
+        - name: priority
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, urgent]
+          description: Filter by priority
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [maintenance, access_issue, general_support, other]
+          description: Filter by category
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by title, description, resident name, or unit
+      responses:
+        "200":
+          description: List of tickets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ticket"
+    post:
+      tags: [tickets]
+      summary: Create a new ticket
+      operationId: createTicket
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTicketBody"
+      responses:
+        "201":
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /api/tickets/{id}:
+    get:
+      tags: [tickets]
+      summary: Get a ticket by ID
+      operationId: getTicket
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "404":
+          description: Not found
+    patch:
+      tags: [tickets]
+      summary: Update a ticket
+      operationId: updateTicket
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTicketBody"
+      responses:
+        "200":
+          description: Updated ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "404":
+          description: Not found
+    delete:
+      tags: [tickets]
+      summary: Delete a ticket
+      operationId: deleteTicket
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
 components:
   schemas:
     HealthStatus:
@@ -1747,6 +1876,124 @@ components:
           type: string
       required:
         - error
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [maintenance, access_issue, general_support, other]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        status:
+          type: string
+          enum: [open, in_progress, resolved, closed]
+        residentId:
+          type: integer
+          nullable: true
+        residentName:
+          type: string
+          nullable: true
+        unitNumber:
+          type: string
+          nullable: true
+        assignedTo:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - id
+        - title
+        - description
+        - category
+        - priority
+        - status
+        - createdAt
+        - updatedAt
+
+    CreateTicketBody:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [maintenance, access_issue, general_support, other]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        residentId:
+          type: integer
+          nullable: true
+        residentName:
+          type: string
+          nullable: true
+        unitNumber:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+      required:
+        - title
+        - description
+        - category
+
+    UpdateTicketBody:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [maintenance, access_issue, general_support, other]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        status:
+          type: string
+          enum: [open, in_progress, resolved, closed]
+        residentId:
+          type: integer
+          nullable: true
+        residentName:
+          type: string
+          nullable: true
+        unitNumber:
+          type: string
+          nullable: true
+        assignedTo:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
 
     BulkDeleteResidentsBody:
       type: object

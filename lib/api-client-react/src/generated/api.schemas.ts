@@ -13,6 +13,127 @@ export interface ErrorResponse {
   error: string;
 }
 
+export type TicketCategory =
+  (typeof TicketCategory)[keyof typeof TicketCategory];
+
+export const TicketCategory = {
+  maintenance: "maintenance",
+  access_issue: "access_issue",
+  general_support: "general_support",
+  other: "other",
+} as const;
+
+export type TicketPriority =
+  (typeof TicketPriority)[keyof typeof TicketPriority];
+
+export const TicketPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
+
+export const TicketStatus = {
+  open: "open",
+  in_progress: "in_progress",
+  resolved: "resolved",
+  closed: "closed",
+} as const;
+
+export interface Ticket {
+  id: number;
+  title: string;
+  description: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  residentId?: number | null;
+  residentName?: string | null;
+  unitNumber?: string | null;
+  assignedTo?: string | null;
+  notes?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+}
+
+export type CreateTicketBodyCategory =
+  (typeof CreateTicketBodyCategory)[keyof typeof CreateTicketBodyCategory];
+
+export const CreateTicketBodyCategory = {
+  maintenance: "maintenance",
+  access_issue: "access_issue",
+  general_support: "general_support",
+  other: "other",
+} as const;
+
+export type CreateTicketBodyPriority =
+  (typeof CreateTicketBodyPriority)[keyof typeof CreateTicketBodyPriority];
+
+export const CreateTicketBodyPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export interface CreateTicketBody {
+  title: string;
+  description: string;
+  category: CreateTicketBodyCategory;
+  priority?: CreateTicketBodyPriority;
+  residentId?: number | null;
+  residentName?: string | null;
+  unitNumber?: string | null;
+  notes?: string | null;
+}
+
+export type UpdateTicketBodyCategory =
+  (typeof UpdateTicketBodyCategory)[keyof typeof UpdateTicketBodyCategory];
+
+export const UpdateTicketBodyCategory = {
+  maintenance: "maintenance",
+  access_issue: "access_issue",
+  general_support: "general_support",
+  other: "other",
+} as const;
+
+export type UpdateTicketBodyPriority =
+  (typeof UpdateTicketBodyPriority)[keyof typeof UpdateTicketBodyPriority];
+
+export const UpdateTicketBodyPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export type UpdateTicketBodyStatus =
+  (typeof UpdateTicketBodyStatus)[keyof typeof UpdateTicketBodyStatus];
+
+export const UpdateTicketBodyStatus = {
+  open: "open",
+  in_progress: "in_progress",
+  resolved: "resolved",
+  closed: "closed",
+} as const;
+
+export interface UpdateTicketBody {
+  title?: string;
+  description?: string;
+  category?: UpdateTicketBodyCategory;
+  priority?: UpdateTicketBodyPriority;
+  status?: UpdateTicketBodyStatus;
+  residentId?: number | null;
+  residentName?: string | null;
+  unitNumber?: string | null;
+  assignedTo?: string | null;
+  notes?: string | null;
+}
+
 export interface BulkDeleteResidentsBody {
   /** @minItems 1 */
   ids: number[];
@@ -1100,3 +1221,52 @@ export type ExportAuditLogParams = {
   from?: string;
   to?: string;
 };
+
+export type ListTicketsParams = {
+  /**
+   * Filter by status
+   */
+  status?: ListTicketsStatus;
+  /**
+   * Filter by priority
+   */
+  priority?: ListTicketsPriority;
+  /**
+   * Filter by category
+   */
+  category?: ListTicketsCategory;
+  /**
+   * Search by title, description, resident name, or unit
+   */
+  search?: string;
+};
+
+export type ListTicketsStatus =
+  (typeof ListTicketsStatus)[keyof typeof ListTicketsStatus];
+
+export const ListTicketsStatus = {
+  open: "open",
+  in_progress: "in_progress",
+  resolved: "resolved",
+  closed: "closed",
+} as const;
+
+export type ListTicketsPriority =
+  (typeof ListTicketsPriority)[keyof typeof ListTicketsPriority];
+
+export const ListTicketsPriority = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export type ListTicketsCategory =
+  (typeof ListTicketsCategory)[keyof typeof ListTicketsCategory];
+
+export const ListTicketsCategory = {
+  maintenance: "maintenance",
+  access_issue: "access_issue",
+  general_support: "general_support",
+  other: "other",
+} as const;

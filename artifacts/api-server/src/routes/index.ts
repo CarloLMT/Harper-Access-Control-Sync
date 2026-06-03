@@ -15,6 +15,7 @@ import importRouter from "./import";
 import groupsRouter from "./groups";
 import backupRouter from "./backup";
 import activityRouter from "./activity";
+import ticketsRouter from "./tickets";
 
 const router: IRouter = Router();
 
@@ -42,5 +43,6 @@ router.use(requireStaff, importRouter);
 router.use(requireStaff, groupsRouter);
 router.use(requireStaff, backupRouter);
 router.use(activityRouter);
+router.use(requireStaff, ticketsRouter);
 
 export default router;

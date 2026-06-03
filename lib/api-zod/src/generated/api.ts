@@ -1491,3 +1491,150 @@ export const ExportAuditLogQueryParams = zod.object({
   from: zod.date().optional(),
   to: zod.date().optional(),
 });
+
+/**
+ * @summary List all tickets
+ */
+export const ListTicketsQueryParams = zod.object({
+  status: zod
+    .enum(["open", "in_progress", "resolved", "closed"])
+    .optional()
+    .describe("Filter by status"),
+  priority: zod
+    .enum(["low", "medium", "high", "urgent"])
+    .optional()
+    .describe("Filter by priority"),
+  category: zod
+    .enum(["maintenance", "access_issue", "general_support", "other"])
+    .optional()
+    .describe("Filter by category"),
+  search: zod.coerce
+    .string()
+    .optional()
+    .describe("Search by title, description, resident name, or unit"),
+});
+
+export const ListTicketsResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  category: zod.enum([
+    "maintenance",
+    "access_issue",
+    "general_support",
+    "other",
+  ]),
+  priority: zod.enum(["low", "medium", "high", "urgent"]),
+  status: zod.enum(["open", "in_progress", "resolved", "closed"]),
+  residentId: zod.number().nullish(),
+  residentName: zod.string().nullish(),
+  unitNumber: zod.string().nullish(),
+  assignedTo: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  resolvedAt: zod.coerce.date().nullish(),
+});
+export const ListTicketsResponse = zod.array(ListTicketsResponseItem);
+
+/**
+ * @summary Create a new ticket
+ */
+export const CreateTicketBody = zod.object({
+  title: zod.string(),
+  description: zod.string(),
+  category: zod.enum([
+    "maintenance",
+    "access_issue",
+    "general_support",
+    "other",
+  ]),
+  priority: zod.enum(["low", "medium", "high", "urgent"]).optional(),
+  residentId: zod.number().nullish(),
+  residentName: zod.string().nullish(),
+  unitNumber: zod.string().nullish(),
+  notes: zod.string().nullish(),
+});
+
+/**
+ * @summary Get a ticket by ID
+ */
+export const GetTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetTicketResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  category: zod.enum([
+    "maintenance",
+    "access_issue",
+    "general_support",
+    "other",
+  ]),
+  priority: zod.enum(["low", "medium", "high", "urgent"]),
+  status: zod.enum(["open", "in_progress", "resolved", "closed"]),
+  residentId: zod.number().nullish(),
+  residentName: zod.string().nullish(),
+  unitNumber: zod.string().nullish(),
+  assignedTo: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  resolvedAt: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Update a ticket
+ */
+export const UpdateTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateTicketBody = zod.object({
+  title: zod.string().optional(),
+  description: zod.string().optional(),
+  category: zod
+    .enum(["maintenance", "access_issue", "general_support", "other"])
+    .optional(),
+  priority: zod.enum(["low", "medium", "high", "urgent"]).optional(),
+  status: zod.enum(["open", "in_progress", "resolved", "closed"]).optional(),
+  residentId: zod.number().nullish(),
+  residentName: zod.string().nullish(),
+  unitNumber: zod.string().nullish(),
+  assignedTo: zod.string().nullish(),
+  notes: zod.string().nullish(),
+});
+
+export const UpdateTicketResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  category: zod.enum([
+    "maintenance",
+    "access_issue",
+    "general_support",
+    "other",
+  ]),
+  priority: zod.enum(["low", "medium", "high", "urgent"]),
+  status: zod.enum(["open", "in_progress", "resolved", "closed"]),
+  residentId: zod.number().nullish(),
+  residentName: zod.string().nullish(),
+  unitNumber: zod.string().nullish(),
+  assignedTo: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdBy: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  resolvedAt: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Delete a ticket
+ */
+export const DeleteTicketParams = zod.object({
+  id: zod.coerce.number(),
+});
