@@ -55,7 +55,7 @@ function Field({
 type Step = "access" | "pool-rules" | "pool-waiver" | "pool" | "done";
 
 /* ── Signature Pad ────────────────────────────────────────────── */
-function SignaturePad({ onSigned, onCleared }: { onSigned: () => void; onCleared: () => void }) {
+function SignaturePad({ onSigned, onCleared, onDataURL }: { onSigned: () => void; onCleared: () => void; onDataURL?: (url: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const hasMark = useRef(false);
@@ -98,7 +98,12 @@ function SignaturePad({ onSigned, onCleared }: { onSigned: () => void; onCleared
     }
   }, [onSigned]);
 
-  const onPointerUp = useCallback(() => { drawing.current = false; }, []);
+  const onPointerUp = useCallback(() => {
+    drawing.current = false;
+    if (hasMark.current && canvasRef.current && onDataURL) {
+      onDataURL(canvasRef.current.toDataURL("image/png"));
+    }
+  }, [onDataURL]);
 
   const clear = useCallback(() => {
     const canvas = canvasRef.current;
@@ -166,6 +171,7 @@ export default function AmenitiesRegistration() {
   const [waiverInitials, setWaiverInitials] = useState("");
   const [inPerson, setInPerson] = useState(false);
   const [waiverSigned, setWaiverSigned] = useState(false);
+  const [waiverSignatureData, setWaiverSignatureData] = useState("");
 
   /* ── Step 1: Access Registration ─────────────────────────────── */
   const [firstName, setFirstName] = useState("");
@@ -257,7 +263,19 @@ export default function AmenitiesRegistration() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ name: poolName, cellPhone, spouseName, spouseCellPhone, streetAddress, otherPhone, email1, email2, applicantType, poolPersons }),
+        body: JSON.stringify({
+        name: poolName, cellPhone, spouseName, spouseCellPhone, streetAddress, otherPhone, email1, email2, applicantType, poolPersons,
+        waiverSignature: waiverSignatureData,
+        waiverSignedName: waiverName,
+        waiverSignedDate: waiverDate,
+        waiverSignedAddress: waiverAddress,
+        waiverMinorNames,
+        waiverMinorRelationship,
+        waiverInitials,
+        waiverInPerson: inPerson,
+        waiverWitnessName,
+        waiverWitnessTitle,
+      }),
       });
       const data = await res.json() as { ok?: boolean; error?: string };
       if (!res.ok) { setPoolError(data.error ?? "Submission failed. Please try again."); return; }
@@ -660,7 +678,8 @@ export default function AmenitiesRegistration() {
               <div className="space-y-4 border-t pt-5">
                 <SignaturePad
                   onSigned={() => setWaiverSigned(true)}
-                  onCleared={() => setWaiverSigned(false)}
+                  onCleared={() => { setWaiverSigned(false); setWaiverSignatureData(""); }}
+                  onDataURL={(url) => setWaiverSignatureData(url)}
                 />
                 <p className="font-bold text-base">X</p>
                 <div className="grid grid-cols-2 gap-4">

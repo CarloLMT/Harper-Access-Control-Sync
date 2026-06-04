@@ -166,6 +166,8 @@ router.post("/auth/pool-registration", async (req, res): Promise<void> => {
     return;
   }
 
+  const waiverSignature = typeof body["waiverSignature"] === "string" ? body["waiverSignature"] : null;
+
   const [registration] = await db
     .insert(poolRegistrationsTable)
     .values({
@@ -178,6 +180,16 @@ router.post("/auth/pool-registration", async (req, res): Promise<void> => {
       email1,
       email2: str("email2") || null,
       applicantType,
+      waiverSignature,
+      waiverSignedName: str("waiverSignedName") || null,
+      waiverSignedDate: str("waiverSignedDate") || null,
+      waiverSignedAddress: str("waiverSignedAddress") || null,
+      waiverMinorNames: str("waiverMinorNames") || null,
+      waiverMinorRelationship: str("waiverMinorRelationship") || null,
+      waiverInitials: str("waiverInitials") || null,
+      waiverInPerson: body["waiverInPerson"] === true,
+      waiverWitnessName: str("waiverWitnessName") || null,
+      waiverWitnessTitle: str("waiverWitnessTitle") || null,
     })
     .returning({ id: poolRegistrationsTable.id });
 

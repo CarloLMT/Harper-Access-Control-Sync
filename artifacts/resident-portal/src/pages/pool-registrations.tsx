@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Waves, Search, Users, MoreHorizontal, Edit, Trash2, Plus, X,
-  Mail, Phone, MapPin, User, Calendar,
+  Mail, Phone, MapPin, User, Calendar, Printer,
 } from "lucide-react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -54,6 +54,16 @@ interface PoolRegistration {
   applicantType: string;
   createdAt: string;
   persons: PoolPerson[];
+  waiverSignature: string | null;
+  waiverSignedName: string | null;
+  waiverSignedDate: string | null;
+  waiverSignedAddress: string | null;
+  waiverMinorNames: string | null;
+  waiverMinorRelationship: string | null;
+  waiverInitials: string | null;
+  waiverInPerson: boolean;
+  waiverWitnessName: string | null;
+  waiverWitnessTitle: string | null;
 }
 
 interface EditPersonEntry {
@@ -153,6 +163,99 @@ function RegistrationRow({
       </TableCell>
     </TableRow>
   );
+}
+
+function printWaiver(reg: PoolRegistration) {
+  const w = window.open("", "_blank", "width=820,height=1000,scrollbars=yes");
+  if (!w) return;
+  const sigHtml = reg.waiverSignature
+    ? `<img src="${reg.waiverSignature}" style="max-width:100%;border:1px solid #ccc;border-radius:4px;" />`
+    : `<div style="border-bottom:1px solid #333;height:48px;width:100%;"></div>`;
+  const signedDate = reg.waiverSignedDate
+    ? new Date(reg.waiverSignedDate).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
+    : (reg.waiverSignedDate ?? "");
+  const submittedDate = new Date(reg.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><title>Pool Waiver — ${reg.name}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Georgia,serif;font-size:13px;line-height:1.6;color:#111;padding:48px 60px;max-width:800px;margin:0 auto}
+  .header{background:#1a3d1a;color:#fff;padding:20px 32px;display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:24px;border-radius:4px}
+  .header-box{border:2px solid #86efac;padding:4px 16px}
+  .header-title{font-size:20px;letter-spacing:.3em;font-weight:bold;text-transform:uppercase}
+  .header-tree{font-size:24px}
+  h2{text-align:center;font-size:14px;font-weight:bold;margin:16px 0 8px}
+  p{margin-bottom:10px;text-align:justify}
+  .notice{font-weight:bold;margin:12px 0}
+  ol{margin:8px 0 12px 20px}
+  ol li{margin-bottom:6px}
+  .section-title{font-weight:bold;margin-top:12px}
+  .field-row{display:flex;gap:24px;margin:12px 0}
+  .field{flex:1}
+  .field label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-bottom:2px}
+  .field .value{border-bottom:1px solid #333;min-height:24px;padding:2px 0}
+  .field-full{margin:12px 0}
+  .field-full label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-bottom:2px}
+  .field-full .value{border-bottom:1px solid #333;min-height:24px;padding:2px 0}
+  .initials-row{text-align:right;margin-top:24px;font-size:12px}
+  .section-divider{border:none;border-top:1px solid #ccc;margin:16px 0}
+  .meta{font-size:11px;color:#666;text-align:right;margin-bottom:8px}
+  @media print{body{padding:24px 32px}button{display:none!important}}
+</style></head><body>
+<div class="meta">Submitted: ${submittedDate}</div>
+<div class="header">
+  <div class="header-box"><span class="header-title">Harper's</span></div>
+  <span class="header-tree">🌿</span>
+  <div class="header-box"><span class="header-title">Preserve</span></div>
+</div>
+
+<h2>Harpers Preserve CAI</h2>
+<p>Any individual(s) who are reported to be/or found to be in violation of any of the pool rules will be reported to the Association Board and/or the Police Department (as applicable). Infractions or repeat offenses may result in disciplinary action up to and including immediate loss of pool privileges at the discretion of the Board. The nature of the situation will be considered and action(s) toward resolution will be at the Board's discretion.</p>
+
+<h2>Please read below very carefully:</h2>
+<p>By signing this document, you acknowledge that you are signing on behalf of all family members and guests. You agree to make them aware of all pool rules and will help your community by making sure these rules are followed by your family and friends. You are also acknowledging that you, your family and friends using this pool do so at their own risk. There is a real possibility that you, your family and friends could be exposed, become sick and possibly die. You agree that the Association, the Board, the Management Company and Pool Company are not responsible for your safety and wellbeing. Entering and using these facilities is at your own risk and you do so voluntarily. The Association, the Board, the Management Company and Pool Company strongly urge you to weigh the risk to yourself, your family and friends.</p>
+<p>In consideration of my participation in this activity, I agree (on behalf of myself, my heirs, executors, administrators, and assigns) to release, discharge, waive and relinquish Harpers Preserve Community Association Inc. (or its officers, agents, and employees) from any and all liabilities, claims, or actions for personal injury, property damage, or wrongful death which may arise out of my participation.</p>
+
+<hr class="section-divider" />
+<p class="notice">NOTICE:<br/>There is no lifeguard on duty at the pool. All persons using the pool do so at their own risk. The Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff are not responsible for accidents, injuries, or loss of personal property.</p>
+
+<hr class="section-divider" />
+<p class="section-title">WAIVER AND RELEASE OF LIABILITY:</p>
+<p>By signing below, I acknowledge and agree to the following:</p>
+<ol>
+  <li>I understand that swimming and pool activities involve inherent risks, including but not limited to the risk of drowning, injury, or death.</li>
+  <li>I agree to abide by all posted pool rules and regulations.</li>
+  <li>I certify that I am physically able to participate in swimming activities and that I am responsible for my own safety and the safety of any minors or guests in my care.</li>
+  <li>I, for myself and on behalf of my heirs, assigns, personal representatives, and next of kin, hereby release, indemnify, and hold harmless Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff from any and all liability, claims, demands, losses, or damages arising out of or related to my use of the pool facilities.</li>
+  <li>I understand that failure to comply with pool rules may result in loss of pool privileges.</li>
+</ol>
+
+${reg.waiverMinorNames ? `<p><em>Minor's Name(s):</em> ${reg.waiverMinorNames}${reg.waiverMinorRelationship ? ` &nbsp;|&nbsp; <em>Relationship:</em> ${reg.waiverMinorRelationship}` : ""}</p>` : ""}
+
+<hr class="section-divider" />
+<p style="font-weight:bold;font-size:16px">X</p>
+<div style="margin-bottom:12px">${sigHtml}</div>
+
+<div class="field-row">
+  <div class="field"><label>Name (printed)</label><div class="value">${reg.waiverSignedName ?? ""}</div></div>
+  <div class="field"><label>Date</label><div class="value">${signedDate}</div></div>
+</div>
+<div class="field-full"><label>Address</label><div class="value">${reg.waiverSignedAddress ?? ""}</div></div>
+
+${reg.waiverInPerson ? `
+<hr class="section-divider" />
+<p class="section-title">Witnessed by:</p>
+<p style="font-weight:bold;font-size:16px">X</p>
+<div class="field-row">
+  <div class="field"><label>Name (printed)</label><div class="value">${reg.waiverWitnessName ?? ""}</div></div>
+  <div class="field"><label>Title</label><div class="value">${reg.waiverWitnessTitle ?? ""}</div></div>
+</div>` : ""}
+
+<div class="initials-row">Initials: <strong>${reg.waiverInitials ?? ""}</strong></div>
+
+<p style="text-align:center;margin-top:32px;font-size:12px;color:#666;">Page 2</p>
+<script>window.onload=function(){window.print();}</script>
+</body></html>`);
+  w.document.close();
 }
 
 function RegistrationDetail({
@@ -276,6 +379,15 @@ function RegistrationDetail({
       <div className="border-t px-6 py-4 flex gap-2 bg-background">
         <Button className="flex-1" variant="outline" onClick={() => onEdit(reg)}>
           <Edit className="h-4 w-4 mr-2" /> Edit
+        </Button>
+        <Button
+          variant="outline"
+          className="gap-1.5"
+          onClick={() => printWaiver(reg)}
+          title="Print / Save as PDF"
+        >
+          <Printer className="h-4 w-4" />
+          <span className="text-xs">Print Waiver</span>
         </Button>
         <Button
           variant="outline"
