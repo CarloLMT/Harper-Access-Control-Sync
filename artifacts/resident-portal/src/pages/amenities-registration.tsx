@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Shield, CheckCircle2, Plus, Trash2, Car, Waves, ChevronRight } from "lucide-react";
+import { useLocation } from "wouter";
+import { Shield, CheckCircle2, Plus, Trash2, Car, Waves, ChevronRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,6 +55,7 @@ function Field({
 type Step = "access" | "pool" | "done";
 
 export default function AmenitiesRegistration() {
+  const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("access");
 
   /* ── Step 1: Access Registration ─────────────────────────────── */
@@ -162,6 +164,15 @@ export default function AmenitiesRegistration() {
   return (
     <div className="min-h-screen flex items-start justify-center bg-muted/40 p-4 pt-8">
       <div className="w-full max-w-2xl space-y-6">
+
+        {/* Back button */}
+        <div>
+          <button type="button" onClick={() => navigate("/login")}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Sign In
+          </button>
+        </div>
 
         {/* Branding */}
         <div className="text-center space-y-2">
