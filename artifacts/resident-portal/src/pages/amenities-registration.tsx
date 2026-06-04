@@ -1,0 +1,558 @@
+import { useState } from "react";
+import { Shield, CheckCircle2, Plus, Trash2, Car, Waves, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
+import { ezTagToWiegand26Hex } from "@/lib/wiegand";
+
+interface VehicleEntry {
+  year: string;
+  make: string;
+  model: string;
+  color: string;
+  licensePlate: string;
+  rfidTag: string;
+  tollTagNumber: string;
+}
+
+interface PoolPerson {
+  name: string;
+  relationship: string;
+  age: string;
+}
+
+const emptyVehicle = (): VehicleEntry => ({
+  year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "", tollTagNumber: "",
+});
+
+const emptyPerson = (): PoolPerson => ({ name: "", relationship: "", age: "" });
+
+function Field({
+  id, label, required, type = "text", placeholder, value, onChange, disabled, autoFocus, autoComplete,
+}: {
+  id: string; label: string; required?: boolean; type?: string;
+  placeholder?: string; value: string; onChange: (v: string) => void;
+  disabled?: boolean; autoFocus?: boolean; autoComplete?: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>
+        {label}{required && <span className="text-destructive ml-0.5">*</span>}
+      </Label>
+      <Input
+        id={id} type={type} placeholder={placeholder} value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled} autoFocus={autoFocus} autoComplete={autoComplete}
+        className="h-9"
+      />
+    </div>
+  );
+}
+
+type Step = "access" | "pool" | "done";
+
+export default function AmenitiesRegistration() {
+  const [step, setStep] = useState<Step>("access");
+
+  /* ── Step 1: Access Registration ─────────────────────────────── */
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [address, setAddress] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [secFirstName, setSecFirstName] = useState("");
+  const [secLastName, setSecLastName] = useState("");
+  const [secAddress, setSecAddress] = useState("");
+  const [secEmail, setSecEmail] = useState("");
+  const [secPhone, setSecPhone] = useState("");
+  const [vehicles, setVehicles] = useState<VehicleEntry[]>([emptyVehicle()]);
+  const [accessError, setAccessError] = useState("");
+  const [accessSubmitting, setAccessSubmitting] = useState(false);
+
+  function updateVehicle(index: number, field: keyof VehicleEntry, value: string) {
+    setVehicles((prev) => prev.map((v, i) => i === index ? { ...v, [field]: value } : v));
+  }
+
+  async function handleAccessSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || !address.trim() || !email.trim() || !phone.trim()) {
+      setAccessError("Please fill in all required fields.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setAccessError("Please enter a valid email address.");
+      return;
+    }
+    setAccessSubmitting(true);
+    setAccessError("");
+    try {
+      const validVehicles = vehicles.filter((v) => v.licensePlate.trim());
+      const secondaryContact = (secFirstName || secLastName || secEmail)
+        ? { firstName: secFirstName, lastName: secLastName, address: secAddress, email: secEmail, phone: secPhone }
+        : undefined;
+      const res = await fetch("/api/auth/residents/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: firstName.trim(), lastName: lastName.trim(),
+          address: address.trim(), email: email.trim(), phone: phone.trim(),
+          secondaryContact, vehicles: validVehicles,
+        }),
+      });
+      if (!res.ok) {
+        setAccessError(((await res.json()) as { error?: string }).error ?? "Registration failed. Please try again.");
+        return;
+      }
+      setStep("pool");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setAccessError("Registration failed. Please try again.");
+    } finally {
+      setAccessSubmitting(false);
+    }
+  }
+
+  /* ── Step 2: Pool Registration ────────────────────────────────── */
+  const [poolName, setPoolName] = useState("");
+  const [cellPhone, setCellPhone] = useState("");
+  const [spouseName, setSpouseName] = useState("");
+  const [spouseCellPhone, setSpouseCellPhone] = useState("");
+  const [streetAddress, setStreetAddress] = useState(address);
+  const [otherPhone, setOtherPhone] = useState("");
+  const [email1, setEmail1] = useState(email);
+  const [email2, setEmail2] = useState("");
+  const [applicantType, setApplicantType] = useState<"resident" | "tenant" | "guest">("resident");
+  const [poolPersons, setPoolPersons] = useState<PoolPerson[]>([emptyPerson()]);
+  const [agreed, setAgreed] = useState(false);
+  const [poolError, setPoolError] = useState("");
+  const [poolSubmitting, setPoolSubmitting] = useState(false);
+
+  const updatePerson = (i: number, field: keyof PoolPerson, val: string) => {
+    setPoolPersons((prev) => prev.map((p, idx) => idx === i ? { ...p, [field]: val } : p));
+  };
+
+  async function handlePoolSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setPoolError("");
+    if (!agreed) {
+      setPoolError("You must agree to the Authorization, Waiver, and Indemnification terms before submitting.");
+      return;
+    }
+    setPoolSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/pool-registration", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: poolName, cellPhone, spouseName, spouseCellPhone, streetAddress, otherPhone, email1, email2, applicantType, poolPersons }),
+      });
+      const data = await res.json() as { ok?: boolean; error?: string };
+      if (!res.ok) { setPoolError(data.error ?? "Submission failed. Please try again."); return; }
+      setStep("done");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setPoolError("Network error. Please try again.");
+    } finally {
+      setPoolSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex items-start justify-center bg-muted/40 p-4 pt-8">
+      <div className="w-full max-w-2xl space-y-6">
+
+        {/* Branding */}
+        <div className="text-center space-y-2">
+          <Shield className="h-8 w-8 text-primary mx-auto" />
+          <h1 className="text-2xl font-bold">Harpers Preserve HOA</h1>
+          <p className="text-sm text-muted-foreground">Amenities Access Registration</p>
+        </div>
+
+        {/* Step indicator */}
+        {step !== "done" && (
+          <div className="flex items-center justify-center gap-2">
+            {/* Step 1 */}
+            <div className="flex items-center gap-2">
+              <div className={cn(
+                "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors",
+                step === "access"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-green-500 bg-green-500 text-white"
+              )}>
+                {step === "access" ? "1" : <CheckCircle2 className="h-4 w-4" />}
+              </div>
+              <span className={cn(
+                "text-sm font-medium",
+                step === "access" ? "text-foreground" : "text-green-600"
+              )}>
+                Access Registration
+              </span>
+            </div>
+
+            <ChevronRight className="h-4 w-4 text-muted-foreground mx-1" />
+
+            {/* Step 2 */}
+            <div className="flex items-center gap-2">
+              <div className={cn(
+                "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors",
+                step === "pool"
+                  ? "border-blue-500 bg-blue-500 text-white"
+                  : "border-muted-foreground/30 bg-muted text-muted-foreground"
+              )}>
+                2
+              </div>
+              <span className={cn(
+                "text-sm font-medium",
+                step === "pool" ? "text-foreground" : "text-muted-foreground"
+              )}>
+                Pool Registration
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* ── DONE ───────────────────────────────────────────────────── */}
+        {step === "done" && (
+          <div className="bg-card rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
+            <CheckCircle2 className="h-16 w-16 text-green-500" />
+            <div>
+              <p className="font-bold text-xl">All Done — Registration Submitted!</p>
+              <p className="text-muted-foreground mt-2 max-w-sm mx-auto text-sm">
+                Both your access and pool registrations have been received. Our staff will review your information and contact you to complete your community access setup.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ── STEP 1: ACCESS REGISTRATION ────────────────────────────── */}
+        {step === "access" && (
+          <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
+            <div className="border-b px-6 py-5">
+              <h2 className="font-semibold text-lg">Step 1 — Access Registration</h2>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                Submit your information to request community gate access. Complete this step to unlock pool registration.
+              </p>
+            </div>
+
+            <form onSubmit={handleAccessSubmit} className="px-6 py-6 space-y-6">
+
+              {/* Primary Resident */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Primary Resident</h3>
+                  <Separator className="mt-1.5" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field id="firstName" label="First Name" required placeholder="Jane"
+                    value={firstName} onChange={setFirstName} disabled={accessSubmitting} autoFocus />
+                  <Field id="lastName" label="Last Name" required placeholder="Smith"
+                    value={lastName} onChange={setLastName} disabled={accessSubmitting} />
+                </div>
+                <Field id="address" label="Address" required placeholder="123 Harpers Preserve Blvd"
+                  value={address} onChange={setAddress} disabled={accessSubmitting} />
+                <div className="grid grid-cols-2 gap-4">
+                  <Field id="email" label="Email" required type="email" placeholder="jane@example.com"
+                    value={email} onChange={setEmail} disabled={accessSubmitting} autoComplete="email" />
+                  <Field id="phone" label="Phone Number" required type="tel" placeholder="(555) 000-0000"
+                    value={phone} onChange={setPhone} disabled={accessSubmitting} autoComplete="tel" />
+                </div>
+              </div>
+
+              {/* Secondary Contact */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">
+                    Secondary Contact <span className="normal-case font-normal text-xs">(optional)</span>
+                  </h3>
+                  <Separator className="mt-1.5" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field id="secFirstName" label="First Name" placeholder="John"
+                    value={secFirstName} onChange={setSecFirstName} disabled={accessSubmitting} />
+                  <Field id="secLastName" label="Last Name" placeholder="Smith"
+                    value={secLastName} onChange={setSecLastName} disabled={accessSubmitting} />
+                </div>
+                <Field id="secAddress" label="Address" placeholder="Same or different address"
+                  value={secAddress} onChange={setSecAddress} disabled={accessSubmitting} />
+                <div className="grid grid-cols-2 gap-4">
+                  <Field id="secEmail" label="Email" type="email" placeholder="john@example.com"
+                    value={secEmail} onChange={setSecEmail} disabled={accessSubmitting} />
+                  <Field id="secPhone" label="Phone Number" type="tel" placeholder="(555) 000-0000"
+                    value={secPhone} onChange={setSecPhone} disabled={accessSubmitting} />
+                </div>
+              </div>
+
+              {/* Vehicles */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">
+                    Vehicle Information <span className="normal-case font-normal text-xs">(optional)</span>
+                  </h3>
+                  <Separator className="mt-1.5" />
+                </div>
+
+                {vehicles.map((v, i) => (
+                  <div key={i} className="border rounded-lg p-4 space-y-3 bg-muted/20">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                        <Car className="w-4 h-4" />
+                        Vehicle {i + 1}
+                      </div>
+                      {vehicles.length > 1 && (
+                        <button type="button"
+                          onClick={() => setVehicles((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="text-muted-foreground hover:text-destructive transition-colors">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vYear${i}`}>Year</Label>
+                        <Input id={`vYear${i}`} placeholder="2022" value={v.year}
+                          onChange={(e) => updateVehicle(i, "year", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vMake${i}`}>Make</Label>
+                        <Input id={`vMake${i}`} placeholder="Toyota" value={v.make}
+                          onChange={(e) => updateVehicle(i, "make", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vModel${i}`}>Model</Label>
+                        <Input id={`vModel${i}`} placeholder="Camry" value={v.model}
+                          onChange={(e) => updateVehicle(i, "model", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vColor${i}`}>Color</Label>
+                        <Input id={`vColor${i}`} placeholder="Silver" value={v.color}
+                          onChange={(e) => updateVehicle(i, "color", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vPlate${i}`}>License Plate</Label>
+                        <Input id={`vPlate${i}`} placeholder="ABC-1234" value={v.licensePlate}
+                          className="uppercase h-9"
+                          onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())} disabled={accessSubmitting} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vRfid${i}`}>EZ-Tag #</Label>
+                        <Input id={`vRfid${i}`} placeholder="e.g. HCTR11342201" value={v.rfidTag}
+                          onChange={(e) => updateVehicle(i, "rfidTag", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                        {(() => {
+                          const hex = ezTagToWiegand26Hex(v.rfidTag);
+                          return hex ? (
+                            <p className="text-xs text-muted-foreground font-mono">
+                              Wiegand&nbsp;26-bit: <span className="text-foreground font-semibold">{hex}</span>
+                            </p>
+                          ) : null;
+                        })()}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vToll${i}`}>Toll Tag #</Label>
+                        <Input id={`vToll${i}`} placeholder="Toll Tag number" value={v.tollTagNumber}
+                          onChange={(e) => updateVehicle(i, "tollTagNumber", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <Button type="button" variant="outline" size="sm"
+                  onClick={() => setVehicles((prev) => [...prev, emptyVehicle()])}
+                  disabled={accessSubmitting} className="gap-2">
+                  <Plus className="w-4 h-4" /> Add Another Vehicle
+                </Button>
+              </div>
+
+              {accessError && <p className="text-sm text-destructive">{accessError}</p>}
+
+              <Button type="submit" className="w-full gap-2" disabled={accessSubmitting}>
+                {accessSubmitting ? "Submitting…" : (
+                  <>Continue to Pool Registration <ChevronRight className="h-4 w-4" /></>
+                )}
+              </Button>
+            </form>
+          </div>
+        )}
+
+        {/* ── STEP 2: POOL REGISTRATION ──────────────────────────────── */}
+        {step === "pool" && (
+          <>
+            {/* Step 1 complete banner */}
+            <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-lg px-4 py-3">
+              <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-green-800">Access registration submitted!</p>
+                <p className="text-xs text-green-700">Our staff will review and contact you. Now complete your pool registration below.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handlePoolSubmit}>
+              <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
+                {/* Header */}
+                <div className="border-b px-6 py-5 flex items-center gap-3">
+                  <Waves className="h-5 w-5 text-blue-600 shrink-0" />
+                  <div>
+                    <h2 className="font-semibold text-lg">Step 2 — Pool Registration</h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      Harper's Preserve Community Association — Registration Form and Usage Release Agreement
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-6 py-6 space-y-6">
+                  {/* Name + Cell Phone */}
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+                    <Field id="poolName" label="Name" required value={poolName} onChange={setPoolName} disabled={poolSubmitting} placeholder="Full name" />
+                    <Field id="cellPhone" label="Cell Phone" value={cellPhone} onChange={setCellPhone} disabled={poolSubmitting} placeholder="(555) 000-0000" type="tel" />
+                    <Field id="spouseName" label="Spouse's Name" value={spouseName} onChange={setSpouseName} disabled={poolSubmitting} placeholder="Full name" />
+                    <Field id="spouseCellPhone" label="Spouse's Cell Phone" value={spouseCellPhone} onChange={setSpouseCellPhone} disabled={poolSubmitting} placeholder="(555) 000-0000" type="tel" />
+                  </div>
+
+                  {/* Street Address + Other Phone */}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="streetAddress">
+                      Street Address<span className="text-destructive ml-0.5">*</span>
+                    </Label>
+                    <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
+                      <Input
+                        id="streetAddress" value={streetAddress} onChange={(e) => setStreetAddress(e.target.value)}
+                        placeholder="123 Harpers Preserve Blvd" disabled={poolSubmitting} className="h-9"
+                      />
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor="otherPhone" className="text-sm whitespace-nowrap">Other Phone</Label>
+                        <Input
+                          id="otherPhone" value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)}
+                          placeholder="(555) 000-0000" disabled={poolSubmitting} className="h-9 w-40" type="tel"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Emails */}
+                  <div className="grid grid-cols-2 gap-x-6">
+                    <Field id="email1" label="Email 1" required type="email" value={email1} onChange={setEmail1} disabled={poolSubmitting} placeholder="name@example.com" />
+                    <Field id="email2" label="Email 2" type="email" value={email2} onChange={setEmail2} disabled={poolSubmitting} placeholder="spouse@example.com" />
+                  </div>
+
+                  {/* Applicant type */}
+                  <div>
+                    <Label className="text-sm font-medium">Check as Applicable</Label>
+                    <div className="flex items-center gap-6 mt-2">
+                      {(["resident", "tenant", "guest"] as const).map((type) => (
+                        <label key={type} className="flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="radio" name="applicantType" value={type}
+                            checked={applicantType === type}
+                            onChange={() => setApplicantType(type)}
+                            disabled={poolSubmitting}
+                            className="h-4 w-4 accent-blue-600"
+                          />
+                          <span className="text-sm capitalize">
+                            {type === "guest" ? "Guest of Resident or Tenant" : type.charAt(0).toUpperCase() + type.slice(1)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  {/* Pool Access Persons */}
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <p className="font-semibold text-sm">Registered Persons for Pool Access</p>
+                      <Button type="button" variant="outline" size="sm"
+                        onClick={() => setPoolPersons((prev) => [...prev, emptyPerson()])}
+                        disabled={poolSubmitting} className="gap-1.5">
+                        <Plus className="h-3.5 w-3.5" /> Add Person
+                      </Button>
+                    </div>
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 px-1">
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Name</span>
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Relationship</span>
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Age</span>
+                        <span />
+                      </div>
+                      {poolPersons.map((person, i) => (
+                        <div key={i} className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center">
+                          <Input value={person.name} onChange={(e) => updatePerson(i, "name", e.target.value)}
+                            placeholder="Full name" disabled={poolSubmitting} className="h-9" />
+                          <Input value={person.relationship} onChange={(e) => updatePerson(i, "relationship", e.target.value)}
+                            placeholder="e.g. Child, Spouse" disabled={poolSubmitting} className="h-9" />
+                          <Input value={person.age} onChange={(e) => updatePerson(i, "age", e.target.value)}
+                            placeholder="Age" disabled={poolSubmitting} className="h-9" />
+                          <Button type="button" variant="ghost" size="icon"
+                            onClick={() => { if (poolPersons.length > 1) setPoolPersons((prev) => prev.filter((_, idx) => idx !== i)); }}
+                            disabled={poolSubmitting || poolPersons.length <= 1}
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  {/* Waiver */}
+                  <div className="space-y-4 text-sm">
+                    <div>
+                      <p className="font-bold mb-2">
+                        I. Authorization, Waiver, and Indemnification by Parent(s) or Legal Guardian(s) (Minor Child(ren) Under 18 years old)
+                      </p>
+                      <p className="text-justify leading-relaxed text-muted-foreground">
+                        I, for myself, my heirs, and for any minor children listed above (each, a "User"), HOLD HARMLESS AND RELEASE{" "}
+                        <span className="underline font-medium text-foreground">HARPER'S PRESERVE COMMUNITY ASSOCIATION, INC.</span> (the "Association"),
+                        and the Association's managers, agents, employees, affiliates, officers, and directors (the "Released Parties"),
+                        from any and all claims, causes of action, demands, losses, damages, expenses, and costs, including, but not limited to,
+                        any claim for personal injury or property damage, including death, arising out of or relating in any way to use of the
+                        Association's facilities or property (the "Property"), including any such claims arising out of or caused by any act or
+                        omission by the Released Parties, INCLUDING ANY NEGLIGENT ACTS BY THE RELEASED PARTIES, and{" "}
+                        <strong>AGREE TO INDEMNIFY AND HOLD HARMLESS THE RELEASED PARTIES FROM AND AGAINST ANY AND ALL LOSSES, DAMAGES, COSTS,
+                        AND LIABILITIES ARISING OUT OF OR CONNECTED WITH SUCH USER'S USE OF THE PROPERTY,{" "}
+                        <span className="underline italic">INCLUDING ANY NEGLIGENT ACT OR ACTS BY THE RELEASED PARTIES.</span></strong>
+                      </p>
+                    </div>
+                    <div className="border rounded-md p-4 bg-muted/30">
+                      <p className="italic text-justify leading-relaxed">
+                        I have read and understand the terms of these Authorization and Waivers and have willingly signed below as my own free act,
+                        being both of lawful age and legally competent and authorized to do so.
+                      </p>
+                    </div>
+                    <label className="flex items-start gap-3 cursor-pointer select-none group">
+                      <input
+                        type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
+                        disabled={poolSubmitting} className="mt-0.5 h-4 w-4 accent-blue-600 flex-shrink-0"
+                      />
+                      <span className="text-sm group-hover:text-foreground transition-colors">
+                        I have read and agree to the Authorization, Waiver, and Indemnification terms above.
+                      </span>
+                    </label>
+                  </div>
+
+                  {poolError && (
+                    <p className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
+                      {poolError}
+                    </p>
+                  )}
+
+                  <Button type="submit" disabled={poolSubmitting} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
+                    {poolSubmitting ? "Submitting…" : "Submit Pool Registration"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </>
+        )}
+
+        <p className="text-center text-xs text-muted-foreground pb-8">
+          Harpers Preserve HOA — secure community access portal
+        </p>
+      </div>
+    </div>
+  );
+}
