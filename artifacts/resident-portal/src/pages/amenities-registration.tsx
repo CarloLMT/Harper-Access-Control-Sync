@@ -400,6 +400,38 @@ export default function AmenitiesRegistration() {
               </div>
             </div>
 
+            {/* Pool Rules */}
+            <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
+              <div className="border-b px-6 py-4 bg-green-800">
+                <h3 className="font-bold text-base text-white text-center tracking-wide">Pool Rules</h3>
+              </div>
+              <div className="px-6 py-5 space-y-3">
+                <p className="font-bold text-sm text-center text-destructive">NO LIFEGUARD ON DUTY — SWIM AT YOUR OWN RISK</p>
+                <ol className="list-decimal list-outside ml-4 space-y-2 text-sm text-muted-foreground">
+                  <li>Proper identification required. Residents must accompany guests.</li>
+                  <li>Children under 14 must be accompanied by guardian 18 years or older.</li>
+                  <li>Non-swimming children should not be near pool without a guardian at any time. Parents or guardians are responsible for supervision of children at all times.</li>
+                  <li>Board, Pool Committee, Management and Pool Company are the only authorized personnel to enter pump room and storage areas.</li>
+                  <li>No running or excessive horseplay.</li>
+                  <li>No loud, abusive or vulgar language or music.</li>
+                  <li>Absolutely no pets except seeing-eye dogs in pool area.</li>
+                  <li>Only regulation pool toys allowed: Beach balls, diving rings, goggles, snorkels or fins.</li>
+                  <li>No electrical appliances.</li>
+                  <li>No glass items in pool or pool area.</li>
+                  <li>No food, drinks, gum, balloons, or cigarettes in or around the pool.</li>
+                  <li>No alcoholic beverages.</li>
+                  <li>Swimsuits only — No skinny dipping.</li>
+                  <li>All persons with open cuts and sores are not allowed in the pool.</li>
+                  <li>No diving.</li>
+                  <li>Persons leaving the fenced area shall shower before re-entering the pool.</li>
+                  <li>No misuse of pool furniture.</li>
+                  <li>All residents must use the gate access system to enter the pool area. Do not follow behind anyone and do not allow anyone to follow you in on your "swipe" in.</li>
+                  <li>Parents/guardians/caretakers MUST monitor THEIR children at ALL times!</li>
+                </ol>
+                <p className="font-bold text-sm text-center pt-1">Harper's Preserve CAI Board Members will have full &amp; final authority on all pool matters.</p>
+              </div>
+            </div>
+
             <form onSubmit={handlePoolSubmit}>
               <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
                 {/* Header */}
