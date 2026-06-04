@@ -57,6 +57,7 @@ type Step = "access" | "pool-rules" | "pool" | "done";
 export default function AmenitiesRegistration() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("access");
+  const [rulesInitials, setRulesInitials] = useState("");
 
   /* ── Step 1: Access Registration ─────────────────────────────── */
   const [firstName, setFirstName] = useState("");
@@ -433,9 +434,27 @@ export default function AmenitiesRegistration() {
                   Harper's Preserve CAI Board Members will have full &amp; final authority on all pool matters.
                 </p>
               </div>
-              <div className="border-t px-6 py-5 bg-muted/30">
+              <div className="border-t px-6 py-5 bg-muted/30 space-y-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                  <label htmlFor="rulesInitials" className="text-sm font-semibold whitespace-nowrap shrink-0">
+                    Initials <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    id="rulesInitials"
+                    value={rulesInitials}
+                    onChange={(e) => setRulesInitials(e.target.value.toUpperCase())}
+                    placeholder="e.g. J.S."
+                    className="w-32 h-9 font-semibold tracking-widest text-center uppercase"
+                    maxLength={6}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    By initialing, you confirm you have read and agree to the pool rules above.
+                  </p>
+                </div>
                 <Button
                   className="w-full gap-2"
+                  disabled={!rulesInitials.trim()}
                   onClick={() => { setStep("pool"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 >
                   I Agree — Continue to Pool Registration <ChevronRight className="h-4 w-4" />
