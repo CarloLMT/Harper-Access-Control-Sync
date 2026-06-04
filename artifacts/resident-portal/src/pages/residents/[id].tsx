@@ -630,7 +630,7 @@ export default function ResidentDetail() {
                             <Input name="color" placeholder="Silver" />
                           </div>
                           <div className="space-y-2">
-                            <Label>EZ-Tag #</Label>
+                            <Label>Toll Tag / EZ-Tag #</Label>
                             <Input
                               name="rfidTag"
                               placeholder="e.g. HCTR11342201"
@@ -645,12 +645,6 @@ export default function ResidentDetail() {
                                 </p>
                               ) : null;
                             })()}
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <Label>Toll Tag #</Label>
-                            <Input name="tollTagNumber" placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                           </div>
                         </div>
                       </div>
@@ -697,7 +691,7 @@ export default function ResidentDetail() {
                           <Input name="color" defaultValue={editingVehicle?.color ?? ""} placeholder="Silver" />
                         </div>
                         <div className="space-y-2">
-                          <Label>EZ-Tag #</Label>
+                          <Label>Toll Tag / EZ-Tag #</Label>
                           <Input
                             name="rfidTag"
                             placeholder="e.g. HCTR11342201"
@@ -712,12 +706,6 @@ export default function ResidentDetail() {
                               </p>
                             ) : null;
                           })()}
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Toll Tag #</Label>
-                          <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                         </div>
                       </div>
                     </div>

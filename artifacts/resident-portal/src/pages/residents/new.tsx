@@ -535,7 +535,7 @@ export default function NewResident() {
                           />
                         </div>
                         <div>
-                          <Label className="text-xs mb-1.5 block">EZ-Tag #</Label>
+                          <Label className="text-xs mb-1.5 block">Toll Tag / EZ-Tag #</Label>
                           <Input
                             placeholder="e.g. HCTR11342201"
                             value={v.rfidTag}
@@ -549,14 +549,6 @@ export default function NewResident() {
                               </p>
                             ) : null;
                           })()}
-                        </div>
-                        <div>
-                          <Label className="text-xs mb-1.5 block">Toll Tag #</Label>
-                          <Input
-                            placeholder="Toll Tag number"
-                            value={v.tollTagNumber}
-                            onChange={(e) => updateVehicle(i, "tollTagNumber", e.target.value.toUpperCase())}
-                          />
                         </div>
                       </div>
                     </div>

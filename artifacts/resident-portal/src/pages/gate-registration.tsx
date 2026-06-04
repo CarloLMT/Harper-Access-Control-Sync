@@ -261,7 +261,7 @@ export default function GateRegistration() {
                           onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())} disabled={submitting} />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor={`vRfid${i}`}>EZ-Tag #</Label>
+                        <Label htmlFor={`vRfid${i}`}>Toll Tag / EZ-Tag #</Label>
                         <Input id={`vRfid${i}`} placeholder="e.g. HCTR11342201" value={v.rfidTag}
                           onChange={(e) => updateVehicle(i, "rfidTag", e.target.value)} disabled={submitting} />
                         {(() => {
@@ -272,11 +272,6 @@ export default function GateRegistration() {
                             </p>
                           ) : null;
                         })()}
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={`vToll${i}`}>Toll Tag #</Label>
-                        <Input id={`vToll${i}`} placeholder="Toll Tag number" value={v.tollTagNumber}
-                          onChange={(e) => updateVehicle(i, "tollTagNumber", e.target.value)} disabled={submitting} />
                       </div>
                     </div>
                   </div>
