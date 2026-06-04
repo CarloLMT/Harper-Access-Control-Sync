@@ -52,7 +52,7 @@ function Field({
   );
 }
 
-type Step = "access" | "pool" | "done";
+type Step = "access" | "pool-rules" | "pool" | "done";
 
 export default function AmenitiesRegistration() {
   const [, navigate] = useLocation();
@@ -107,7 +107,7 @@ export default function AmenitiesRegistration() {
         setAccessError(((await res.json()) as { error?: string }).error ?? "Registration failed. Please try again.");
         return;
       }
-      setStep("pool");
+      setStep("pool-rules");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setAccessError("Registration failed. Please try again.");
@@ -208,7 +208,7 @@ export default function AmenitiesRegistration() {
             <div className="flex items-center gap-2">
               <div className={cn(
                 "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors",
-                step === "pool"
+                step === "pool-rules" || step === "pool"
                   ? "border-blue-500 bg-blue-500 text-white"
                   : "border-muted-foreground/30 bg-muted text-muted-foreground"
               )}>
@@ -216,7 +216,7 @@ export default function AmenitiesRegistration() {
               </div>
               <span className={cn(
                 "text-sm font-medium",
-                step === "pool" ? "text-foreground" : "text-muted-foreground"
+                step === "pool-rules" || step === "pool" ? "text-foreground" : "text-muted-foreground"
               )}>
                 Pool Registration
               </span>
@@ -388,26 +388,27 @@ export default function AmenitiesRegistration() {
           </div>
         )}
 
-        {/* ── STEP 2: POOL REGISTRATION ──────────────────────────────── */}
-        {step === "pool" && (
+        {/* ── POOL RULES PAGE ────────────────────────────────────────── */}
+        {step === "pool-rules" && (
           <>
             {/* Step 1 complete banner */}
             <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-lg px-4 py-3">
               <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-green-800">Access registration submitted!</p>
-                <p className="text-xs text-green-700">Our staff will review and contact you. Now complete your pool registration below.</p>
+                <p className="text-xs text-green-700">Please read and acknowledge the pool rules below before completing your pool registration.</p>
               </div>
             </div>
 
-            {/* Pool Rules */}
+            {/* Full-page pool rules */}
             <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
-              <div className="border-b px-6 py-4 bg-green-800">
-                <h3 className="font-bold text-base text-white text-center tracking-wide">Pool Rules</h3>
+              <div className="px-6 py-5 bg-green-800">
+                <h2 className="font-bold text-xl text-white text-center tracking-wide">Pool Rules</h2>
+                <p className="text-green-200 text-sm text-center mt-1">Harper's Preserve Community Association</p>
               </div>
-              <div className="px-6 py-5 space-y-3">
-                <p className="font-bold text-sm text-center text-destructive">NO LIFEGUARD ON DUTY — SWIM AT YOUR OWN RISK</p>
-                <ol className="list-decimal list-outside ml-4 space-y-2 text-sm text-muted-foreground">
+              <div className="px-6 py-6 space-y-4">
+                <p className="font-bold text-base text-center text-destructive">NO LIFEGUARD ON DUTY — SWIM AT YOUR OWN RISK</p>
+                <ol className="list-decimal list-outside ml-5 space-y-3 text-sm leading-relaxed">
                   <li>Proper identification required. Residents must accompany guests.</li>
                   <li>Children under 14 must be accompanied by guardian 18 years or older.</li>
                   <li>Non-swimming children should not be near pool without a guardian at any time. Parents or guardians are responsible for supervision of children at all times.</li>
@@ -428,10 +429,25 @@ export default function AmenitiesRegistration() {
                   <li>All residents must use the gate access system to enter the pool area. Do not follow behind anyone and do not allow anyone to follow you in on your "swipe" in.</li>
                   <li>Parents/guardians/caretakers MUST monitor THEIR children at ALL times!</li>
                 </ol>
-                <p className="font-bold text-sm text-center pt-1">Harper's Preserve CAI Board Members will have full &amp; final authority on all pool matters.</p>
+                <p className="font-bold text-sm text-center border-t pt-4">
+                  Harper's Preserve CAI Board Members will have full &amp; final authority on all pool matters.
+                </p>
+              </div>
+              <div className="border-t px-6 py-5 bg-muted/30">
+                <Button
+                  className="w-full gap-2"
+                  onClick={() => { setStep("pool"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                >
+                  I Agree — Continue to Pool Registration <ChevronRight className="h-4 w-4" />
+                </Button>
               </div>
             </div>
+          </>
+        )}
 
+        {/* ── STEP 2: POOL REGISTRATION ──────────────────────────────── */}
+        {step === "pool" && (
+          <>
             <form onSubmit={handlePoolSubmit}>
               <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
                 {/* Header */}
