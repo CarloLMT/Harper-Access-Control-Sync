@@ -174,9 +174,6 @@ function checkbox(checked: boolean, label: string) {
 }
 
 function printWaiver(reg: PoolRegistration) {
-  const w = window.open("", "_blank", "width=860,height=1050,scrollbars=yes");
-  if (!w) return;
-
   const sigHtml = reg.waiverSignature
     ? `<img src="${reg.waiverSignature}" style="max-width:340px;max-height:80px;display:block;" />`
     : `<div style="height:56px;width:340px;border-bottom:1px solid #333;"></div>`;
@@ -191,7 +188,7 @@ function printWaiver(reg: PoolRegistration) {
     ? reg.persons.map((p) => `<tr><td>${p.name}</td><td>${p.relationship ?? ""}</td><td>${p.age ?? ""}</td></tr>`).join("")
     : `<tr><td colspan="3" style="color:#888;font-style:italic;">No additional persons listed</td></tr>`;
 
-  w.document.write(`<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -378,8 +375,11 @@ function printWaiver(reg: PoolRegistration) {
 
 <script>window.onload = function() { window.print(); };</script>
 </body>
-</html>`);
-  w.document.close();
+</html>`;
+  const blob = new Blob([html], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank");
+  setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }
 
 function RegistrationDetail({
