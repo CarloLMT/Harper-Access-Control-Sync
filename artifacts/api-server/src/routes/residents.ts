@@ -49,14 +49,15 @@ router.get("/residents", async (req, res): Promise<void> => {
   } else {
     conditions.push(isNull(residentsTable.archivedAt));
   }
-  if (search) {
+  const trimmedSearch = search?.trim();
+  if (trimmedSearch) {
     conditions.push(
       or(
-        ilike(residentsTable.firstName, `%${search}%`),
-        ilike(residentsTable.lastName, `%${search}%`),
-        ilike(residentsTable.email, `%${search}%`),
-        ilike(residentsTable.phone, `%${search}%`),
-        ilike(residentsTable.unitNumber, `%${search}%`),
+        ilike(residentsTable.firstName, `%${trimmedSearch}%`),
+        ilike(residentsTable.lastName, `%${trimmedSearch}%`),
+        ilike(residentsTable.email, `%${trimmedSearch}%`),
+        ilike(residentsTable.phone, `%${trimmedSearch}%`),
+        ilike(residentsTable.unitNumber, `%${trimmedSearch}%`),
       ),
     );
   }
