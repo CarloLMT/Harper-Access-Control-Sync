@@ -28,6 +28,7 @@ export default defineConfig({
       mode: "split",
       clean: true,
       prettier: true,
+      baseUrl: "/api",
       override: {
         fetch: {
           includeHttpResponseReturnType: false,

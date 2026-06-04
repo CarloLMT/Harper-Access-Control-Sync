@@ -1732,7 +1732,7 @@ paths:
               schema:
                 type: string
 
-  /api/tickets:
+  /tickets:
     get:
       tags: [tickets]
       summary: List all tickets
@@ -1792,7 +1792,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Ticket"
 
-  /api/tickets/{id}:
+  /tickets/{id}:
     get:
       tags: [tickets]
       summary: Get a ticket by ID

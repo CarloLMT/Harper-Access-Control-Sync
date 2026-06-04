@@ -227,10 +227,10 @@ export default function Login() {
               className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${mode === "register" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               Access Registration
             </button>
-            <button type="button" onClick={() => navigate("/pool-registration")}
+            <button type="button" onClick={() => navigate("/amenities-registration")}
               className="flex-1 rounded-md py-1.5 text-sm font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5">
               <Waves className="h-3.5 w-3.5" />
-              Pool Registration
+              Amenities Registration
             </button>
           </div>
         )}
@@ -298,7 +298,7 @@ export default function Login() {
                   <div className="w-full max-w-sm space-y-3 mt-1">
                     <Button
                       className="w-full gap-2 bg-blue-600 hover:bg-blue-700 text-white"
-                      onClick={() => navigate("/pool-registration")}
+                      onClick={() => navigate("/amenities-registration")}
                     >
                       <Waves className="h-4 w-4" />
                       Register for Pool Access

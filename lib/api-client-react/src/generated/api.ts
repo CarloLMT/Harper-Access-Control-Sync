@@ -101,7 +101,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
-  return `/healthz`;
+  return `/api/healthz`;
 };
 
 export const healthCheck = async (
@@ -114,7 +114,7 @@ export const healthCheck = async (
 };
 
 export const getHealthCheckQueryKey = () => {
-  return [`/healthz`] as const;
+  return [`/api/healthz`] as const;
 };
 
 export const getHealthCheckQueryOptions = <
@@ -176,7 +176,7 @@ export function useHealthCheck<
  * @summary Check if first-run setup is needed (no users exist yet)
  */
 export const getGetSetupNeededUrl = () => {
-  return `/auth/setup-needed`;
+  return `/api/auth/setup-needed`;
 };
 
 export const getSetupNeeded = async (
@@ -189,7 +189,7 @@ export const getSetupNeeded = async (
 };
 
 export const getGetSetupNeededQueryKey = () => {
-  return [`/auth/setup-needed`] as const;
+  return [`/api/auth/setup-needed`] as const;
 };
 
 export const getGetSetupNeededQueryOptions = <
@@ -251,7 +251,7 @@ export function useGetSetupNeeded<
  * @summary Create the initial staff account (only works when no users exist)
  */
 export const getRunSetupUrl = () => {
-  return `/auth/setup`;
+  return `/api/auth/setup`;
 };
 
 export const runSetup = async (
@@ -337,7 +337,7 @@ export const useRunSetup = <
  * @summary Log in with username and password
  */
 export const getLoginUrl = () => {
-  return `/auth/login`;
+  return `/api/auth/login`;
 };
 
 export const login = async (
@@ -423,7 +423,7 @@ export const useLogin = <
  * @summary Log out and clear the session cookie
  */
 export const getLogoutUrl = () => {
-  return `/auth/logout`;
+  return `/api/auth/logout`;
 };
 
 export const logout = async (options?: RequestInit): Promise<void> => {
@@ -502,7 +502,7 @@ export const useLogout = <
  * @summary Get the currently authenticated user
  */
 export const getGetMeUrl = () => {
-  return `/auth/me`;
+  return `/api/auth/me`;
 };
 
 export const getMe = async (options?: RequestInit): Promise<AuthUser> => {
@@ -513,7 +513,7 @@ export const getMe = async (options?: RequestInit): Promise<AuthUser> => {
 };
 
 export const getGetMeQueryKey = () => {
-  return [`/auth/me`] as const;
+  return [`/api/auth/me`] as const;
 };
 
 export const getGetMeQueryOptions = <
@@ -565,7 +565,7 @@ export function useGetMe<
  * @summary List all portal users (staff only)
  */
 export const getListPortalUsersUrl = () => {
-  return `/auth/users`;
+  return `/api/auth/users`;
 };
 
 export const listPortalUsers = async (
@@ -578,7 +578,7 @@ export const listPortalUsers = async (
 };
 
 export const getListPortalUsersQueryKey = () => {
-  return [`/auth/users`] as const;
+  return [`/api/auth/users`] as const;
 };
 
 export const getListPortalUsersQueryOptions = <
@@ -640,7 +640,7 @@ export function useListPortalUsers<
  * @summary Create a portal user (staff only)
  */
 export const getCreatePortalUserUrl = () => {
-  return `/auth/users`;
+  return `/api/auth/users`;
 };
 
 export const createPortalUser = async (
@@ -726,7 +726,7 @@ export const useCreatePortalUser = <
  * @summary Update a portal user — password, display name, or active status (staff only)
  */
 export const getUpdatePortalUserUrl = (id: number) => {
-  return `/auth/users/${id}`;
+  return `/api/auth/users/${id}`;
 };
 
 export const updatePortalUser = async (
@@ -813,7 +813,7 @@ export const useUpdatePortalUser = <
  * @summary Delete a portal user (staff only)
  */
 export const getDeletePortalUserUrl = (id: number) => {
-  return `/auth/users/${id}`;
+  return `/api/auth/users/${id}`;
 };
 
 export const deletePortalUser = async (
@@ -908,8 +908,8 @@ export const getListResidentsUrl = (params?: ListResidentsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/residents?${stringifiedParams}`
-    : `/residents`;
+    ? `/api/residents?${stringifiedParams}`
+    : `/api/residents`;
 };
 
 export const listResidents = async (
@@ -923,7 +923,7 @@ export const listResidents = async (
 };
 
 export const getListResidentsQueryKey = (params?: ListResidentsParams) => {
-  return [`/residents`, ...(params ? [params] : [])] as const;
+  return [`/api/residents`, ...(params ? [params] : [])] as const;
 };
 
 export const getListResidentsQueryOptions = <
@@ -991,7 +991,7 @@ export function useListResidents<
  * @summary Create a new resident
  */
 export const getCreateResidentUrl = () => {
-  return `/residents`;
+  return `/api/residents`;
 };
 
 export const createResident = async (
@@ -1077,7 +1077,7 @@ export const useCreateResident = <
  * @summary Delete multiple residents by ID
  */
 export const getBulkDeleteResidentsUrl = () => {
-  return `/residents/bulk-delete`;
+  return `/api/residents/bulk-delete`;
 };
 
 export const bulkDeleteResidents = async (
@@ -1163,7 +1163,7 @@ export const useBulkDeleteResidents = <
  * @summary Get a resident by ID
  */
 export const getGetResidentUrl = (id: number) => {
-  return `/residents/${id}`;
+  return `/api/residents/${id}`;
 };
 
 export const getResident = async (
@@ -1177,7 +1177,7 @@ export const getResident = async (
 };
 
 export const getGetResidentQueryKey = (id: number) => {
-  return [`/residents/${id}`] as const;
+  return [`/api/residents/${id}`] as const;
 };
 
 export const getGetResidentQueryOptions = <
@@ -1250,7 +1250,7 @@ export function useGetResident<
  * @summary Update a resident
  */
 export const getUpdateResidentUrl = (id: number) => {
-  return `/residents/${id}`;
+  return `/api/residents/${id}`;
 };
 
 export const updateResident = async (
@@ -1337,7 +1337,7 @@ export const useUpdateResident = <
  * @summary Delete a resident
  */
 export const getDeleteResidentUrl = (id: number) => {
-  return `/residents/${id}`;
+  return `/api/residents/${id}`;
 };
 
 export const deleteResident = async (
@@ -1421,7 +1421,7 @@ export const useDeleteResident = <
  * @summary Sync a single resident to UniFi Access (all active sites)
  */
 export const getSyncResidentUrl = (id: number) => {
-  return `/residents/${id}/sync`;
+  return `/api/residents/${id}/sync`;
 };
 
 export const syncResident = async (
@@ -1505,7 +1505,7 @@ export const useSyncResident = <
  * @summary Archive a resident (soft-delete — suspends UniFi access without deleting the record)
  */
 export const getArchiveResidentUrl = (id: number) => {
-  return `/residents/${id}/archive`;
+  return `/api/residents/${id}/archive`;
 };
 
 export const archiveResident = async (
@@ -1589,7 +1589,7 @@ export const useArchiveResident = <
  * @summary Restore an archived resident to active status
  */
 export const getUnarchiveResidentUrl = (id: number) => {
-  return `/residents/${id}/unarchive`;
+  return `/api/residents/${id}/unarchive`;
 };
 
 export const unarchiveResident = async (
@@ -1673,7 +1673,7 @@ export const useUnarchiveResident = <
  * @summary List per-site UniFi account status for a resident
  */
 export const getListResidentSiteAccessUrl = (id: number) => {
-  return `/residents/${id}/site-access`;
+  return `/api/residents/${id}/site-access`;
 };
 
 export const listResidentSiteAccess = async (
@@ -1687,7 +1687,7 @@ export const listResidentSiteAccess = async (
 };
 
 export const getListResidentSiteAccessQueryKey = (id: number) => {
-  return [`/residents/${id}/site-access`] as const;
+  return [`/api/residents/${id}/site-access`] as const;
 };
 
 export const getListResidentSiteAccessQueryOptions = <
@@ -1761,7 +1761,7 @@ export function useListResidentSiteAccess<
  * @summary List access policies assigned to a resident
  */
 export const getListResidentAccessPoliciesUrl = (id: number) => {
-  return `/residents/${id}/access-policies`;
+  return `/api/residents/${id}/access-policies`;
 };
 
 export const listResidentAccessPolicies = async (
@@ -1778,7 +1778,7 @@ export const listResidentAccessPolicies = async (
 };
 
 export const getListResidentAccessPoliciesQueryKey = (id: number) => {
-  return [`/residents/${id}/access-policies`] as const;
+  return [`/api/residents/${id}/access-policies`] as const;
 };
 
 export const getListResidentAccessPoliciesQueryOptions = <
@@ -1853,7 +1853,7 @@ export function useListResidentAccessPolicies<
  * @summary Assign an access policy to a resident
  */
 export const getAssignAccessPolicyUrl = (id: number) => {
-  return `/residents/${id}/access-policies`;
+  return `/api/residents/${id}/access-policies`;
 };
 
 export const assignAccessPolicy = async (
@@ -1940,7 +1940,7 @@ export const useAssignAccessPolicy = <
  * @summary Remove an access policy from a resident
  */
 export const getUnassignAccessPolicyUrl = (id: number, policyId: number) => {
-  return `/residents/${id}/access-policies/${policyId}`;
+  return `/api/residents/${id}/access-policies/${policyId}`;
 };
 
 export const unassignAccessPolicy = async (
@@ -2025,7 +2025,7 @@ export const useUnassignAccessPolicy = <
  * @summary List vehicles for a resident
  */
 export const getListResidentVehiclesUrl = (residentId: number) => {
-  return `/residents/${residentId}/vehicles`;
+  return `/api/residents/${residentId}/vehicles`;
 };
 
 export const listResidentVehicles = async (
@@ -2039,7 +2039,7 @@ export const listResidentVehicles = async (
 };
 
 export const getListResidentVehiclesQueryKey = (residentId: number) => {
-  return [`/residents/${residentId}/vehicles`] as const;
+  return [`/api/residents/${residentId}/vehicles`] as const;
 };
 
 export const getListResidentVehiclesQueryOptions = <
@@ -2114,7 +2114,7 @@ export function useListResidentVehicles<
  * @summary Add a vehicle to a resident
  */
 export const getCreateVehicleUrl = (residentId: number) => {
-  return `/residents/${residentId}/vehicles`;
+  return `/api/residents/${residentId}/vehicles`;
 };
 
 export const createVehicle = async (
@@ -2201,7 +2201,7 @@ export const useCreateVehicle = <
  * @summary Update a vehicle
  */
 export const getUpdateVehicleUrl = (id: number) => {
-  return `/vehicles/${id}`;
+  return `/api/vehicles/${id}`;
 };
 
 export const updateVehicle = async (
@@ -2288,7 +2288,7 @@ export const useUpdateVehicle = <
  * @summary Delete a vehicle
  */
 export const getDeleteVehicleUrl = (id: number) => {
-  return `/vehicles/${id}`;
+  return `/api/vehicles/${id}`;
 };
 
 export const deleteVehicle = async (
@@ -2372,7 +2372,7 @@ export const useDeleteVehicle = <
  * @summary List credentials for a resident
  */
 export const getListResidentCredentialsUrl = (residentId: number) => {
-  return `/residents/${residentId}/credentials`;
+  return `/api/residents/${residentId}/credentials`;
 };
 
 export const listResidentCredentials = async (
@@ -2386,7 +2386,7 @@ export const listResidentCredentials = async (
 };
 
 export const getListResidentCredentialsQueryKey = (residentId: number) => {
-  return [`/residents/${residentId}/credentials`] as const;
+  return [`/api/residents/${residentId}/credentials`] as const;
 };
 
 export const getListResidentCredentialsQueryOptions = <
@@ -2464,7 +2464,7 @@ export function useListResidentCredentials<
  * @summary Add a credential (PIN or NFC) to a resident
  */
 export const getCreateCredentialUrl = (residentId: number) => {
-  return `/residents/${residentId}/credentials`;
+  return `/api/residents/${residentId}/credentials`;
 };
 
 export const createCredential = async (
@@ -2551,7 +2551,7 @@ export const useCreateCredential = <
  * @summary Delete a credential
  */
 export const getDeleteCredentialUrl = (id: number) => {
-  return `/credentials/${id}`;
+  return `/api/credentials/${id}`;
 };
 
 export const deleteCredential = async (
@@ -2635,7 +2635,7 @@ export const useDeleteCredential = <
  * @summary List all local access policies
  */
 export const getListAccessPoliciesUrl = () => {
-  return `/access-policies`;
+  return `/api/access-policies`;
 };
 
 export const listAccessPolicies = async (
@@ -2648,7 +2648,7 @@ export const listAccessPolicies = async (
 };
 
 export const getListAccessPoliciesQueryKey = () => {
-  return [`/access-policies`] as const;
+  return [`/api/access-policies`] as const;
 };
 
 export const getListAccessPoliciesQueryOptions = <
@@ -2710,7 +2710,7 @@ export function useListAccessPolicies<
  * @summary Create an access policy
  */
 export const getCreateAccessPolicyUrl = () => {
-  return `/access-policies`;
+  return `/api/access-policies`;
 };
 
 export const createAccessPolicy = async (
@@ -2796,7 +2796,7 @@ export const useCreateAccessPolicy = <
  * @summary Update an access policy
  */
 export const getUpdateAccessPolicyUrl = (id: number) => {
-  return `/access-policies/${id}`;
+  return `/api/access-policies/${id}`;
 };
 
 export const updateAccessPolicy = async (
@@ -2883,7 +2883,7 @@ export const useUpdateAccessPolicy = <
  * @summary Delete an access policy
  */
 export const getDeleteAccessPolicyUrl = (id: number) => {
-  return `/access-policies/${id}`;
+  return `/api/access-policies/${id}`;
 };
 
 export const deleteAccessPolicy = async (
@@ -2967,7 +2967,7 @@ export const useDeleteAccessPolicy = <
  * @summary Import access policies from all UniFi sites, replacing local fakes
  */
 export const getSyncAccessPoliciesFromUnifiUrl = () => {
-  return `/access-policies/sync-from-unifi`;
+  return `/api/access-policies/sync-from-unifi`;
 };
 
 export const syncAccessPoliciesFromUnifi = async (
@@ -3051,7 +3051,7 @@ export const useSyncAccessPoliciesFromUnifi = <
  * @summary List all groups
  */
 export const getListGroupsUrl = () => {
-  return `/groups`;
+  return `/api/groups`;
 };
 
 export const listGroups = async (options?: RequestInit): Promise<Group[]> => {
@@ -3062,7 +3062,7 @@ export const listGroups = async (options?: RequestInit): Promise<Group[]> => {
 };
 
 export const getListGroupsQueryKey = () => {
-  return [`/groups`] as const;
+  return [`/api/groups`] as const;
 };
 
 export const getListGroupsQueryOptions = <
@@ -3124,7 +3124,7 @@ export function useListGroups<
  * @summary Create a group
  */
 export const getCreateGroupUrl = () => {
-  return `/groups`;
+  return `/api/groups`;
 };
 
 export const createGroup = async (
@@ -3210,7 +3210,7 @@ export const useCreateGroup = <
  * @summary Update a group
  */
 export const getUpdateGroupUrl = (id: number) => {
-  return `/groups/${id}`;
+  return `/api/groups/${id}`;
 };
 
 export const updateGroup = async (
@@ -3297,7 +3297,7 @@ export const useUpdateGroup = <
  * @summary Delete a group
  */
 export const getDeleteGroupUrl = (id: number) => {
-  return `/groups/${id}`;
+  return `/api/groups/${id}`;
 };
 
 export const deleteGroup = async (
@@ -3381,7 +3381,7 @@ export const useDeleteGroup = <
  * @summary List groups a resident belongs to
  */
 export const getListResidentGroupsUrl = (id: number) => {
-  return `/residents/${id}/groups`;
+  return `/api/residents/${id}/groups`;
 };
 
 export const listResidentGroups = async (
@@ -3395,7 +3395,7 @@ export const listResidentGroups = async (
 };
 
 export const getListResidentGroupsQueryKey = (id: number) => {
-  return [`/residents/${id}/groups`] as const;
+  return [`/api/residents/${id}/groups`] as const;
 };
 
 export const getListResidentGroupsQueryOptions = <
@@ -3468,7 +3468,7 @@ export function useListResidentGroups<
  * @summary Add a resident to a group
  */
 export const getAddResidentToGroupUrl = (id: number) => {
-  return `/residents/${id}/groups`;
+  return `/api/residents/${id}/groups`;
 };
 
 export const addResidentToGroup = async (
@@ -3555,7 +3555,7 @@ export const useAddResidentToGroup = <
  * @summary Remove a resident from a group
  */
 export const getRemoveResidentFromGroupUrl = (id: number, groupId: number) => {
-  return `/residents/${id}/groups/${groupId}`;
+  return `/api/residents/${id}/groups/${groupId}`;
 };
 
 export const removeResidentFromGroup = async (
@@ -3660,8 +3660,8 @@ export const getSyncAllResidentsUrl = (params?: SyncAllResidentsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/sync/residents?${stringifiedParams}`
-    : `/sync/residents`;
+    ? `/api/sync/residents?${stringifiedParams}`
+    : `/api/sync/residents`;
 };
 
 export const syncAllResidents = async (
@@ -3745,7 +3745,7 @@ export const useSyncAllResidents = <
  * @summary Get overall sync status summary
  */
 export const getGetSyncStatusUrl = () => {
-  return `/sync/status`;
+  return `/api/sync/status`;
 };
 
 export const getSyncStatus = async (
@@ -3758,7 +3758,7 @@ export const getSyncStatus = async (
 };
 
 export const getGetSyncStatusQueryKey = () => {
-  return [`/sync/status`] as const;
+  return [`/api/sync/status`] as const;
 };
 
 export const getGetSyncStatusQueryOptions = <
@@ -3820,7 +3820,7 @@ export function useGetSyncStatus<
  * @summary Fetch access policies from UniFi Access
  */
 export const getFetchUnifiPoliciesUrl = () => {
-  return `/sync/unifi-policies`;
+  return `/api/sync/unifi-policies`;
 };
 
 export const fetchUnifiPolicies = async (
@@ -3833,7 +3833,7 @@ export const fetchUnifiPolicies = async (
 };
 
 export const getFetchUnifiPoliciesQueryKey = () => {
-  return [`/sync/unifi-policies`] as const;
+  return [`/api/sync/unifi-policies`] as const;
 };
 
 export const getFetchUnifiPoliciesQueryOptions = <
@@ -3895,7 +3895,7 @@ export function useFetchUnifiPolicies<
  * @summary Force refresh LDAP cache so UniFi picks up latest residents on next poll
  */
 export const getTriggerLdapRefreshUrl = () => {
-  return `/sync/ldap-refresh`;
+  return `/api/sync/ldap-refresh`;
 };
 
 export const triggerLdapRefresh = async (
@@ -3976,7 +3976,7 @@ export const useTriggerLdapRefresh = <
  * @summary List all UniFi controller sites
  */
 export const getListSitesUrl = () => {
-  return `/sites`;
+  return `/api/sites`;
 };
 
 export const listSites = async (
@@ -3989,7 +3989,7 @@ export const listSites = async (
 };
 
 export const getListSitesQueryKey = () => {
-  return [`/sites`] as const;
+  return [`/api/sites`] as const;
 };
 
 export const getListSitesQueryOptions = <
@@ -4043,7 +4043,7 @@ export function useListSites<
  * @summary Add a new UniFi controller site
  */
 export const getCreateSiteUrl = () => {
-  return `/sites`;
+  return `/api/sites`;
 };
 
 export const createSite = async (
@@ -4129,7 +4129,7 @@ export const useCreateSite = <
  * @summary Get a UniFi controller site
  */
 export const getGetSiteUrl = (siteId: number) => {
-  return `/sites/${siteId}`;
+  return `/api/sites/${siteId}`;
 };
 
 export const getSite = async (
@@ -4143,7 +4143,7 @@ export const getSite = async (
 };
 
 export const getGetSiteQueryKey = (siteId: number) => {
-  return [`/sites/${siteId}`] as const;
+  return [`/api/sites/${siteId}`] as const;
 };
 
 export const getGetSiteQueryOptions = <
@@ -4206,7 +4206,7 @@ export function useGetSite<
  * @summary Update a UniFi controller site
  */
 export const getUpdateSiteUrl = (siteId: number) => {
-  return `/sites/${siteId}`;
+  return `/api/sites/${siteId}`;
 };
 
 export const updateSite = async (
@@ -4293,7 +4293,7 @@ export const useUpdateSite = <
  * @summary Delete a UniFi controller site
  */
 export const getDeleteSiteUrl = (siteId: number) => {
-  return `/sites/${siteId}`;
+  return `/api/sites/${siteId}`;
 };
 
 export const deleteSite = async (
@@ -4377,7 +4377,7 @@ export const useDeleteSite = <
  * @summary Test connection to a UniFi controller site
  */
 export const getTestSiteConnectionUrl = (siteId: number) => {
-  return `/sites/${siteId}/test`;
+  return `/api/sites/${siteId}/test`;
 };
 
 export const testSiteConnection = async (
@@ -4461,7 +4461,7 @@ export const useTestSiteConnection = <
  * @summary Fetch UniFi users across all active sites for import review
  */
 export const getGetImportPreviewUrl = () => {
-  return `/import/preview`;
+  return `/api/import/preview`;
 };
 
 export const getImportPreview = async (
@@ -4474,7 +4474,7 @@ export const getImportPreview = async (
 };
 
 export const getGetImportPreviewQueryKey = () => {
-  return [`/import/preview`] as const;
+  return [`/api/import/preview`] as const;
 };
 
 export const getGetImportPreviewQueryOptions = <
@@ -4536,7 +4536,7 @@ export function useGetImportPreview<
  * @summary Import selected UniFi users as residents
  */
 export const getImportResidentsUrl = () => {
-  return `/import/residents`;
+  return `/api/import/residents`;
 };
 
 export const importResidents = async (
@@ -4624,7 +4624,7 @@ export const useImportResidents = <
  * @summary Re-sync groups, credentials, and license plates for all imported residents
  */
 export const getPullFromUnifiUrl = () => {
-  return `/import/pull-from-unifi`;
+  return `/api/import/pull-from-unifi`;
 };
 
 export const pullFromUnifi = async (
@@ -4716,8 +4716,8 @@ export const getListAccessEventsUrl = (params?: ListAccessEventsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/events?${stringifiedParams}`
-    : `/events`;
+    ? `/api/events?${stringifiedParams}`
+    : `/api/events`;
 };
 
 export const listAccessEvents = async (
@@ -4733,7 +4733,7 @@ export const listAccessEvents = async (
 export const getListAccessEventsQueryKey = (
   params?: ListAccessEventsParams,
 ) => {
-  return [`/events`, ...(params ? [params] : [])] as const;
+  return [`/api/events`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAccessEventsQueryOptions = <
@@ -4802,7 +4802,7 @@ export function useListAccessEvents<
  * @summary Get event pull status per site (last pull time, event count, errors)
  */
 export const getGetEventPullStatusUrl = () => {
-  return `/events/pull-status`;
+  return `/api/events/pull-status`;
 };
 
 export const getEventPullStatus = async (
@@ -4815,7 +4815,7 @@ export const getEventPullStatus = async (
 };
 
 export const getGetEventPullStatusQueryKey = () => {
-  return [`/events/pull-status`] as const;
+  return [`/api/events/pull-status`] as const;
 };
 
 export const getGetEventPullStatusQueryOptions = <
@@ -4877,7 +4877,7 @@ export function useGetEventPullStatus<
  * @summary Manually trigger an access event pull cycle across all sites
  */
 export const getTriggerEventPullUrl = () => {
-  return `/events/pull`;
+  return `/api/events/pull`;
 };
 
 export const triggerEventPull = async (
@@ -4971,8 +4971,8 @@ export const getGetGateActivityReportUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/reports/gate-activity?${stringifiedParams}`
-    : `/reports/gate-activity`;
+    ? `/api/reports/gate-activity?${stringifiedParams}`
+    : `/api/reports/gate-activity`;
 };
 
 export const getGateActivityReport = async (
@@ -4988,7 +4988,7 @@ export const getGateActivityReport = async (
 export const getGetGateActivityReportQueryKey = (
   params?: GetGateActivityReportParams,
 ) => {
-  return [`/reports/gate-activity`, ...(params ? [params] : [])] as const;
+  return [`/api/reports/gate-activity`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetGateActivityReportQueryOptions = <
@@ -5069,8 +5069,8 @@ export const getGetPeakUsageReportUrl = (params: GetPeakUsageReportParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/reports/peak-usage?${stringifiedParams}`
-    : `/reports/peak-usage`;
+    ? `/api/reports/peak-usage?${stringifiedParams}`
+    : `/api/reports/peak-usage`;
 };
 
 export const getPeakUsageReport = async (
@@ -5086,7 +5086,7 @@ export const getPeakUsageReport = async (
 export const getGetPeakUsageReportQueryKey = (
   params?: GetPeakUsageReportParams,
 ) => {
-  return [`/reports/peak-usage`, ...(params ? [params] : [])] as const;
+  return [`/api/reports/peak-usage`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetPeakUsageReportQueryOptions = <
@@ -5168,8 +5168,8 @@ export const getGetCredentialBreakdownReportUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/reports/credential-breakdown?${stringifiedParams}`
-    : `/reports/credential-breakdown`;
+    ? `/api/reports/credential-breakdown?${stringifiedParams}`
+    : `/api/reports/credential-breakdown`;
 };
 
 export const getCredentialBreakdownReport = async (
@@ -5189,7 +5189,7 @@ export const getGetCredentialBreakdownReportQueryKey = (
   params?: GetCredentialBreakdownReportParams,
 ) => {
   return [
-    `/reports/credential-breakdown`,
+    `/api/reports/credential-breakdown`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -5277,8 +5277,8 @@ export const getGetResidentHistoryReportUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/reports/resident-history?${stringifiedParams}`
-    : `/reports/resident-history`;
+    ? `/api/reports/resident-history?${stringifiedParams}`
+    : `/api/reports/resident-history`;
 };
 
 export const getResidentHistoryReport = async (
@@ -5297,7 +5297,10 @@ export const getResidentHistoryReport = async (
 export const getGetResidentHistoryReportQueryKey = (
   params?: GetResidentHistoryReportParams,
 ) => {
-  return [`/reports/resident-history`, ...(params ? [params] : [])] as const;
+  return [
+    `/api/reports/resident-history`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getGetResidentHistoryReportQueryOptions = <
@@ -5378,8 +5381,8 @@ export const getGetAnomalyReportUrl = (params: GetAnomalyReportParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/reports/anomalies?${stringifiedParams}`
-    : `/reports/anomalies`;
+    ? `/api/reports/anomalies?${stringifiedParams}`
+    : `/api/reports/anomalies`;
 };
 
 export const getAnomalyReport = async (
@@ -5395,7 +5398,7 @@ export const getAnomalyReport = async (
 export const getGetAnomalyReportQueryKey = (
   params?: GetAnomalyReportParams,
 ) => {
-  return [`/reports/anomalies`, ...(params ? [params] : [])] as const;
+  return [`/api/reports/anomalies`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetAnomalyReportQueryOptions = <
@@ -5464,7 +5467,7 @@ export function useGetAnomalyReport<
  * @summary Get dashboard statistics and counts
  */
 export const getGetDashboardStatsUrl = () => {
-  return `/dashboard/stats`;
+  return `/api/dashboard/stats`;
 };
 
 export const getDashboardStats = async (
@@ -5477,7 +5480,7 @@ export const getDashboardStats = async (
 };
 
 export const getGetDashboardStatsQueryKey = () => {
-  return [`/dashboard/stats`] as const;
+  return [`/api/dashboard/stats`] as const;
 };
 
 export const getGetDashboardStatsQueryOptions = <
@@ -5550,8 +5553,8 @@ export const getGetRecentActivityUrl = (params?: GetRecentActivityParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/dashboard/activity?${stringifiedParams}`
-    : `/dashboard/activity`;
+    ? `/api/dashboard/activity?${stringifiedParams}`
+    : `/api/dashboard/activity`;
 };
 
 export const getRecentActivity = async (
@@ -5567,7 +5570,7 @@ export const getRecentActivity = async (
 export const getGetRecentActivityQueryKey = (
   params?: GetRecentActivityParams,
 ) => {
-  return [`/dashboard/activity`, ...(params ? [params] : [])] as const;
+  return [`/api/dashboard/activity`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetRecentActivityQueryOptions = <
@@ -5647,8 +5650,8 @@ export const getGetAuditLogUrl = (params?: GetAuditLogParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/activity?${stringifiedParams}`
-    : `/activity`;
+    ? `/api/activity?${stringifiedParams}`
+    : `/api/activity`;
 };
 
 export const getAuditLog = async (
@@ -5662,7 +5665,7 @@ export const getAuditLog = async (
 };
 
 export const getGetAuditLogQueryKey = (params?: GetAuditLogParams) => {
-  return [`/activity`, ...(params ? [params] : [])] as const;
+  return [`/api/activity`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetAuditLogQueryOptions = <
@@ -5741,8 +5744,8 @@ export const getExportAuditLogUrl = (params?: ExportAuditLogParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/activity/export?${stringifiedParams}`
-    : `/activity/export`;
+    ? `/api/activity/export?${stringifiedParams}`
+    : `/api/activity/export`;
 };
 
 export const exportAuditLog = async (
@@ -5756,7 +5759,7 @@ export const exportAuditLog = async (
 };
 
 export const getExportAuditLogQueryKey = (params?: ExportAuditLogParams) => {
-  return [`/activity/export`, ...(params ? [params] : [])] as const;
+  return [`/api/activity/export`, ...(params ? [params] : [])] as const;
 };
 
 export const getExportAuditLogQueryOptions = <
