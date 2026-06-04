@@ -29,7 +29,7 @@ export function Layout({ children }: LayoutProps) {
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/residents", label: "Residents", icon: Users },
-    { href: "/access-policies", label: "Access Policies", icon: Shield },
+    { href: "/access-policies", label: "Groups & Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/audit", label: "Audit Log", icon: ClipboardList },

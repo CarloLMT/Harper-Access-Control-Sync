@@ -793,6 +793,23 @@ export const CreateGroupBody = zod.object({
 });
 
 /**
+ * @summary Pull groups from all UniFi sites and upsert into local DB
+ */
+export const SyncGroupsFromUnifiResponse = zod.object({
+  created: zod.number(),
+  updated: zod.number(),
+  groups: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      description: zod.string().nullish(),
+      unifiGroupId: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
  * @summary Update a group
  */
 export const UpdateGroupParams = zod.object({

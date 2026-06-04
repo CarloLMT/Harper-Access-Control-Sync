@@ -445,6 +445,12 @@ export interface Group {
   createdAt: string;
 }
 
+export interface SyncGroupsResult {
+  created: number;
+  updated: number;
+  groups: Group[];
+}
+
 export interface CreateGroupBody {
   name: string;
   description?: string;

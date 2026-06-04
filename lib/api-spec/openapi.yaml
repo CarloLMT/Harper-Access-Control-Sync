@@ -902,6 +902,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /groups/sync:
+    post:
+      operationId: syncGroupsFromUnifi
+      tags: [groups]
+      summary: Pull groups from all UniFi sites and upsert into local DB
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncGroupsResult"
+
   /groups/{id}:
     patch:
       operationId: updateGroup
@@ -2413,6 +2426,19 @@ components:
         - id
         - name
         - createdAt
+
+    SyncGroupsResult:
+      type: object
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/Group"
+      required: [created, updated, groups]
 
     CreateGroupBody:
       type: object

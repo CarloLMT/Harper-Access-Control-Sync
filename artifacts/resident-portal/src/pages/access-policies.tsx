@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { 
+import {
   useListAccessPolicies, getListAccessPoliciesQueryKey,
   useCreateAccessPolicy,
   useUpdateAccessPolicy,
   useDeleteAccessPolicy,
   useFetchUnifiPolicies,
   useSyncAccessPoliciesFromUnifi,
+  useListGroups, getListGroupsQueryKey,
+  useSyncGroupsFromUnifi,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -18,21 +20,27 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw } from "lucide-react";
+import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw, Users } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Separator } from "@/components/ui/separator";
 
 export default function AccessPolicies() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: policies, isLoading } = useListAccessPolicies();
-  const { data: unifiPolicies, isLoading: isUnifiLoading } = useFetchUnifiPolicies();
+  // ── Groups ──
+  const { data: groups, isLoading: isGroupsLoading } = useListGroups();
+  const syncGroupsMutation = useSyncGroupsFromUnifi();
+
+  // ── Access Policies ──
+  const { data: policies, isLoading: isPoliciesLoading } = useListAccessPolicies();
+  const { data: unifiPolicies } = useFetchUnifiPolicies();
 
   const createMutation = useCreateAccessPolicy();
   const updateMutation = useUpdateAccessPolicy();
   const deleteMutation = useDeleteAccessPolicy();
-  const syncMutation = useSyncAccessPoliciesFromUnifi();
+  const syncPoliciesMutation = useSyncAccessPoliciesFromUnifi();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -40,10 +48,28 @@ export default function AccessPolicies() {
   const [editPolicy, setEditPolicy] = useState<any>(null);
 
   const LOCATIONS = [
-    "main_gate_1", "main_gate_2", "pool_gate", 
+    "main_gate_1", "main_gate_2", "pool_gate",
     "amenity_a", "amenity_b", "amenity_c", "amenity_d", "all_access"
   ];
 
+  // ── Handlers: Groups ──
+  const handleSyncGroups = async () => {
+    try {
+      const result = await syncGroupsMutation.mutateAsync();
+      queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey() });
+      const parts: string[] = [];
+      if (result.created > 0) parts.push(`${result.created} new`);
+      if (result.updated > 0) parts.push(`${result.updated} updated`);
+      toast({
+        title: "Groups synced from UniFi",
+        description: parts.length > 0 ? parts.join(", ") : `${result.groups.length} groups up to date`,
+      });
+    } catch {
+      toast({ title: "Sync failed", description: "Could not reach UniFi — check site connectivity.", variant: "destructive" });
+    }
+  };
+
+  // ── Handlers: Access Policies ──
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -60,7 +86,7 @@ export default function AccessPolicies() {
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
       setIsAddOpen(false);
       toast({ title: "Policy created successfully" });
-    } catch (err) {
+    } catch {
       toast({ title: "Failed to create policy", variant: "destructive" });
     }
   };
@@ -83,7 +109,7 @@ export default function AccessPolicies() {
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
       setIsEditOpen(false);
       toast({ title: "Policy updated successfully" });
-    } catch (err) {
+    } catch {
       toast({ title: "Failed to update policy", variant: "destructive" });
     }
   };
@@ -94,16 +120,16 @@ export default function AccessPolicies() {
       await deleteMutation.mutateAsync({ id: deleteId });
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
       toast({ title: "Policy deleted successfully" });
-    } catch (e) {
+    } catch {
       toast({ title: "Failed to delete policy", variant: "destructive" });
     } finally {
       setDeleteId(null);
     }
   };
 
-  const handleSyncFromUnifi = async () => {
+  const handleSyncPolicies = async () => {
     try {
-      const result = await syncMutation.mutateAsync();
+      const result = await syncPoliciesMutation.mutateAsync();
       queryClient.invalidateQueries({ queryKey: getListAccessPoliciesQueryKey() });
       toast({
         title: "Policies synced from UniFi",
@@ -121,121 +147,194 @@ export default function AccessPolicies() {
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between gap-4">
-          <h1 className="text-3xl font-bold tracking-tight">Access Policies</h1>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSyncFromUnifi} disabled={syncMutation.isPending}>
-              <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-              {syncMutation.isPending ? "Syncing…" : "Sync from UniFi"}
+      <div className="space-y-10">
+
+        {/* ══ Groups section ══════════════════════════════════════════════════ */}
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">Groups &amp; Access Policies</h1>
+              <p className="text-muted-foreground mt-1">Manage UniFi user groups and access policies for Harpers Preserve HOA.</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold flex items-center gap-2">
+              <Users className="w-5 h-5 text-primary" /> Groups
+            </h2>
+            <Button variant="outline" onClick={handleSyncGroups} disabled={syncGroupsMutation.isPending}>
+              <RefreshCw className={`w-4 h-4 mr-2 ${syncGroupsMutation.isPending ? "animate-spin" : ""}`} />
+              {syncGroupsMutation.isPending ? "Syncing…" : "Sync from UniFi"}
             </Button>
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button data-testid="btn-add-policy"><Plus className="w-4 h-4 mr-2" /> Create Policy</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <form onSubmit={handleCreate}>
-                <DialogHeader>
-                  <DialogTitle>Create Access Policy</DialogTitle>
-                  <DialogDescription>Define a new physical access policy.</DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="space-y-2">
-                    <Label>Policy Name</Label>
-                    <Input name="name" required placeholder="e.g. 24/7 Pool Access" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Description</Label>
-                    <Textarea name="description" placeholder="Optional details..." />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>Location Category</Label>
-                      <Select name="location" defaultValue="main_gate_1">
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {LOCATIONS.map(loc => (
-                            <SelectItem key={loc} value={loc}>{loc.replace(/_/g, ' ').toUpperCase()}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {isGroupsLoading ? (
+              Array.from({ length: 4 }).map((_, i) => (
+                <Card key={i}>
+                  <CardHeader className="pb-3"><Skeleton className="h-6 w-3/4" /></CardHeader>
+                  <CardContent><Skeleton className="h-10 w-full" /></CardContent>
+                </Card>
+              ))
+            ) : groups?.length === 0 ? (
+              <div className="col-span-full text-center py-10 bg-card border rounded-lg">
+                <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground opacity-40" />
+                <h3 className="text-base font-medium">No Groups Yet</h3>
+                <p className="text-sm text-muted-foreground mt-1">Click "Sync from UniFi" to pull your groups from UniFi Access.</p>
+              </div>
+            ) : (
+              groups?.map(group => (
+                <Card key={group.id}>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Users className="w-4 h-4 text-primary shrink-0" />
+                      {group.name}
+                    </CardTitle>
+                    {group.description && (
+                      <CardDescription>{group.description}</CardDescription>
+                    )}
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">UniFi Group ID</span>
+                      {group.unifiGroupId ? (
+                        <span className="font-mono text-xs text-muted-foreground truncate max-w-[160px]" title={group.unifiGroupId}>
+                          {group.unifiGroupId}
+                        </span>
+                      ) : (
+                        <Badge variant="outline" className="text-xs">Not mapped</Badge>
+                      )}
                     </div>
-                    <div className="space-y-2">
-                      <Label>UniFi Policy Mapping</Label>
-                      <Select name="unifiPolicyId" defaultValue="none">
-                        <SelectTrigger><SelectValue placeholder="Select UniFi Policy" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">(None)</SelectItem>
-                          {unifiPolicies?.map(up => (
-                            <SelectItem key={up.id} value={up.id}>{up.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button type="submit" disabled={createMutation.isPending}>Create Policy</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+                  </CardContent>
+                </Card>
+              ))
+            )}
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {isLoading ? (
-            Array.from({ length: 6 }).map((_, i) => (
-              <Card key={i}>
-                <CardHeader className="pb-3"><Skeleton className="h-6 w-3/4" /></CardHeader>
-                <CardContent><Skeleton className="h-20 w-full" /></CardContent>
-              </Card>
-            ))
-          ) : policies?.length === 0 ? (
-            <div className="col-span-full text-center py-12 bg-card border rounded-lg">
-              <Shield className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-              <h3 className="text-lg font-medium">No Policies Defined</h3>
-              <p className="text-muted-foreground mt-1">Create an access policy to start managing gate permissions.</p>
+        <Separator />
+
+        {/* ══ Access Policies section ══════════════════════════════════════════ */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-xl font-semibold flex items-center gap-2">
+              <Shield className="w-5 h-5 text-primary" /> Access Policies
+            </h2>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={handleSyncPolicies} disabled={syncPoliciesMutation.isPending}>
+                <RefreshCw className={`w-4 h-4 mr-2 ${syncPoliciesMutation.isPending ? "animate-spin" : ""}`} />
+                {syncPoliciesMutation.isPending ? "Syncing…" : "Sync from UniFi"}
+              </Button>
+              <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+                <DialogTrigger asChild>
+                  <Button data-testid="btn-add-policy"><Plus className="w-4 h-4 mr-2" /> Create Policy</Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <form onSubmit={handleCreate}>
+                    <DialogHeader>
+                      <DialogTitle>Create Access Policy</DialogTitle>
+                      <DialogDescription>Define a new physical access policy.</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                      <div className="space-y-2">
+                        <Label>Policy Name</Label>
+                        <Input name="name" required placeholder="e.g. 24/7 Pool Access" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Description</Label>
+                        <Textarea name="description" placeholder="Optional details..." />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Location Category</Label>
+                          <Select name="location" defaultValue="main_gate_1">
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {LOCATIONS.map(loc => (
+                                <SelectItem key={loc} value={loc}>{loc.replace(/_/g, ' ').toUpperCase()}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>UniFi Policy Mapping</Label>
+                          <Select name="unifiPolicyId" defaultValue="none">
+                            <SelectTrigger><SelectValue placeholder="Select UniFi Policy" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">(None)</SelectItem>
+                              {unifiPolicies?.map(up => (
+                                <SelectItem key={up.id} value={up.id}>{up.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button type="submit" disabled={createMutation.isPending}>Create Policy</Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
             </div>
-          ) : (
-            policies?.map(policy => (
-              <Card key={policy.id} data-testid={`policy-card-${policy.id}`}>
-                <CardHeader className="pb-3 flex flex-row items-start justify-between space-y-0">
-                  <div>
-                    <CardTitle className="text-lg flex items-center">
-                      <Shield className="w-4 h-4 mr-2 text-primary" /> {policy.name}
-                    </CardTitle>
-                    {policy.description && <CardDescription className="mt-1">{policy.description}</CardDescription>}
-                  </div>
-                  <div className="flex -mt-1.5 -mr-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(policy)}>
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setDeleteId(policy.id)}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground flex items-center"><MapPin className="w-3.5 h-3.5 mr-1" /> Location</span>
-                      <Badge variant="secondary" className="capitalize">{policy.location.replace(/_/g, ' ')}</Badge>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {isPoliciesLoading ? (
+              Array.from({ length: 6 }).map((_, i) => (
+                <Card key={i}>
+                  <CardHeader className="pb-3"><Skeleton className="h-6 w-3/4" /></CardHeader>
+                  <CardContent><Skeleton className="h-20 w-full" /></CardContent>
+                </Card>
+              ))
+            ) : policies?.length === 0 ? (
+              <div className="col-span-full text-center py-12 bg-card border rounded-lg">
+                <Shield className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+                <h3 className="text-lg font-medium">No Policies Defined</h3>
+                <p className="text-muted-foreground mt-1">Create an access policy to start managing gate permissions.</p>
+              </div>
+            ) : (
+              policies?.map(policy => (
+                <Card key={policy.id} data-testid={`policy-card-${policy.id}`}>
+                  <CardHeader className="pb-3 flex flex-row items-start justify-between space-y-0">
+                    <div>
+                      <CardTitle className="text-lg flex items-center">
+                        <Shield className="w-4 h-4 mr-2 text-primary" /> {policy.name}
+                      </CardTitle>
+                      {policy.description && <CardDescription className="mt-1">{policy.description}</CardDescription>}
                     </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">UniFi Mapping</span>
-                      <span className={policy.unifiPolicyId ? "font-mono text-xs" : "text-muted-foreground italic"}>
-                        {policy.unifiPolicyId ? unifiPolicies?.find(p => p.id === policy.unifiPolicyId)?.name || policy.unifiPolicyId : "Not mapped"}
-                      </span>
+                    <div className="flex -mt-1.5 -mr-2">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(policy)}>
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setDeleteId(policy.id)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground flex items-center"><MapPin className="w-3.5 h-3.5 mr-1" /> Location</span>
+                        <Badge variant="secondary" className="capitalize">{policy.location.replace(/_/g, ' ')}</Badge>
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">UniFi Mapping</span>
+                        <span className={policy.unifiPolicyId ? "font-mono text-xs" : "text-muted-foreground italic"}>
+                          {policy.unifiPolicyId ? unifiPolicies?.find(p => p.id === policy.unifiPolicyId)?.name || policy.unifiPolicyId : "Not mapped"}
+                        </span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
         </div>
+
       </div>
 
+      {/* ── Edit Policy Dialog ── */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent>
           <form onSubmit={handleUpdate}>
@@ -284,6 +383,7 @@ export default function AccessPolicies() {
         </DialogContent>
       </Dialog>
 
+      {/* ── Delete Policy Alert ── */}
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

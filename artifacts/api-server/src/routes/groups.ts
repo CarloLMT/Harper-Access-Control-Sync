@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, groupsTable, residentGroupsTable, residentsTable } from "@workspace/db";
+import { db, groupsTable, residentGroupsTable, residentsTable, unifiSitesTable } from "@workspace/db";
 import {
   CreateGroupBody,
   UpdateGroupParams,
@@ -11,8 +11,77 @@ import {
   AddResidentToGroupBody,
   RemoveResidentFromGroupParams,
 } from "@workspace/api-zod";
+import { createSiteClient } from "../lib/unifi";
 
 const router: IRouter = Router();
+
+// ─── Sync groups from all UniFi sites ─────────────────────────────────────────
+
+router.post("/groups/sync", async (req, res): Promise<void> => {
+  const sites = await db.select().from(unifiSitesTable);
+
+  // Collect unique groups across all sites, keyed by unifi group id
+  const seen = new Map<string, { id: string; name: string }>();
+
+  await Promise.allSettled(
+    sites.map(async (site) => {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) {
+        req.log.warn({ siteSlug: site.slug }, "No token for site — skipping group fetch");
+        return;
+      }
+      try {
+        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+        const groups = await client.listUserGroups();
+        for (const g of groups) {
+          if (!seen.has(g.id)) seen.set(g.id, { id: g.id, name: g.name });
+        }
+        req.log.info({ siteSlug: site.slug, count: groups.length }, "Fetched UniFi groups");
+      } catch (err) {
+        req.log.warn({ siteSlug: site.slug, err }, "Failed to fetch UniFi groups for site");
+      }
+    }),
+  );
+
+  let created = 0;
+  let updated = 0;
+
+  for (const g of seen.values()) {
+    const existing = await db
+      .select()
+      .from(groupsTable)
+      .where(eq(groupsTable.unifiGroupId, g.id))
+      .limit(1);
+
+    if (existing[0]) {
+      await db.update(groupsTable)
+        .set({ name: g.name })
+        .where(eq(groupsTable.id, existing[0].id));
+      updated++;
+    } else {
+      // Also check by name to avoid duplicates from manual creation
+      const byName = await db
+        .select()
+        .from(groupsTable)
+        .where(eq(groupsTable.name, g.name))
+        .limit(1);
+
+      if (byName[0]) {
+        await db.update(groupsTable)
+          .set({ unifiGroupId: g.id })
+          .where(eq(groupsTable.id, byName[0].id));
+        updated++;
+      } else {
+        await db.insert(groupsTable).values({ name: g.name, unifiGroupId: g.id });
+        created++;
+      }
+    }
+  }
+
+  const groups = await db.select().from(groupsTable).orderBy(groupsTable.name);
+  req.log.info({ created, updated }, "Groups sync complete");
+  res.json({ created, updated, groups });
+});
 
 // ─── Groups CRUD ──────────────────────────────────────────────────────────────
 

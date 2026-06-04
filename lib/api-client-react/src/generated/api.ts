@@ -71,6 +71,7 @@ import type {
   SitePullStatus,
   SyncAccessPoliciesResult,
   SyncAllResidentsParams,
+  SyncGroupsResult,
   SyncResult,
   SyncStatus,
   Ticket,
@@ -3204,6 +3205,87 @@ export const useCreateGroup = <
   TContext
 > => {
   return useMutation(getCreateGroupMutationOptions(options));
+};
+
+/**
+ * @summary Pull groups from all UniFi sites and upsert into local DB
+ */
+export const getSyncGroupsFromUnifiUrl = () => {
+  return `/api/groups/sync`;
+};
+
+export const syncGroupsFromUnifi = async (
+  options?: RequestInit,
+): Promise<SyncGroupsResult> => {
+  return customFetch<SyncGroupsResult>(getSyncGroupsFromUnifiUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSyncGroupsFromUnifiMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncGroupsFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof syncGroupsFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["syncGroupsFromUnifi"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof syncGroupsFromUnifi>>,
+    void
+  > = () => {
+    return syncGroupsFromUnifi(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SyncGroupsFromUnifiMutationResult = NonNullable<
+  Awaited<ReturnType<typeof syncGroupsFromUnifi>>
+>;
+
+export type SyncGroupsFromUnifiMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Pull groups from all UniFi sites and upsert into local DB
+ */
+export const useSyncGroupsFromUnifi = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncGroupsFromUnifi>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof syncGroupsFromUnifi>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getSyncGroupsFromUnifiMutationOptions(options));
 };
 
 /**
