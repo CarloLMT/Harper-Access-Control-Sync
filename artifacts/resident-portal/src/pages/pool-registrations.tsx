@@ -165,96 +165,220 @@ function RegistrationRow({
   );
 }
 
+function field(label: string, value: string | null | undefined) {
+  return `<div class="field"><div class="field-label">${label}</div><div class="field-value">${value ?? ""}</div></div>`;
+}
+
+function checkbox(checked: boolean, label: string) {
+  return `<label class="cb-label"><span class="cb">${checked ? "✓" : ""}</span>${label}</label>`;
+}
+
 function printWaiver(reg: PoolRegistration) {
-  const w = window.open("", "_blank", "width=820,height=1000,scrollbars=yes");
+  const w = window.open("", "_blank", "width=860,height=1050,scrollbars=yes");
   if (!w) return;
+
   const sigHtml = reg.waiverSignature
-    ? `<img src="${reg.waiverSignature}" style="max-width:100%;border:1px solid #ccc;border-radius:4px;" />`
-    : `<div style="border-bottom:1px solid #333;height:48px;width:100%;"></div>`;
+    ? `<img src="${reg.waiverSignature}" style="max-width:340px;max-height:80px;display:block;" />`
+    : `<div style="height:56px;width:340px;border-bottom:1px solid #333;"></div>`;
+
   const signedDate = reg.waiverSignedDate
-    ? new Date(reg.waiverSignedDate).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
-    : (reg.waiverSignedDate ?? "");
+    ? new Date(reg.waiverSignedDate + "T00:00:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
+    : "";
+
   const submittedDate = new Date(reg.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><title>Pool Waiver — ${reg.name}</title>
+
+  const personsRows = reg.persons.length > 0
+    ? reg.persons.map((p) => `<tr><td>${p.name}</td><td>${p.relationship ?? ""}</td><td>${p.age ?? ""}</td></tr>`).join("")
+    : `<tr><td colspan="3" style="color:#888;font-style:italic;">No additional persons listed</td></tr>`;
+
+  w.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Pool Registration — ${reg.name}</title>
 <style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:Georgia,serif;font-size:13px;line-height:1.6;color:#111;padding:48px 60px;max-width:800px;margin:0 auto}
-  .header{background:#1a3d1a;color:#fff;padding:20px 32px;display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:24px;border-radius:4px}
-  .header-box{border:2px solid #86efac;padding:4px 16px}
-  .header-title{font-size:20px;letter-spacing:.3em;font-weight:bold;text-transform:uppercase}
-  .header-tree{font-size:24px}
-  h2{text-align:center;font-size:14px;font-weight:bold;margin:16px 0 8px}
-  p{margin-bottom:10px;text-align:justify}
-  .notice{font-weight:bold;margin:12px 0}
-  ol{margin:8px 0 12px 20px}
-  ol li{margin-bottom:6px}
-  .section-title{font-weight:bold;margin-top:12px}
-  .field-row{display:flex;gap:24px;margin:12px 0}
-  .field{flex:1}
-  .field label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-bottom:2px}
-  .field .value{border-bottom:1px solid #333;min-height:24px;padding:2px 0}
-  .field-full{margin:12px 0}
-  .field-full label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#555;margin-bottom:2px}
-  .field-full .value{border-bottom:1px solid #333;min-height:24px;padding:2px 0}
-  .initials-row{text-align:right;margin-top:24px;font-size:12px}
-  .section-divider{border:none;border-top:1px solid #ccc;margin:16px 0}
-  .meta{font-size:11px;color:#666;text-align:right;margin-bottom:8px}
-  @media print{body{padding:24px 32px}button{display:none!important}}
-</style></head><body>
-<div class="meta">Submitted: ${submittedDate}</div>
-<div class="header">
-  <div class="header-box"><span class="header-title">Harper's</span></div>
-  <span class="header-tree">🌿</span>
-  <div class="header-box"><span class="header-title">Preserve</span></div>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.55; color: #111; background: #fff; }
+  .page { padding: 44px 56px; max-width: 820px; margin: 0 auto; }
+  .page-break { page-break-before: always; }
+  /* Header */
+  .hp-header { background: #1c4220; color: #fff; padding: 16px 28px; display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 22px; }
+  .hp-box { border: 2px solid #86efac; padding: 3px 14px; }
+  .hp-name { font-size: 17px; letter-spacing: .28em; font-weight: 700; text-transform: uppercase; font-family: Georgia, serif; }
+  .hp-leaf { font-size: 22px; }
+  /* Form title */
+  .form-title { text-align: center; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .form-sub { text-align: center; font-size: 11px; color: #555; margin-bottom: 18px; }
+  .submitted { text-align: right; font-size: 10px; color: #777; margin-bottom: 10px; }
+  /* Fields */
+  .row { display: flex; gap: 20px; margin-bottom: 12px; }
+  .field { flex: 1; }
+  .field-label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin-bottom: 2px; }
+  .field-value { border-bottom: 1px solid #444; min-height: 22px; padding: 1px 2px; font-size: 12px; }
+  .field-value.lg { min-height: 28px; font-size: 13px; font-weight: 600; }
+  /* Applicant type */
+  .type-row { display: flex; gap: 28px; margin: 10px 0 14px; align-items: center; }
+  .cb-label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: default; }
+  .cb { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1px solid #444; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  /* Persons table */
+  .persons-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  .persons-table th { background: #f3f4f6; font-weight: 600; text-align: left; padding: 5px 8px; border: 1px solid #ccc; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #555; }
+  .persons-table td { padding: 5px 8px; border: 1px solid #ccc; }
+  hr.div { border: none; border-top: 1px solid #ccc; margin: 14px 0; }
+  /* Waiver text */
+  .waiver-body { font-size: 11.5px; line-height: 1.6; text-align: justify; }
+  .waiver-body p { margin-bottom: 9px; }
+  .waiver-body ol { margin: 6px 0 10px 18px; }
+  .waiver-body ol li { margin-bottom: 5px; }
+  .waiver-body strong { font-weight: 700; }
+  .waiver-body u { text-decoration: underline; }
+  .indent-box { border: 1px solid #ccc; background: #f9fafb; padding: 10px 14px; margin: 8px 0 12px; font-style: italic; font-size: 11.5px; text-align: justify; line-height: 1.6; }
+  .agree-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+  /* Section header */
+  .sec-head { font-weight: 700; font-size: 12px; margin: 14px 0 6px; }
+  .notice-block { font-weight: 700; font-size: 12px; text-align: justify; margin: 10px 0; }
+  /* Signature area */
+  .sig-block { margin: 14px 0 8px; }
+  .x-mark { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .initials-row { text-align: right; font-size: 11px; margin-top: 20px; }
+  .initials-row strong { font-size: 14px; letter-spacing: .12em; }
+  .page-num { text-align: center; color: #aaa; font-size: 10px; margin-top: 28px; }
+  @media print {
+    .page { padding: 20px 28px; }
+    button { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════ PAGE 1: POOL REGISTRATION ═══════════════════════════════════ -->
+<div class="page">
+  <div class="submitted">Submitted: ${submittedDate}</div>
+
+  <div class="hp-header">
+    <div class="hp-box"><span class="hp-name">Harper's</span></div>
+    <span class="hp-leaf">🌿</span>
+    <div class="hp-box"><span class="hp-name">Preserve</span></div>
+  </div>
+
+  <div class="form-title">Harper's Preserve Community Association</div>
+  <div class="form-sub">Registration Form and Usage Release Agreement</div>
+
+  <div class="row">
+    ${field("Name", reg.name)}
+    ${field("Cell Phone", reg.cellPhone)}
+  </div>
+  <div class="row">
+    ${field("Spouse's Name", reg.spouseName)}
+    ${field("Spouse's Cell Phone", reg.spouseCellPhone)}
+  </div>
+  <div class="row">
+    ${field("Street Address", reg.streetAddress)}
+    ${field("Other Phone", reg.otherPhone)}
+  </div>
+  <div class="row">
+    ${field("Email 1", reg.email1)}
+    ${field("Email 2", reg.email2)}
+  </div>
+
+  <div class="field-label" style="margin-top:4px;">Check as Applicable</div>
+  <div class="type-row">
+    ${checkbox(reg.applicantType === "resident", "Resident")}
+    ${checkbox(reg.applicantType === "tenant", "Tenant")}
+    ${checkbox(reg.applicantType === "guest", "Guest of Resident or Tenant")}
+  </div>
+
+  <hr class="div" />
+
+  <div class="sec-head">Registered Persons for Pool Access</div>
+  <table class="persons-table">
+    <thead><tr><th>Name</th><th>Relationship</th><th>Age</th></tr></thead>
+    <tbody>${personsRows}</tbody>
+  </table>
+
+  <hr class="div" />
+
+  <div class="sec-head">I. Authorization, Waiver, and Indemnification by Parent(s) or Legal Guardian(s)<br/><span style="font-weight:400;font-size:11px;">(Minor Child(ren) Under 18 years old)</span></div>
+  <div class="waiver-body">
+    <p>I, for myself, my heirs, and for any minor children listed above (each, a "User"), HOLD HARMLESS AND RELEASE <u>HARPER'S PRESERVE COMMUNITY ASSOCIATION, INC.</u> (the "Association"), and the Association's managers, agents, employees, affiliates, officers, and directors (the "Released Parties"), from any and all claims, causes of action, demands, losses, damages, expenses, and costs, including, but not limited to, any claim for personal injury or property damage, including death, arising out of or relating in any way to use of the Association's facilities or property (the "Property"), including any such claims arising out of or caused by any act or omission by the Released Parties, INCLUDING ANY NEGLIGENT ACTS BY THE RELEASED PARTIES, and <strong>AGREE TO INDEMNIFY AND HOLD HARMLESS THE RELEASED PARTIES FROM AND AGAINST ANY AND ALL LOSSES, DAMAGES, COSTS, AND LIABILITIES ARISING OUT OF OR CONNECTED WITH SUCH USER'S USE OF THE PROPERTY, <u><em>INCLUDING ANY NEGLIGENT ACT OR ACTS BY THE RELEASED PARTIES.</em></u></strong></p>
+    <div class="indent-box">I have read and understand the terms of these Authorization and Waivers and have willingly signed below as my own free act, being both of lawful age and legally competent and authorized to do so.</div>
+    <div class="agree-row">
+      <div class="cb">✓</div>
+      <span>I have read and agree to the Authorization, Waiver, and Indemnification terms above.</span>
+    </div>
+  </div>
+
+  <div class="page-num">Page 1</div>
 </div>
 
-<h2>Harpers Preserve CAI</h2>
-<p>Any individual(s) who are reported to be/or found to be in violation of any of the pool rules will be reported to the Association Board and/or the Police Department (as applicable). Infractions or repeat offenses may result in disciplinary action up to and including immediate loss of pool privileges at the discretion of the Board. The nature of the situation will be considered and action(s) toward resolution will be at the Board's discretion.</p>
+<!-- ═══════════════════════════════════ PAGE 2: CAI WAIVER ═══════════════════════════════════ -->
+<div class="page page-break">
+  <div class="hp-header">
+    <div class="hp-box"><span class="hp-name">Harper's</span></div>
+    <span class="hp-leaf">🌿</span>
+    <div class="hp-box"><span class="hp-name">Preserve</span></div>
+  </div>
 
-<h2>Please read below very carefully:</h2>
-<p>By signing this document, you acknowledge that you are signing on behalf of all family members and guests. You agree to make them aware of all pool rules and will help your community by making sure these rules are followed by your family and friends. You are also acknowledging that you, your family and friends using this pool do so at their own risk. There is a real possibility that you, your family and friends could be exposed, become sick and possibly die. You agree that the Association, the Board, the Management Company and Pool Company are not responsible for your safety and wellbeing. Entering and using these facilities is at your own risk and you do so voluntarily. The Association, the Board, the Management Company and Pool Company strongly urge you to weigh the risk to yourself, your family and friends.</p>
-<p>In consideration of my participation in this activity, I agree (on behalf of myself, my heirs, executors, administrators, and assigns) to release, discharge, waive and relinquish Harpers Preserve Community Association Inc. (or its officers, agents, and employees) from any and all liabilities, claims, or actions for personal injury, property damage, or wrongful death which may arise out of my participation.</p>
+  <div class="form-title">Harpers Preserve CAI</div>
 
-<hr class="section-divider" />
-<p class="notice">NOTICE:<br/>There is no lifeguard on duty at the pool. All persons using the pool do so at their own risk. The Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff are not responsible for accidents, injuries, or loss of personal property.</p>
+  <div class="waiver-body">
+    <p>Any individual(s) who are reported to be/or found to be in violation of any of the pool rules will be reported to the Association Board and/or the Police Department (as applicable). Infractions or repeat offenses may result in disciplinary action up to and including immediate loss of pool privileges at the discretion of the Board. The nature of the situation will be considered and action(s) toward resolution will be at the Board's discretion.</p>
 
-<hr class="section-divider" />
-<p class="section-title">WAIVER AND RELEASE OF LIABILITY:</p>
-<p>By signing below, I acknowledge and agree to the following:</p>
-<ol>
-  <li>I understand that swimming and pool activities involve inherent risks, including but not limited to the risk of drowning, injury, or death.</li>
-  <li>I agree to abide by all posted pool rules and regulations.</li>
-  <li>I certify that I am physically able to participate in swimming activities and that I am responsible for my own safety and the safety of any minors or guests in my care.</li>
-  <li>I, for myself and on behalf of my heirs, assigns, personal representatives, and next of kin, hereby release, indemnify, and hold harmless Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff from any and all liability, claims, demands, losses, or damages arising out of or related to my use of the pool facilities.</li>
-  <li>I understand that failure to comply with pool rules may result in loss of pool privileges.</li>
-</ol>
+    <p style="text-align:center;font-weight:700;">Please read below very carefully:</p>
 
-${reg.waiverMinorNames ? `<p><em>Minor's Name(s):</em> ${reg.waiverMinorNames}${reg.waiverMinorRelationship ? ` &nbsp;|&nbsp; <em>Relationship:</em> ${reg.waiverMinorRelationship}` : ""}</p>` : ""}
+    <p>By signing this document, you acknowledge that you are signing on behalf of all family members and guests. You agree to make them aware of all pool rules and will help your community by making sure these rules are followed by your family and friends. You are also acknowledging that you, your family and friends using this pool do so at their own risk. There is a real possibility that you, your family and friends could be exposed, become sick and possibly die. You agree that the Association, the Board, the Management Company and Pool Company are not responsible for your safety and wellbeing. Entering and using these facilities is at your own risk and you do so voluntarily. The Association, the Board, the Management Company and Pool Company strongly urge you to weigh the risk to yourself, your family and friends.</p>
 
-<hr class="section-divider" />
-<p style="font-weight:bold;font-size:16px">X</p>
-<div style="margin-bottom:12px">${sigHtml}</div>
+    <p>In consideration of my participation in this activity, I agree (on behalf of myself, my heirs, executors, administrators, and assigns) to release, discharge, waive and relinquish Harpers Preserve Community Association Inc. (or its officers, agents, and employees) from any and all liabilities, claims, or actions for personal injury, property damage, or wrongful death which may arise out of my participation.</p>
+  </div>
 
-<div class="field-row">
-  <div class="field"><label>Name (printed)</label><div class="value">${reg.waiverSignedName ?? ""}</div></div>
-  <div class="field"><label>Date</label><div class="value">${signedDate}</div></div>
+  <hr class="div" />
+  <div class="notice-block">NOTICE:<br/>There is no lifeguard on duty at the pool. All persons using the pool do so at their own risk. The Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff are not responsible for accidents, injuries, or loss of personal property.</div>
+  <hr class="div" />
+
+  <div class="sec-head">WAIVER AND RELEASE OF LIABILITY:</div>
+  <div class="waiver-body">
+    <p>By signing below, I acknowledge and agree to the following:</p>
+    <ol>
+      <li>I understand that swimming and pool activities involve inherent risks, including but not limited to the risk of drowning, injury, or death.</li>
+      <li>I agree to abide by all posted pool rules and regulations.</li>
+      <li>I certify that I am physically able to participate in swimming activities and that I am responsible for my own safety and the safety of any minors or guests in my care.</li>
+      <li>I, for myself and on behalf of my heirs, assigns, personal representatives, and next of kin, hereby release, indemnify, and hold harmless Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff from any and all liability, claims, demands, losses, or damages arising out of or related to my use of the pool facilities.</li>
+      <li>I understand that failure to comply with pool rules may result in loss of pool privileges.</li>
+    </ol>
+  </div>
+
+  ${reg.waiverMinorNames ? `<div class="waiver-body" style="margin-top:8px;"><p><em>If you are signing for a minor(s):</em></p>
+    <div class="row">${field("Minor's Name(s)", reg.waiverMinorNames)}${field("Relationship to Minor", reg.waiverMinorRelationship)}</div></div>` : ""}
+
+  <hr class="div" />
+
+  <div class="sig-block">
+    <div class="x-mark">X</div>
+    ${sigHtml}
+  </div>
+
+  <div class="row" style="margin-top:10px;">
+    ${field("Name (printed)", reg.waiverSignedName)}
+    ${field("Date", signedDate)}
+  </div>
+  ${field("Address", reg.waiverSignedAddress)}
+
+  ${reg.waiverInPerson ? `<hr class="div" style="margin-top:14px;" />
+  <div class="sec-head">Witnessed by:</div>
+  <div class="x-mark">X</div>
+  <div class="row" style="margin-top:6px;">
+    ${field("Name (printed)", reg.waiverWitnessName)}
+    ${field("Title", reg.waiverWitnessTitle)}
+  </div>` : ""}
+
+  <div class="initials-row">Initials &nbsp;<strong>${reg.waiverInitials ?? ""}</strong></div>
+
+  <div class="page-num">Page 2</div>
 </div>
-<div class="field-full"><label>Address</label><div class="value">${reg.waiverSignedAddress ?? ""}</div></div>
 
-${reg.waiverInPerson ? `
-<hr class="section-divider" />
-<p class="section-title">Witnessed by:</p>
-<p style="font-weight:bold;font-size:16px">X</p>
-<div class="field-row">
-  <div class="field"><label>Name (printed)</label><div class="value">${reg.waiverWitnessName ?? ""}</div></div>
-  <div class="field"><label>Title</label><div class="value">${reg.waiverWitnessTitle ?? ""}</div></div>
-</div>` : ""}
-
-<div class="initials-row">Initials: <strong>${reg.waiverInitials ?? ""}</strong></div>
-
-<p style="text-align:center;margin-top:32px;font-size:12px;color:#666;">Page 2</p>
-<script>window.onload=function(){window.print();}</script>
-</body></html>`);
+<script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`);
   w.document.close();
 }
 
