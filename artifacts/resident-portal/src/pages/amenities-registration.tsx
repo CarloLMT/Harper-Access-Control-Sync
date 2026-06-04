@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Shield, CheckCircle2, Plus, Trash2, Car, Waves, ChevronRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,102 @@ function Field({
 
 type Step = "access" | "pool-rules" | "pool-waiver" | "pool" | "done";
 
+/* ── Signature Pad ────────────────────────────────────────────── */
+function SignaturePad({ onSigned, onCleared }: { onSigned: () => void; onCleared: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const hasMark = useRef(false);
+
+  const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const scaleX = canvasRef.current!.width / rect.width;
+    const scaleY = canvasRef.current!.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.setPointerCapture(e.pointerId);
+    const ctx = canvas.getContext("2d")!;
+    ctx.beginPath();
+    const { x, y } = getPos(e);
+    ctx.moveTo(x, y);
+    drawing.current = true;
+  }, []);
+
+  const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#111827";
+    const { x, y } = getPos(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    if (!hasMark.current) {
+      hasMark.current = true;
+      onSigned();
+    }
+  }, [onSigned]);
+
+  const onPointerUp = useCallback(() => { drawing.current = false; }, []);
+
+  const clear = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasMark.current = false;
+    onCleared();
+  }, [onCleared]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#d1d5db";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, canvas.height - 20);
+    ctx.lineTo(canvas.width - 16, canvas.height - 20);
+    ctx.stroke();
+  }, []);
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <Label>Signature <span className="text-destructive">*</span></Label>
+        <button
+          type="button"
+          onClick={clear}
+          className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+        >
+          Clear
+        </button>
+      </div>
+      <canvas
+        ref={canvasRef}
+        width={800}
+        height={120}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={onPointerUp}
+        className="w-full border rounded-md bg-white cursor-crosshair touch-none"
+        style={{ height: "120px" }}
+      />
+      <p className="text-xs text-muted-foreground">Sign with your mouse or finger above</p>
+    </div>
+  );
+}
+
 export default function AmenitiesRegistration() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("access");
@@ -68,6 +164,7 @@ export default function AmenitiesRegistration() {
   const [waiverWitnessName, setWaiverWitnessName] = useState("");
   const [waiverWitnessTitle, setWaiverWitnessTitle] = useState("");
   const [waiverInitials, setWaiverInitials] = useState("");
+  const [waiverSigned, setWaiverSigned] = useState(false);
 
   /* ── Step 1: Access Registration ─────────────────────────────── */
   const [firstName, setFirstName] = useState("");
@@ -560,6 +657,10 @@ export default function AmenitiesRegistration() {
 
               {/* Signature fields */}
               <div className="space-y-4 border-t pt-5">
+                <SignaturePad
+                  onSigned={() => setWaiverSigned(true)}
+                  onCleared={() => setWaiverSigned(false)}
+                />
                 <p className="font-bold text-base">X</p>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
@@ -617,7 +718,7 @@ export default function AmenitiesRegistration() {
                 </div>
                 <Button
                   className="w-full gap-2"
-                  disabled={!waiverName.trim() || !waiverDate.trim() || !waiverInitials.trim()}
+                  disabled={!waiverSigned || !waiverName.trim() || !waiverDate.trim() || !waiverInitials.trim()}
                   onClick={() => { setStep("pool"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 >
                   I Agree — Continue to Pool Registration <ChevronRight className="h-4 w-4" />
