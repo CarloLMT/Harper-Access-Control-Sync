@@ -52,12 +52,22 @@ function Field({
   );
 }
 
-type Step = "access" | "pool-rules" | "pool" | "done";
+type Step = "access" | "pool-rules" | "pool-waiver" | "pool" | "done";
 
 export default function AmenitiesRegistration() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("access");
   const [rulesInitials, setRulesInitials] = useState("");
+
+  /* ── Waiver ────────────────────────────────────────────────────── */
+  const [waiverName, setWaiverName] = useState("");
+  const [waiverDate, setWaiverDate] = useState("");
+  const [waiverAddress, setWaiverAddress] = useState("");
+  const [waiverMinorNames, setWaiverMinorNames] = useState("");
+  const [waiverMinorRelationship, setWaiverMinorRelationship] = useState("");
+  const [waiverWitnessName, setWaiverWitnessName] = useState("");
+  const [waiverWitnessTitle, setWaiverWitnessTitle] = useState("");
+  const [waiverInitials, setWaiverInitials] = useState("");
 
   /* ── Step 1: Access Registration ─────────────────────────────── */
   const [firstName, setFirstName] = useState("");
@@ -209,7 +219,7 @@ export default function AmenitiesRegistration() {
             <div className="flex items-center gap-2">
               <div className={cn(
                 "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors",
-                step === "pool-rules" || step === "pool"
+                step === "pool-rules" || step === "pool-waiver" || step === "pool"
                   ? "border-blue-500 bg-blue-500 text-white"
                   : "border-muted-foreground/30 bg-muted text-muted-foreground"
               )}>
@@ -217,7 +227,7 @@ export default function AmenitiesRegistration() {
               </div>
               <span className={cn(
                 "text-sm font-medium",
-                step === "pool-rules" || step === "pool" ? "text-foreground" : "text-muted-foreground"
+                step === "pool-rules" || step === "pool-waiver" || step === "pool" ? "text-foreground" : "text-muted-foreground"
               )}>
                 Pool Registration
               </span>
@@ -455,13 +465,166 @@ export default function AmenitiesRegistration() {
                 <Button
                   className="w-full gap-2"
                   disabled={!rulesInitials.trim()}
+                  onClick={() => { setStep("pool-waiver"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                >
+                  I Agree — Continue <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ── POOL WAIVER PAGE ───────────────────────────────────────── */}
+        {step === "pool-waiver" && (
+          <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
+            {/* Logo / header */}
+            <div className="bg-green-900 px-6 py-5 flex items-center justify-center gap-4">
+              <div className="flex items-center gap-3">
+                <div className="border-2 border-green-300 px-3 py-1">
+                  <span className="text-white font-serif font-bold tracking-[0.3em] text-lg uppercase">Harper's</span>
+                </div>
+                <Waves className="h-8 w-8 text-green-300" />
+                <div className="border-2 border-green-300 px-3 py-1">
+                  <span className="text-white font-serif font-bold tracking-[0.3em] text-lg uppercase">Preserve</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-8 py-6 space-y-5 text-sm leading-relaxed">
+              <p className="font-bold text-center text-base">Harpers Preserve CAI</p>
+
+              <p>
+                Any individual(s) who are reported to be/or found to be in violation of any of the pool rules will be reported to the
+                Association Board and/or the Police Department (as applicable). Infractions or repeat offenses may result in disciplinary
+                action up to and including immediate loss of pool privileges at the discretion of the Board. The nature of the situation
+                will be considered and action(s) toward resolution will be at the Board's discretion.
+              </p>
+
+              <p className="font-bold text-center">Please read below very carefully:</p>
+
+              <p>
+                By signing this document, you acknowledge that you are signing on behalf of all family members and guests. You agree to
+                make them aware of all pool rules and will help your community by making sure these rules are followed by your family and
+                friends. You are also acknowledging that you, your family and friends using this pool do so at their own risk. There is a
+                real possibility that you, your family and friends could be exposed, become sick and possibly die. You agree that the
+                Association, the Board, the Management Company and Pool Company are not responsible for your safety and wellbeing.
+                Entering and using these facilities is at your own risk and you do so voluntarily. The Association, the Board, the
+                Management Company and Pool Company strongly urge you to weigh the risk to yourself, your family and friends.
+              </p>
+
+              <p>
+                In consideration of my participation in this activity, I agree (on behalf of myself, my heirs, executors, administrators,
+                and assigns) to release, discharge, waive and relinquish Harpers Preserve Community Association Inc. (or its officers,
+                agents, and employees) from any and all liabilities, claims, or actions for personal injury, property damage, or wrongful
+                death which may arise out of my participation.
+              </p>
+
+              <div className="space-y-1">
+                <p className="font-bold">NOTICE:</p>
+                <p className="font-bold">
+                  There is no lifeguard on duty at the pool. All persons using the pool do so at their own risk. The Harper's Preserve
+                  Community Association Inc., its Board of Directors, management company, and staff are not responsible for accidents,
+                  injuries, or loss of personal property.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-bold">WAIVER AND RELEASE OF LIABILITY:</p>
+                <p>By signing below, I acknowledge and agree to the following:</p>
+                <ol className="list-decimal list-outside ml-5 space-y-2">
+                  <li>I understand that swimming and pool activities involve inherent risks, including but not limited to the risk of drowning, injury, or death.</li>
+                  <li>I agree to abide by all posted pool rules and regulations.</li>
+                  <li>I certify that I am physically able to participate in swimming activities and that I am responsible for my own safety and the safety of any minors or guests in my care.</li>
+                  <li>I, for myself and on behalf of my heirs, assigns, personal representatives, and next of kin, hereby release, indemnify, and hold harmless Harper's Preserve Community Association Inc., its Board of Directors, management company, and staff from any and all liability, claims, demands, losses, or damages arising out of or related to my use of the pool facilities.</li>
+                  <li>I understand that failure to comply with pool rules may result in loss of pool privileges.</li>
+                </ol>
+              </div>
+
+              {/* Minor section */}
+              <div className="space-y-3 pt-1">
+                <p className="italic">If you are signing for a minor(s):</p>
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverMinorNames">Minor's Name(s)</Label>
+                    <Input id="waiverMinorNames" value={waiverMinorNames} onChange={(e) => setWaiverMinorNames(e.target.value)}
+                      placeholder="Full name(s) of minors" className="h-9" />
+                    <p className="text-xs text-muted-foreground">If more space is needed, please write names on back of this form. All minors must be listed on this page.</p>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverMinorRelationship">Relationship to Minor</Label>
+                    <Input id="waiverMinorRelationship" value={waiverMinorRelationship} onChange={(e) => setWaiverMinorRelationship(e.target.value)}
+                      placeholder="e.g. Parent, Guardian" className="h-9 w-48" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Signature fields */}
+              <div className="space-y-4 border-t pt-5">
+                <p className="font-bold text-base">X</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverName">Name (printed) <span className="text-destructive">*</span></Label>
+                    <Input id="waiverName" value={waiverName} onChange={(e) => setWaiverName(e.target.value)}
+                      placeholder="Full legal name" className="h-9" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverDate">Date <span className="text-destructive">*</span></Label>
+                    <Input id="waiverDate" type="date" value={waiverDate} onChange={(e) => setWaiverDate(e.target.value)}
+                      className="h-9" />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="waiverAddress">Address</Label>
+                  <Input id="waiverAddress" value={waiverAddress} onChange={(e) => setWaiverAddress(e.target.value)}
+                    placeholder="Street address" className="h-9" />
+                </div>
+              </div>
+
+              {/* Witness */}
+              <div className="space-y-3 border-t pt-4">
+                <p className="text-sm font-semibold">Witnessed by:</p>
+                <p className="font-bold text-base">X</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverWitnessName">Name (printed)</Label>
+                    <Input id="waiverWitnessName" value={waiverWitnessName} onChange={(e) => setWaiverWitnessName(e.target.value)}
+                      placeholder="Witness name" className="h-9" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverWitnessTitle">Title</Label>
+                    <Input id="waiverWitnessTitle" value={waiverWitnessTitle} onChange={(e) => setWaiverWitnessTitle(e.target.value)}
+                      placeholder="Title" className="h-9" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Initials + continue */}
+              <div className="border-t pt-5 space-y-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                  <label htmlFor="waiverInitials" className="text-sm font-semibold whitespace-nowrap shrink-0">
+                    Initials <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    id="waiverInitials"
+                    value={waiverInitials}
+                    onChange={(e) => setWaiverInitials(e.target.value.toUpperCase())}
+                    placeholder="e.g. J.S."
+                    className="w-32 h-9 font-semibold tracking-widest text-center uppercase"
+                    maxLength={6}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">By initialing, you confirm you have read and agree to the waiver above.</p>
+                </div>
+                <Button
+                  className="w-full gap-2"
+                  disabled={!waiverName.trim() || !waiverDate.trim() || !waiverInitials.trim()}
                   onClick={() => { setStep("pool"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 >
                   I Agree — Continue to Pool Registration <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
             </div>
-          </>
+          </div>
         )}
 
         {/* ── STEP 2: POOL REGISTRATION ──────────────────────────────── */}
