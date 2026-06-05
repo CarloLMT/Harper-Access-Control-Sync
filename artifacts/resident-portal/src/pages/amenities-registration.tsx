@@ -162,14 +162,20 @@ export default function AmenitiesRegistration() {
 
   /* ── Waiver ────────────────────────────────────────────────────── */
   const [waiverName, setWaiverName] = useState("");
-  const [waiverDate, setWaiverDate] = useState("");
+  const [waiverDate, setWaiverDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [waiverAddress, setWaiverAddress] = useState("");
+
+  // Prefill waiver address from the access registration address when the waiver step is shown
+  useEffect(() => {
+    if (step === "pool-waiver" && !waiverAddress) {
+      setWaiverAddress(address);
+    }
+  }, [step]);
   const [waiverMinorNames, setWaiverMinorNames] = useState("");
   const [waiverMinorRelationship, setWaiverMinorRelationship] = useState("");
   const [waiverWitnessName, setWaiverWitnessName] = useState("");
   const [waiverWitnessTitle, setWaiverWitnessTitle] = useState("");
   const [waiverInitials, setWaiverInitials] = useState("");
-  const [inPerson, setInPerson] = useState(false);
   const [waiverSigned, setWaiverSigned] = useState(false);
   const [waiverSignatureData, setWaiverSignatureData] = useState("");
 
@@ -272,7 +278,6 @@ export default function AmenitiesRegistration() {
         waiverMinorNames,
         waiverMinorRelationship,
         waiverInitials,
-        waiverInPerson: inPerson,
         waiverWitnessName,
         waiverWitnessTitle,
       }),
@@ -676,7 +681,6 @@ export default function AmenitiesRegistration() {
                   onCleared={() => { setWaiverSigned(false); setWaiverSignatureData(""); }}
                   onDataURL={(url) => setWaiverSignatureData(url)}
                 />
-                <p className="font-bold text-base">X</p>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label htmlFor="waiverName">Name (printed) <span className="text-destructive">*</span></Label>
@@ -698,36 +702,19 @@ export default function AmenitiesRegistration() {
 
               {/* Witness */}
               <div className="space-y-3 border-t pt-4">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    id="inPerson"
-                    checked={inPerson}
-                    onChange={(e) => setInPerson(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-blue-600 cursor-pointer"
-                  />
-                  <label htmlFor="inPerson" className="text-sm font-semibold cursor-pointer select-none">
-                    Registration completed in person
-                  </label>
-                </div>
-                {inPerson && (
-                  <div className="space-y-3 pt-1">
-                    <p className="text-sm font-semibold">Witnessed by:</p>
-                    <p className="font-bold text-base">X</p>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <Label htmlFor="waiverWitnessName">Name (printed)</Label>
-                        <Input id="waiverWitnessName" value={waiverWitnessName} onChange={(e) => setWaiverWitnessName(e.target.value)}
-                          placeholder="Witness name" className="h-9" />
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="waiverWitnessTitle">Title</Label>
-                        <Input id="waiverWitnessTitle" value={waiverWitnessTitle} onChange={(e) => setWaiverWitnessTitle(e.target.value)}
-                          placeholder="Title" className="h-9" />
-                      </div>
-                    </div>
+                <p className="text-sm font-semibold">Witnessed by:</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverWitnessName">Name (printed)</Label>
+                    <Input id="waiverWitnessName" value={waiverWitnessName} onChange={(e) => setWaiverWitnessName(e.target.value)}
+                      placeholder="Witness name" className="h-9" />
                   </div>
-                )}
+                  <div className="space-y-1">
+                    <Label htmlFor="waiverWitnessTitle">Title</Label>
+                    <Input id="waiverWitnessTitle" value={waiverWitnessTitle} onChange={(e) => setWaiverWitnessTitle(e.target.value)}
+                      placeholder="Title" className="h-9" />
+                  </div>
+                </div>
               </div>
 
               {/* Initials + continue */}
