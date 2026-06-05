@@ -149,7 +149,10 @@ export default function NewResident() {
   useEffect(() => {
     if (!allGroups || allGroups.length === 0) return;
     const roleName = role?.toLowerCase() ?? "";
-    const match = allGroups.find((g) => g.name.toLowerCase().includes(roleName));
+    // Prefer exact match on the role name (singular or plural), e.g. "resident" → "Residents"
+    const match =
+      allGroups.find((g) => g.name.toLowerCase() === roleName) ??
+      allGroups.find((g) => g.name.toLowerCase() === roleName + "s");
     if (!match) return;
     setSelectedGroupIds((prev) => prev.includes(match.id) ? prev : [...prev, match.id]);
   }, [role, allGroups]);
