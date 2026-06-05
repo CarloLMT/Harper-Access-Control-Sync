@@ -224,6 +224,11 @@ export interface Vehicle {
    * @nullable
    */
   tollTagNumber?: string | null;
+  /**
+   * NFC card number
+   * @nullable
+   */
+  nfcCard?: string | null;
   isPrimary: boolean;
   createdAt: string;
 }
@@ -349,6 +354,8 @@ export interface CreateVehicleBody {
   rfidTag?: string;
   /** Toll Tag number */
   tollTagNumber?: string;
+  /** NFC card number */
+  nfcCard?: string;
   isPrimary?: boolean;
 }
 
@@ -362,6 +369,8 @@ export interface UpdateVehicleBody {
   rfidTag?: string;
   /** Toll Tag number */
   tollTagNumber?: string;
+  /** NFC card number */
+  nfcCard?: string;
   isPrimary?: boolean;
 }
 

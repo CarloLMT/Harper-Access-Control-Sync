@@ -46,6 +46,7 @@ interface VehicleInput {
   color?: string;
   licensePlate?: string;
   rfidTag?: string;
+  nfcCard?: string;
 }
 
 // POST /auth/residents/register — public self-registration for community members
@@ -114,6 +115,7 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
           color: v.color?.trim() ?? null,
           year: v.year?.trim() ?? null,
           rfidTag: v.rfidTag?.trim() ?? null,
+          nfcCard: v.nfcCard?.trim() ?? null,
           isPrimary: i === 0,
         })),
       );

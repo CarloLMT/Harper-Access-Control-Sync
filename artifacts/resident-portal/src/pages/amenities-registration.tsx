@@ -16,6 +16,7 @@ interface VehicleEntry {
   licensePlate: string;
   rfidTag: string;
   tollTagNumber: string;
+  nfcCard: string;
 }
 
 interface PoolPerson {
@@ -25,7 +26,7 @@ interface PoolPerson {
 }
 
 const emptyVehicle = (): VehicleEntry => ({
-  year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "", tollTagNumber: "",
+  year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "", tollTagNumber: "", nfcCard: "",
 });
 
 const emptyPerson = (): PoolPerson => ({ name: "", relationship: "", age: "" });
@@ -492,6 +493,11 @@ export default function AmenitiesRegistration() {
                             </p>
                           ) : null;
                         })()}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`vNfc${i}`}>NFC Card #</Label>
+                        <Input id={`vNfc${i}`} placeholder="e.g. 0123456789" value={v.nfcCard}
+                          onChange={(e) => updateVehicle(i, "nfcCard", e.target.value)} disabled={accessSubmitting} className="h-9" />
                       </div>
                     </div>
                   </div>

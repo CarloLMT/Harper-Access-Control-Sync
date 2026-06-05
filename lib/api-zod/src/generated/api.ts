@@ -252,6 +252,7 @@ export const GetResidentResponse = zod
             .nullish()
             .describe("EZ-Tag number (RFID transponder)"),
           tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
+          nfcCard: zod.string().nullish().describe("NFC card number"),
           isPrimary: zod.boolean(),
           createdAt: zod.coerce.date(),
         }),
@@ -538,6 +539,7 @@ export const ListResidentVehiclesResponseItem = zod.object({
   year: zod.string().nullish(),
   rfidTag: zod.string().nullish().describe("EZ-Tag number (RFID transponder)"),
   tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
+  nfcCard: zod.string().nullish().describe("NFC card number"),
   isPrimary: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
@@ -563,6 +565,7 @@ export const CreateVehicleBody = zod.object({
   year: zod.string().optional(),
   rfidTag: zod.string().optional().describe("EZ-Tag number (RFID transponder)"),
   tollTagNumber: zod.string().optional().describe("Toll Tag number"),
+  nfcCard: zod.string().optional().describe("NFC card number"),
   isPrimary: zod.boolean().default(createVehicleBodyIsPrimaryDefault),
 });
 
@@ -581,6 +584,7 @@ export const UpdateVehicleBody = zod.object({
   color: zod.string().optional(),
   rfidTag: zod.string().optional().describe("EZ-Tag number (RFID transponder)"),
   tollTagNumber: zod.string().optional().describe("Toll Tag number"),
+  nfcCard: zod.string().optional().describe("NFC card number"),
   isPrimary: zod.boolean().optional(),
 });
 
@@ -595,6 +599,7 @@ export const UpdateVehicleResponse = zod.object({
   year: zod.string().nullish(),
   rfidTag: zod.string().nullish().describe("EZ-Tag number (RFID transponder)"),
   tollTagNumber: zod.string().nullish().describe("Toll Tag number"),
+  nfcCard: zod.string().nullish().describe("NFC card number"),
   isPrimary: zod.boolean(),
   createdAt: zod.coerce.date(),
 });

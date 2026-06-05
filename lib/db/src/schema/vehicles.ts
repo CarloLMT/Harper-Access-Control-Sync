@@ -14,6 +14,7 @@ export const vehiclesTable = pgTable("vehicles", {
   year: text("year"),
   rfidTag: text("rfid_tag"),
   tollTagNumber: text("toll_tag_number"),
+  nfcCard: text("nfc_card"),
   isPrimary: boolean("is_primary").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

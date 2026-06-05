@@ -42,7 +42,7 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 interface CredentialEntry { type: "pin" | "nfc" | "mobile_app"; label: string; value: string }
-interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string; rfidTag: string; tollTagNumber: string }
+interface VehicleEntry { licensePlate: string; make: string; model: string; color: string; state: string; rfidTag: string; tollTagNumber: string; nfcCard: string }
 
 export default function NewResident() {
   const [, setLocation] = useLocation();
@@ -128,7 +128,7 @@ export default function NewResident() {
     setSelectedGroupIds((prev) => prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]);
 
   const emptyVehicle = (): VehicleEntry => ({
-    licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "",
+    licensePlate: "", make: "", model: "", color: "", state: "", rfidTag: "", tollTagNumber: "", nfcCard: "",
   });
   const addVehicle = () => setVehicles((prev) => [...prev, emptyVehicle()]);
   const removeVehicle = (i: number) => setVehicles((prev) => prev.filter((_, idx) => idx !== i));
@@ -211,6 +211,7 @@ export default function NewResident() {
               state: v.state || "",
               rfidTag: v.rfidTag || "",
               tollTagNumber: v.tollTagNumber || "",
+              nfcCard: v.nfcCard || "",
             },
           }),
         );
@@ -552,6 +553,14 @@ export default function NewResident() {
                               </p>
                             ) : null;
                           })()}
+                        </div>
+                        <div>
+                          <Label className="text-xs mb-1.5 block">NFC Card #</Label>
+                          <Input
+                            placeholder="e.g. 0123456789"
+                            value={v.nfcCard}
+                            onChange={(e) => updateVehicle(i, "nfcCard", e.target.value)}
+                          />
                         </div>
                       </div>
                     </div>

@@ -2206,6 +2206,9 @@ components:
         tollTagNumber:
           type: ["string", "null"]
           description: Toll Tag number
+        nfcCard:
+          type: ["string", "null"]
+          description: NFC card number
         isPrimary:
           type: boolean
         createdAt:
@@ -2239,6 +2242,9 @@ components:
         tollTagNumber:
           type: string
           description: Toll Tag number
+        nfcCard:
+          type: string
+          description: NFC card number
         isPrimary:
           type: boolean
           default: false
@@ -2264,6 +2270,9 @@ components:
         tollTagNumber:
           type: string
           description: Toll Tag number
+        nfcCard:
+          type: string
+          description: NFC card number
         isPrimary:
           type: boolean
 
