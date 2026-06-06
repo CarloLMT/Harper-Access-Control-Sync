@@ -311,7 +311,8 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
           color: fd.get("color") as string,
           state: fd.get("state") as string,
           rfidTag: fd.get("rfidTag") as string,
-          tollTagNumber: fd.get("tollTagNumber") as string,
+          tollTagNumber: (fd.get("tollTagNumber") ?? undefined) as string | undefined,
+          nfcCard: (fd.get("nfcCard") ?? undefined) as string | undefined,
         },
       });
       qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -939,6 +940,10 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                     <Label>Toll Tag #</Label>
                                     <Input name="tollTagNumber" placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
                                   </div>
+                                  <div className="space-y-2">
+                                    <Label>NFC Card #</Label>
+                                    <Input name="nfcCard" placeholder="e.g. 0123456789" />
+                                  </div>
                                 </div>
                               </div>
                               <DialogFooter>
@@ -965,7 +970,8 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                     color: fd.get("color") as string,
                                     state: fd.get("state") as string,
                                     rfidTag: fd.get("rfidTag") as string,
-                                    tollTagNumber: fd.get("tollTagNumber") as string,
+                                    tollTagNumber: (fd.get("tollTagNumber") ?? undefined) as string | undefined,
+                                    nfcCard: (fd.get("nfcCard") ?? undefined) as string | undefined,
                                   },
                                 });
                                 qc.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -1028,6 +1034,10 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                                   <div className="space-y-2">
                                     <Label>Toll Tag #</Label>
                                     <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" onChange={e => { e.target.value = e.target.value.toUpperCase(); }} />
+                                  </div>
+                                  <div className="space-y-2">
+                                    <Label>NFC Card #</Label>
+                                    <Input name="nfcCard" defaultValue={editingVehicle?.nfcCard ?? ""} placeholder="e.g. 0123456789" />
                                   </div>
                                 </div>
                               </div>

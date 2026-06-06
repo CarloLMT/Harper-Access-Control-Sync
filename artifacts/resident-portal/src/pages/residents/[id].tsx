@@ -139,7 +139,8 @@ export default function ResidentDetail() {
           color: fd.get("color") as string,
           state: fd.get("state") as string,
           rfidTag: fd.get("rfidTag") as string,
-          tollTagNumber: fd.get("tollTagNumber") as string,
+          tollTagNumber: (fd.get("tollTagNumber") ?? undefined) as string | undefined,
+          nfcCard: (fd.get("nfcCard") ?? undefined) as string | undefined,
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -214,7 +215,8 @@ export default function ResidentDetail() {
           color: fd.get("color") as string,
           state: fd.get("state") as string,
           rfidTag: fd.get("rfidTag") as string,
-          tollTagNumber: fd.get("tollTagNumber") as string,
+          tollTagNumber: (fd.get("tollTagNumber") ?? undefined) as string | undefined,
+          nfcCard: (fd.get("nfcCard") ?? undefined) as string | undefined,
         },
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
@@ -647,6 +649,16 @@ export default function ResidentDetail() {
                             })()}
                           </div>
                         </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>Toll Tag #</Label>
+                            <Input name="tollTagNumber" placeholder="Toll Tag number" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>NFC Card #</Label>
+                            <Input name="nfcCard" placeholder="e.g. 0123456789" />
+                          </div>
+                        </div>
                       </div>
                       <DialogFooter>
                         <Button type="submit" disabled={createVehicle.isPending}>Add Vehicle</Button>
@@ -706,6 +718,16 @@ export default function ResidentDetail() {
                               </p>
                             ) : null;
                           })()}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Toll Tag #</Label>
+                          <Input name="tollTagNumber" defaultValue={editingVehicle?.tollTagNumber ?? ""} placeholder="Toll Tag number" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>NFC Card #</Label>
+                          <Input name="nfcCard" defaultValue={editingVehicle?.nfcCard ?? ""} placeholder="e.g. 0123456789" />
                         </div>
                       </div>
                     </div>
