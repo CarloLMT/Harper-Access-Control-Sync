@@ -165,21 +165,28 @@ export async function streamAllBackupsAsZip(
   }
 }
 
-export async function restoreFromSqlGz(
-  buffer: Buffer
-): Promise<void> {
+export async function streamSingleBackupAsZip(
+  key: string,
+  archive: import("archiver").Archiver
+): Promise<string> {
+  const filePath = Buffer.from(key, "base64url").toString();
+  if (!filePath.startsWith(BACKUP_PREFIX) || !filePath.endsWith(".sql.gz")) {
+    throw new Error("Invalid backup key");
+  }
+  const file = getBucket().file(filePath);
+  const [exists] = await file.exists();
+  if (!exists) throw new Error("Backup not found");
+  const name = filePath.slice(BACKUP_PREFIX.length);
+  archive.append(file.createReadStream(), { name });
+  return name.replace(/\.sql\.gz$/, ".zip");
+}
+
+async function runPsqlRestore(sqlStream: NodeJS.ReadableStream): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
-
-  const { createGunzip } = await import("zlib");
   const { spawn } = await import("child_process");
-
   await new Promise<void>((resolve, reject) => {
-    const psql = spawn("psql", [databaseUrl], {
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    const gz = createGunzip();
-
+    const psql = spawn("psql", [databaseUrl], { stdio: ["pipe", "pipe", "pipe"] });
     const errLines: string[] = [];
     psql.stderr.on("data", (d: Buffer) => errLines.push(d.toString().trim()));
     psql.on("error", (err) => reject(new Error(`psql failed to start: ${err.message}`)));
@@ -187,13 +194,26 @@ export async function restoreFromSqlGz(
       if (code !== 0) reject(new Error(`psql exited ${code}: ${errLines.join(" ")}`));
       else resolve();
     });
-
-    gz.on("error", (err) => { psql.stdin.destroy(); reject(err); });
-    gz.pipe(psql.stdin);
-
-    const { Readable } = require("stream") as typeof import("stream");
-    Readable.from(buffer).pipe(gz);
+    sqlStream.on("error", (err) => { psql.stdin.destroy(); reject(err); });
+    sqlStream.pipe(psql.stdin);
   });
+}
+
+export async function restoreFromSqlGz(buffer: Buffer): Promise<void> {
+  const { createGunzip } = await import("zlib");
+  const { Readable } = await import("stream");
+  const gz = createGunzip();
+  Readable.from(buffer).pipe(gz);
+  await runPsqlRestore(gz);
+}
+
+export async function restoreFromZip(buffer: Buffer): Promise<void> {
+  const AdmZip = (await import("adm-zip")).default;
+  const zip = new AdmZip(buffer);
+  const entries = zip.getEntries().filter((e) => e.entryName.endsWith(".sql.gz"));
+  if (entries.length === 0) throw new Error("No .sql.gz file found inside the zip archive");
+  const sqlGzBuffer = entries[0].getData();
+  await restoreFromSqlGz(sqlGzBuffer);
 }
 
 let schedulerStarted = false;

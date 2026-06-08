@@ -13,6 +13,7 @@
     "@google-cloud/storage": "^7.19.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
+    "adm-zip": "^0.5.17",
     "archiver": "^8.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2",
@@ -23,6 +24,7 @@
     "pino-http": "^10"
   },
   "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
     "@types/archiver": "^8.0.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
