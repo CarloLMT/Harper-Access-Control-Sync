@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Database,
   Download,
   RefreshCw,
@@ -14,6 +24,9 @@ import {
   AlertCircle,
   Clock,
   HardDrive,
+  FolderArchive,
+  Upload,
+  TriangleAlert,
 } from "lucide-react";
 
 interface BackupEntry {
@@ -71,6 +84,10 @@ export default function BackupPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: backups, isLoading, error } = useQuery({
     queryKey: ["backup-list"],
@@ -115,6 +132,61 @@ export default function BackupPage() {
     }
   };
 
+  const handleDownloadAll = async () => {
+    setDownloadingAll(true);
+    try {
+      const res = await fetch("/api/backup/download-all");
+      if (!res.ok) throw new Error("Download failed");
+      const blob = await res.blob();
+      const date = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `backups-${date}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({ title: "Download all failed", variant: "destructive" });
+    } finally {
+      setDownloadingAll(false);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.endsWith(".sql.gz")) {
+      toast({ title: "Invalid file", description: "Please select a .sql.gz backup file.", variant: "destructive" });
+      e.target.value = "";
+      return;
+    }
+    setPendingFile(file);
+  };
+
+  const handleRestoreConfirm = async () => {
+    if (!pendingFile) return;
+    setIsRestoring(true);
+    setPendingFile(null);
+    try {
+      const form = new FormData();
+      form.append("file", pendingFile);
+      const res = await fetch("/api/backup/restore", { method: "POST", body: form });
+      const data = await res.json() as { ok?: boolean; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Restore failed");
+      toast({ title: "Restore complete", description: "Database has been restored successfully." });
+      void queryClient.invalidateQueries({ queryKey: ["backup-list"] });
+    } catch (err) {
+      toast({
+        title: "Restore failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRestoring(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const mostRecent = backups?.[0];
 
   return (
@@ -131,14 +203,25 @@ export default function BackupPage() {
               Full database snapshots — automatically created daily at midnight UTC, kept for 14 days.
             </p>
           </div>
-          <Button
-            onClick={() => createMutation.mutate()}
-            disabled={createMutation.isPending}
-            className="gap-2"
-          >
-            <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
-            {createMutation.isPending ? "Backing up…" : "Back Up Now"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => void handleDownloadAll()}
+              disabled={downloadingAll || !backups || backups.length === 0}
+              className="gap-2"
+            >
+              <FolderArchive className={`w-4 h-4 ${downloadingAll ? "animate-pulse" : ""}`} />
+              {downloadingAll ? "Preparing…" : "Download All (.zip)"}
+            </Button>
+            <Button
+              onClick={() => createMutation.mutate()}
+              disabled={createMutation.isPending}
+              className="gap-2"
+            >
+              <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
+              {createMutation.isPending ? "Backing up…" : "Back Up Now"}
+            </Button>
+          </div>
         </div>
 
         {/* Status cards */}
@@ -260,18 +343,74 @@ export default function BackupPage() {
           </CardContent>
         </Card>
 
-        {/* Restore instructions */}
-        <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+        {/* Restore from file */}
+        <Card className="border-red-200 bg-red-50/40 dark:border-red-900 dark:bg-red-950/20">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-amber-800 dark:text-amber-200">How to restore</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2 text-red-800 dark:text-red-200">
+              <Upload className="w-4 h-4" />
+              Restore from Backup
+            </CardTitle>
+            <CardDescription className="text-red-700 dark:text-red-300">
+              Upload a <code className="font-mono text-xs bg-red-100 dark:bg-red-900 px-1 rounded">.sql.gz</code> backup file to restore the database. <strong>This will overwrite all current data.</strong>
+            </CardDescription>
           </CardHeader>
-          <CardContent className="text-xs text-amber-700 dark:text-amber-300 space-y-1">
-            <p>1. Download the backup you want to restore from the list above.</p>
-            <p>2. Decompress: <code className="font-mono bg-amber-100 dark:bg-amber-900 px-1 rounded">gunzip backup-*.sql.gz</code></p>
-            <p>3. Restore: <code className="font-mono bg-amber-100 dark:bg-amber-900 px-1 rounded">psql $DATABASE_URL &lt; backup-*.sql</code></p>
-            <p className="pt-1 font-medium">Contact your system administrator before restoring — this will overwrite all current data.</p>
+          <CardContent>
+            <div className="flex items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".sql.gz,application/gzip"
+                onChange={handleFileChange}
+                className="hidden"
+                id="restore-file-input"
+              />
+              <Button
+                variant="outline"
+                className="gap-2 border-red-300 text-red-700 hover:bg-red-100 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900"
+                disabled={isRestoring}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className={`w-4 h-4 ${isRestoring ? "animate-pulse" : ""}`} />
+                {isRestoring ? "Restoring database…" : "Choose backup file to restore…"}
+              </Button>
+              {isRestoring && (
+                <span className="text-xs text-muted-foreground animate-pulse">This may take a moment…</span>
+              )}
+            </div>
           </CardContent>
         </Card>
+
+        {/* Confirm restore dialog */}
+        <AlertDialog open={!!pendingFile} onOpenChange={(open) => { if (!open) setPendingFile(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+                <TriangleAlert className="w-5 h-5" />
+                Restore database?
+              </AlertDialogTitle>
+              <AlertDialogDescription className="space-y-2">
+                <span className="block">
+                  You are about to restore from <strong className="font-mono text-xs">{pendingFile?.name}</strong>.
+                </span>
+                <span className="block font-semibold text-destructive">
+                  This will permanently overwrite all current data and cannot be undone.
+                </span>
+                <span className="block">Are you sure you want to continue?</span>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-white hover:bg-destructive/90"
+                onClick={() => void handleRestoreConfirm()}
+              >
+                Yes, restore database
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </Layout>
   );

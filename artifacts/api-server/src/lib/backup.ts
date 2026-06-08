@@ -154,6 +154,48 @@ export async function downloadBackup(
   };
 }
 
+export async function streamAllBackupsAsZip(
+  archive: import("archiver").Archiver
+): Promise<void> {
+  const backups = await listBackups();
+  for (const backup of backups) {
+    const filePath = Buffer.from(backup.key, "base64url").toString();
+    const file = getBucket().file(filePath);
+    archive.append(file.createReadStream(), { name: backup.name });
+  }
+}
+
+export async function restoreFromSqlGz(
+  buffer: Buffer
+): Promise<void> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("DATABASE_URL is not set");
+
+  const { createGunzip } = await import("zlib");
+  const { spawn } = await import("child_process");
+
+  await new Promise<void>((resolve, reject) => {
+    const psql = spawn("psql", [databaseUrl], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const gz = createGunzip();
+
+    const errLines: string[] = [];
+    psql.stderr.on("data", (d: Buffer) => errLines.push(d.toString().trim()));
+    psql.on("error", (err) => reject(new Error(`psql failed to start: ${err.message}`)));
+    psql.on("close", (code) => {
+      if (code !== 0) reject(new Error(`psql exited ${code}: ${errLines.join(" ")}`));
+      else resolve();
+    });
+
+    gz.on("error", (err) => { psql.stdin.destroy(); reject(err); });
+    gz.pipe(psql.stdin);
+
+    const { Readable } = require("stream") as typeof import("stream");
+    Readable.from(buffer).pipe(gz);
+  });
+}
+
 let schedulerStarted = false;
 
 export function startBackupScheduler(): void {
