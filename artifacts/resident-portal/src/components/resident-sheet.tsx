@@ -32,7 +32,7 @@ import {
   Binoculars, Settings, RefreshCw, Trash2, Plus, Car,
   CreditCard, Smartphone, Hash, Shield, CheckCircle2,
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
-  Eye, EyeOff, Pencil,
+  Eye, EyeOff, Pencil, Download,
 } from "lucide-react";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
@@ -596,6 +596,11 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
                         <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
                         {syncMutation.isPending ? "Syncing…" : "Sync to UniFi"}
                       </Button>
+                      <a href={`/api/residents/${id}/pdf`} download className="block">
+                        <Button variant="outline" size="sm" className="w-full gap-2">
+                          <Download className="w-4 h-4" /> Download PDF
+                        </Button>
+                      </a>
                       <Button variant="outline" size="sm" className="w-full gap-2" onClick={startEdit}>
                         <Settings className="w-4 h-4" /> Edit Profile
                       </Button>
