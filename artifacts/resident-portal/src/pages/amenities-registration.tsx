@@ -376,7 +376,7 @@ export default function AmenitiesRegistration() {
             <div className="border-b px-6 py-5">
               <h2 className="font-semibold text-lg">Step 1 — Access Registration</h2>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Submit your information to request community gate access. Complete this step to unlock pool registration.
+                Submit your information to request community amenities access.
               </p>
             </div>
 
