@@ -747,7 +747,7 @@ export default function AmenitiesRegistration() {
                 <div className="border-b px-6 py-5 flex items-center gap-3">
                   <Waves className="h-5 w-5 text-blue-600 shrink-0" />
                   <div>
-                    <h2 className="font-semibold text-lg">Step 2 — Pool Registration</h2>
+                    <h2 className="font-semibold text-lg">Step 2 — Amenities Registration</h2>
                     <p className="text-sm text-muted-foreground mt-0.5">
                       Harper's Preserve Community Association — Registration Form and Usage Release Agreement
                     </p>
