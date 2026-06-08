@@ -31,7 +31,7 @@ import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 const formSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
-  email: z.string().email("Invalid email").or(z.literal("")).optional(),
+  email: z.string().email("Invalid email"),
   phone: z.string().optional(),
   unitNumber: z.string().optional(),
   address: z.string().optional(),
@@ -140,7 +140,7 @@ export default function NewResident() {
   // Auto-select "Residents Access" policies (all of them) when the form first loads
   useEffect(() => {
     if (!allPolicies || allPolicies.length === 0 || selectedPolicyIds.length > 0) return;
-    const matching = allPolicies.filter((p) => p.name.toLowerCase().includes("residents access"));
+    const matching = allPolicies.filter((p) => /^residents access/i.test(p.name));
     const toSelect = matching.length > 0 ? matching : [allPolicies[0]];
     setSelectedPolicyIds(toSelect.map((p) => p.id));
   }, [allPolicies]);
@@ -274,7 +274,7 @@ export default function NewResident() {
                   )} />
                   <FormField control={form.control} name="email" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Email <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
+                      <FormLabel>Email <span className="text-destructive ml-0.5">*</span></FormLabel>
                       <FormControl><Input type="email" placeholder="john@example.com" {...field} data-testid="input-email" /></FormControl>
                       <FormMessage />
                     </FormItem>
