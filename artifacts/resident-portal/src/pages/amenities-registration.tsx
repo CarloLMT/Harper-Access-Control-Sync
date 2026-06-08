@@ -195,6 +195,7 @@ export default function AmenitiesRegistration() {
   const [secFirstName, setSecFirstName] = useState("");
   const [secLastName, setSecLastName] = useState("");
   const [secAddress, setSecAddress] = useState("");
+  const [secSameAddress, setSecSameAddress] = useState(false);
   const [secEmail, setSecEmail] = useState("");
   const [secPhone, setSecPhone] = useState("");
   const [vehicles, setVehicles] = useState<VehicleEntry[]>([emptyVehicle()]);
@@ -220,7 +221,7 @@ export default function AmenitiesRegistration() {
     try {
       const validVehicles = vehicles.filter((v) => v.licensePlate.trim());
       const secondaryContact = (secFirstName || secLastName || secEmail)
-        ? { firstName: secFirstName, lastName: secLastName, address: secAddress, email: secEmail, phone: secPhone }
+        ? { firstName: secFirstName, lastName: secLastName, address: secSameAddress ? address : secAddress, email: secEmail, phone: secPhone }
         : undefined;
       const res = await fetch("/api/auth/residents/register", {
         method: "POST",
@@ -424,8 +425,32 @@ export default function AmenitiesRegistration() {
                   <Field id="secLastName" label="Last Name" placeholder="Smith"
                     value={secLastName} onChange={setSecLastName} disabled={accessSubmitting} />
                 </div>
-                <Field id="secAddress" label="Address" placeholder="Same or different address"
-                  value={secAddress} onChange={setSecAddress} disabled={accessSubmitting} />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="secAddress" className="text-sm font-medium">Address</label>
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={secSameAddress}
+                        onChange={(e) => {
+                          setSecSameAddress(e.target.checked);
+                          if (e.target.checked) setSecAddress(address);
+                        }}
+                        disabled={accessSubmitting}
+                        className="h-3.5 w-3.5 accent-blue-600"
+                      />
+                      Same address
+                    </label>
+                  </div>
+                  <input
+                    id="secAddress"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    placeholder="Same or different address"
+                    value={secSameAddress ? address : secAddress}
+                    onChange={(e) => { if (!secSameAddress) setSecAddress(toTitleCase(e.target.value)); }}
+                    disabled={accessSubmitting || secSameAddress}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <Field id="secEmail" label="Email" type="email" placeholder="john@example.com"
                     value={secEmail} onChange={setSecEmail} disabled={accessSubmitting} />
