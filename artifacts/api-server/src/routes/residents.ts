@@ -58,6 +58,7 @@ router.get("/residents", async (req, res): Promise<void> => {
         ilike(residentsTable.email, `%${trimmedSearch}%`),
         ilike(residentsTable.phone, `%${trimmedSearch}%`),
         ilike(residentsTable.unitNumber, `%${trimmedSearch}%`),
+        sql`(${residentsTable.firstName} || ' ' || ${residentsTable.lastName}) ilike ${"%" + trimmedSearch + "%"}`,
       ),
     );
   }
