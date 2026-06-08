@@ -166,8 +166,11 @@ export default function AmenitiesRegistration() {
   const [waiverDate, setWaiverDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [waiverAddress, setWaiverAddress] = useState("");
 
-  // Prefill waiver address from the access registration address when the waiver step is shown
+  // Prefill addresses from the access registration address when steps are shown
   useEffect(() => {
+    if ((step === "pool-rules" || step === "pool") && !streetAddress) {
+      setStreetAddress(address);
+    }
     if (step === "pool-waiver" && !waiverAddress) {
       setWaiverAddress(address);
     }
