@@ -896,7 +896,7 @@ export default function AmenitiesRegistration() {
                   )}
 
                   <Button type="submit" disabled={poolSubmitting} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
-                    {poolSubmitting ? "Submitting…" : "Submit Pool Registration"}
+                    {poolSubmitting ? "Submitting…" : "Submit Amenities Registration"}
                   </Button>
                 </div>
               </div>
