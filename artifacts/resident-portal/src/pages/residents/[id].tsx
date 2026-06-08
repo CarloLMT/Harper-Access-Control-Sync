@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Download } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
@@ -308,12 +308,61 @@ export default function ResidentDetail() {
             <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none py-1.5 px-3`} data-testid="badge-sync-status">
               {resident.syncStatus.replace('_', ' ')}
             </Badge>
-            <a href={`/api/residents/${id}/pdf`} download>
-              <Button variant="outline" type="button">
-                <Download className="w-4 h-4 mr-2" />
-                Download PDF
-              </Button>
-            </a>
+            <Button variant="outline" onClick={() => {
+              const fullName = `${resident.firstName} ${resident.lastName}`;
+              const section = (title: string, body: string) =>
+                `<div class="section"><div class="section-title">${title}</div>${body}</div>`;
+              const row = (label: string, value: string | null | undefined) =>
+                value ? `<div class="row"><span class="label">${label}</span><span class="value">${value}</span></div>` : "";
+              const vehicleRows = (vehicles ?? []).map((v, i) => {
+                const parts = [v.make, v.model].filter(Boolean).join(" ");
+                const details = [parts, v.color, v.state, v.rfidTag ? `EZ-Tag: ${v.rfidTag}` : null, v.tollTagNumber ? `Toll Tag: ${v.tollTagNumber}` : null].filter(Boolean).join(" · ");
+                return `<div class="item"><strong>${i + 1}. ${v.licensePlate}</strong>${details ? `<div class="sub">${details}</div>` : ""}</div>`;
+              }).join("") || "<p class='none'>No vehicles registered</p>";
+              const credRows = (credentials ?? []).map((c, i) => {
+                const typeLabel = c.type === "pin" ? "PIN" : c.type === "nfc" ? "NFC Tag" : "Mobile App";
+                const val = c.type === "pin" ? (c.pinValue || "—") : c.type === "nfc" ? (c.nfcToken || "—") : "Enrolled";
+                return `<div class="item"><strong>${i + 1}. ${typeLabel}</strong> — ${val}</div>`;
+              }).join("") || "<p class='none'>No credentials assigned</p>";
+              const policyRowsHtml = (assignedPolicies ?? []).map((ap, i) =>
+                `<div class="item"><strong>${i + 1}. ${ap.policy?.name ?? `Policy #${ap.policyId}`}</strong></div>`
+              ).join("") || "<p class='none'>No access policies assigned</p>";
+              const html = `<!DOCTYPE html><html><head><title>${fullName} — Harpers Preserve HOA</title>
+<style>
+  body{font-family:Arial,sans-serif;font-size:12px;color:#111;margin:0;padding:24px}
+  .header{background:#2563EB;color:#fff;padding:16px 20px;border-radius:6px;margin-bottom:20px}
+  .header h1{margin:0 0 4px;font-size:18px}.header p{margin:0;font-size:11px;opacity:.85}
+  .name{font-size:16px;font-weight:bold;margin-bottom:2px}
+  .meta{color:#6B7280;font-size:11px;margin-bottom:16px}
+  .section{margin-bottom:16px}
+  .section-title{background:#F3F4F6;color:#2563EB;font-weight:bold;font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:4px 8px;border-radius:3px;margin-bottom:8px}
+  .row{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #F3F4F6}
+  .label{color:#6B7280}.value{font-weight:500;text-align:right}
+  .item{padding:3px 0;border-bottom:1px solid #F3F4F6}
+  .sub{color:#6B7280;font-size:10px;margin-top:1px}
+  .none{color:#9CA3AF;font-style:italic}
+  .footer{margin-top:24px;border-top:1px solid #E5E7EB;padding-top:8px;font-size:10px;color:#9CA3AF;text-align:center}
+  @media print{body{padding:0}}
+</style></head><body>
+<div class="header"><h1>Harpers Preserve HOA</h1><p>Resident Access Profile — Generated ${new Date().toLocaleString()}</p></div>
+<div class="name">${fullName}</div>
+<div class="meta">Unit ${resident.unitNumber || "—"} · ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)} · Sync: ${resident.syncStatus.replace("_", " ")}</div>
+${section("Personal Details", row("Email", resident.email) + row("Phone", resident.phone) + row("Unit", resident.unitNumber) + row("Address", resident.address) + row("Added On", new Date(resident.createdAt).toLocaleDateString()) + (resident.notes ? row("Notes", resident.notes) : ""))}
+${section(`Vehicles (${(vehicles ?? []).length})`, vehicleRows)}
+${section(`Credentials (${(credentials ?? []).length})`, credRows)}
+${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml)}
+<div class="footer">Harpers Preserve HOA — Access Management System — CONFIDENTIAL</div>
+</body></html>`;
+              const win = window.open("", "_blank", "width=800,height=900");
+              if (!win) return;
+              win.document.write(html);
+              win.document.close();
+              win.focus();
+              setTimeout(() => { win.print(); }, 400);
+            }}>
+              <Printer className="w-4 h-4 mr-2" />
+              Print
+            </Button>
             <Button onClick={handleSync} disabled={syncMutation.isPending} variant="outline" data-testid="btn-sync">
               <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
               Sync to UniFi
