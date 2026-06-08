@@ -647,9 +647,9 @@ export default function PoolRegistrations() {
               <Waves className="h-5 w-5 text-blue-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">Pool Registrations</h1>
+              <h1 className="text-2xl font-bold tracking-tight">Amenities Registrations</h1>
               <p className="text-sm text-muted-foreground">
-                Harper's Preserve Community Association — pool access submissions
+                Harper's Preserve Community Association — amenities access submissions
               </p>
             </div>
           </div>
@@ -706,7 +706,7 @@ export default function PoolRegistrations() {
                 ) : filtered.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                      {search ? "No registrations match your search." : "No pool registrations submitted yet."}
+                      {search ? "No registrations match your search." : "No amenities registrations submitted yet."}
                     </TableCell>
                   </TableRow>
                 ) : (

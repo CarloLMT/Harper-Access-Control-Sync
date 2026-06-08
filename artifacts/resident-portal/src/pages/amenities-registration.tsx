@@ -367,7 +367,7 @@ export default function AmenitiesRegistration() {
             <div>
               <p className="font-bold text-xl">All Done — Registration Submitted!</p>
               <p className="text-muted-foreground mt-2 max-w-sm mx-auto text-sm">
-                Both your access and pool registrations have been received. Our staff will review your information and contact you to complete your community access setup.
+                Both your access and amenities registrations have been received. Our staff will review your information and contact you to complete your community access setup.
               </p>
             </div>
           </div>
