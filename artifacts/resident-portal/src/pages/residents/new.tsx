@@ -71,8 +71,14 @@ export default function NewResident() {
 
   const generatePin = () => {
     const pin = String(Math.floor(100000 + Math.random() * 900000));
-    setNewCred((p) => ({ ...p, value: pin }));
-    setCredError(null);
+    const duplicate = credentials.some((c) => c.type === "pin" && c.value === pin);
+    if (!duplicate) {
+      setCredentials((prev) => [...prev, { type: "pin", label: newCred.label, value: pin }]);
+      setNewCred((p) => ({ ...p, label: "", value: "" }));
+      setCredError(null);
+    } else {
+      setNewCred((p) => ({ ...p, value: pin }));
+    }
   };
 
   const form = useForm<FormValues>({
