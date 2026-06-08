@@ -519,15 +519,6 @@ export default function AmenitiesRegistration() {
         {/* ── POOL RULES PAGE ────────────────────────────────────────── */}
         {step === "pool-rules" && (
           <>
-            {/* Step 1 complete banner */}
-            <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-lg px-4 py-3">
-              <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-green-800">Access registration submitted!</p>
-                <p className="text-xs text-green-700">Please read and acknowledge the pool rules below before completing your pool registration.</p>
-              </div>
-            </div>
-
             {/* Full-page pool rules */}
             <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
               <div className="px-6 py-5 bg-green-800">
