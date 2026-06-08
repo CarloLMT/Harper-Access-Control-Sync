@@ -578,7 +578,7 @@ export default function AmenitiesRegistration() {
                   disabled={!rulesInitials.trim()}
                   onClick={() => { setStep("pool-waiver"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 >
-                  I Agree — Continue <ChevronRight className="h-4 w-4" />
+                  Continue <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
             </div>
