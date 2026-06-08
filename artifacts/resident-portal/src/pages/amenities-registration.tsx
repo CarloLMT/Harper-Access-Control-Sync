@@ -514,7 +514,7 @@ export default function AmenitiesRegistration() {
 
               <Button type="submit" className="w-full gap-2" disabled={accessSubmitting}>
                 {accessSubmitting ? "Submitting…" : (
-                  <>Continue to Pool Registration <ChevronRight className="h-4 w-4" /></>
+                  <>Continue <ChevronRight className="h-4 w-4" /></>
                 )}
               </Button>
             </form>
