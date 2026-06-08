@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Database,
-  Download,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
@@ -27,6 +26,7 @@ import {
   FolderArchive,
   Upload,
   TriangleAlert,
+  PackageOpen,
 } from "lucide-react";
 
 interface BackupEntry {
@@ -47,11 +47,8 @@ function formatBytes(bytes: number): string {
 function formatDate(iso: string): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    year: "numeric", month: "short", day: "numeric",
+    hour: "2-digit", minute: "2-digit",
   });
 }
 
@@ -83,7 +80,6 @@ async function triggerBackup(): Promise<{ name: string; sizeBytes: number }> {
 export default function BackupPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -98,39 +94,13 @@ export default function BackupPage() {
   const createMutation = useMutation({
     mutationFn: triggerBackup,
     onSuccess: (result) => {
-      toast({
-        title: "Backup complete",
-        description: `${result.name} (${formatBytes(result.sizeBytes)}) saved.`,
-      });
+      toast({ title: "Backup complete", description: `${result.name} (${formatBytes(result.sizeBytes)}) saved.` });
       void queryClient.invalidateQueries({ queryKey: ["backup-list"] });
     },
     onError: (err) => {
-      toast({
-        title: "Backup failed",
-        description: err instanceof Error ? err.message : "Unknown error",
-        variant: "destructive",
-      });
+      toast({ title: "Backup failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     },
   });
-
-  const handleDownload = async (backup: BackupEntry) => {
-    setDownloadingKey(backup.key);
-    try {
-      const res = await fetch(`/api/backup/${backup.key}/download`);
-      if (!res.ok) throw new Error("Download failed");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = backup.name;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast({ title: "Download failed", variant: "destructive" });
-    } finally {
-      setDownloadingKey(null);
-    }
-  };
 
   const handleDownloadAll = async () => {
     setDownloadingAll(true);
@@ -146,7 +116,7 @@ export default function BackupPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      toast({ title: "Download all failed", variant: "destructive" });
+      toast({ title: "Download failed", variant: "destructive" });
     } finally {
       setDownloadingAll(false);
     }
@@ -176,11 +146,7 @@ export default function BackupPage() {
       toast({ title: "Restore complete", description: "Database has been restored successfully." });
       void queryClient.invalidateQueries({ queryKey: ["backup-list"] });
     } catch (err) {
-      toast({
-        title: "Restore failed",
-        description: err instanceof Error ? err.message : "Unknown error",
-        variant: "destructive",
-      });
+      toast({ title: "Restore failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
       setIsRestoring(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -188,109 +154,98 @@ export default function BackupPage() {
   };
 
   const mostRecent = backups?.[0];
+  const totalSize = backups?.reduce((s, b) => s + b.sizeBytes, 0) ?? 0;
 
   return (
     <Layout>
-      <div className="p-6 max-w-4xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+      <div className="p-6 max-w-3xl mx-auto space-y-6">
+
+        {/* Page header */}
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Database className="w-6 h-6" />
+            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
+              <Database className="w-6 h-6 text-muted-foreground" />
               Database Backups
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Full database snapshots — automatically created daily at midnight UTC, kept for 14 days.
+              Full snapshots created daily at midnight UTC — last 14 kept automatically.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => void handleDownloadAll()}
-              disabled={downloadingAll || !backups || backups.length === 0}
-              className="gap-2"
-            >
-              <FolderArchive className={`w-4 h-4 ${downloadingAll ? "animate-pulse" : ""}`} />
-              {downloadingAll ? "Preparing…" : "Download All (.zip)"}
-            </Button>
-            <Button
-              onClick={() => createMutation.mutate()}
-              disabled={createMutation.isPending}
-              className="gap-2"
-            >
-              <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
-              {createMutation.isPending ? "Backing up…" : "Back Up Now"}
-            </Button>
-          </div>
+          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending} className="gap-2 shrink-0">
+            <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
+            {createMutation.isPending ? "Backing up…" : "Back Up Now"}
+          </Button>
         </div>
 
-        {/* Status cards */}
-        <div className="grid grid-cols-3 gap-4">
+        {/* Stats row */}
+        <div className="grid grid-cols-3 gap-3">
           <Card>
-            <CardContent className="pt-5 text-center">
+            <CardContent className="pt-4 pb-4 text-center">
               <div className="text-2xl font-bold">{isLoading ? "—" : (backups?.length ?? 0)}</div>
-              <div className="text-xs text-muted-foreground mt-1">Backups stored</div>
+              <div className="text-xs text-muted-foreground mt-0.5">Snapshots stored</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-5 text-center">
-              {isLoading ? (
-                <Skeleton className="h-6 w-20 mx-auto" />
-              ) : mostRecent ? (
+            <CardContent className="pt-4 pb-4 text-center">
+              {isLoading ? <Skeleton className="h-7 w-20 mx-auto" /> : mostRecent ? (
                 <>
-                  <div className="text-sm font-semibold text-green-600 dark:text-green-400 flex items-center justify-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {timeAgo(mostRecent.createdAt)}
+                  <div className="text-sm font-semibold text-green-600 flex items-center justify-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />{timeAgo(mostRecent.createdAt)}
                   </div>
-                  <div className="text-xs text-muted-foreground mt-1">Last backup</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">Last backup</div>
                 </>
               ) : (
                 <>
                   <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    Never
+                    <AlertCircle className="w-3.5 h-3.5" />Never
                   </div>
-                  <div className="text-xs text-muted-foreground mt-1">Last backup</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">Last backup</div>
                 </>
               )}
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="pt-5 text-center">
-              {isLoading ? (
-                <Skeleton className="h-6 w-16 mx-auto" />
-              ) : (
+            <CardContent className="pt-4 pb-4 text-center">
+              {isLoading ? <Skeleton className="h-7 w-16 mx-auto" /> : (
                 <>
-                  <div className="text-sm font-semibold">
-                    {backups && backups.length > 0
-                      ? formatBytes(backups.reduce((s, b) => s + b.sizeBytes, 0))
-                      : "0 B"}
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-1">Total size</div>
+                  <div className="text-sm font-semibold">{formatBytes(totalSize)}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">Total size</div>
                 </>
               )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Backup list */}
+        {/* Backup history + download as zip */}
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Backup History</CardTitle>
-            <CardDescription>
-              Download any backup to restore from it. Each file is a gzip-compressed SQL dump.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          <div className="flex items-center justify-between px-5 pt-5 pb-3">
+            <div>
+              <div className="font-semibold text-sm">Backup History</div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {backups && backups.length > 0
+                  ? `${backups.length} snapshot${backups.length !== 1 ? "s" : ""} — download all as a single zip file`
+                  : "No backups yet"}
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 shrink-0"
+              onClick={() => void handleDownloadAll()}
+              disabled={downloadingAll || !backups || backups.length === 0}
+            >
+              <FolderArchive className={`w-4 h-4 ${downloadingAll ? "animate-pulse" : ""}`} />
+              {downloadingAll ? "Preparing…" : "Download .zip"}
+            </Button>
+          </div>
+
+          <CardContent className="pt-0 pb-2">
             {isLoading ? (
-              <div className="space-y-3">
+              <div className="space-y-2 py-2">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex items-center justify-between py-2">
-                    <div className="space-y-1.5">
-                      <Skeleton className="h-4 w-52" />
-                      <Skeleton className="h-3 w-32" />
-                    </div>
-                    <Skeleton className="h-8 w-24" />
+                  <div key={i} className="flex items-center gap-3 py-2">
+                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-3 w-28 ml-auto" />
                   </div>
                 ))}
               </div>
@@ -301,41 +256,27 @@ export default function BackupPage() {
               </div>
             ) : !backups || backups.length === 0 ? (
               <div className="py-8 text-center text-sm text-muted-foreground">
-                <Database className="w-8 h-8 mx-auto mb-3 opacity-30" />
+                <PackageOpen className="w-8 h-8 mx-auto mb-2 opacity-30" />
                 No backups yet — click <strong>Back Up Now</strong> to create the first one.
               </div>
             ) : (
               <div className="divide-y">
                 {backups.map((backup, i) => (
-                  <div key={backup.key} className="flex items-center justify-between py-3 gap-4">
-                    <div className="min-w-0">
+                  <div key={backup.key} className="flex items-center gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-mono truncate">{backup.name}</span>
-                        {i === 0 && (
-                          <Badge variant="secondary" className="text-xs shrink-0">Latest</Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {formatDate(backup.createdAt)}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <HardDrive className="w-3 h-3" />
-                          {formatBytes(backup.sizeBytes)}
-                        </span>
+                        <span className="text-xs font-mono text-foreground truncate">{backup.name}</span>
+                        {i === 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">Latest</Badge>}
                       </div>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1.5 text-xs shrink-0"
-                      disabled={downloadingKey === backup.key}
-                      onClick={() => void handleDownload(backup)}
-                    >
-                      <Download className={`w-3.5 h-3.5 ${downloadingKey === backup.key ? "animate-pulse" : ""}`} />
-                      {downloadingKey === backup.key ? "Downloading…" : "Download"}
-                    </Button>
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground shrink-0">
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" />{formatDate(backup.createdAt)}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <HardDrive className="w-3 h-3" />{formatBytes(backup.sizeBytes)}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -344,74 +285,71 @@ export default function BackupPage() {
         </Card>
 
         {/* Restore from file */}
-        <Card className="border-red-200 bg-red-50/40 dark:border-red-900 dark:bg-red-950/20">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2 text-red-800 dark:text-red-200">
-              <Upload className="w-4 h-4" />
+        <Card>
+          <div className="px-5 pt-5 pb-3">
+            <div className="font-semibold text-sm flex items-center gap-2">
+              <Upload className="w-4 h-4 text-muted-foreground" />
               Restore from Backup
-            </CardTitle>
-            <CardDescription className="text-red-700 dark:text-red-300">
-              Upload a <code className="font-mono text-xs bg-red-100 dark:bg-red-900 px-1 rounded">.sql.gz</code> backup file to restore the database. <strong>This will overwrite all current data.</strong>
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".sql.gz,application/gzip"
-                onChange={handleFileChange}
-                className="hidden"
-                id="restore-file-input"
-              />
-              <Button
-                variant="outline"
-                className="gap-2 border-red-300 text-red-700 hover:bg-red-100 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900"
-                disabled={isRestoring}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className={`w-4 h-4 ${isRestoring ? "animate-pulse" : ""}`} />
-                {isRestoring ? "Restoring database…" : "Choose backup file to restore…"}
-              </Button>
-              {isRestoring && (
-                <span className="text-xs text-muted-foreground animate-pulse">This may take a moment…</span>
-              )}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Upload a <code className="font-mono bg-muted px-1 rounded">.sql.gz</code> file to restore the database.{" "}
+              <span className="text-destructive font-medium">This will overwrite all current data.</span>
+            </p>
+          </div>
+          <CardContent className="pt-1 pb-5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".sql.gz,application/gzip"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <Button
+              variant="outline"
+              className="gap-2 border-destructive/40 text-destructive hover:bg-destructive/5"
+              disabled={isRestoring}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className={`w-4 h-4 ${isRestoring ? "animate-pulse" : ""}`} />
+              {isRestoring ? "Restoring…" : "Choose .sql.gz file to restore…"}
+            </Button>
+            {isRestoring && (
+              <p className="text-xs text-muted-foreground mt-2 animate-pulse">Restoring database — this may take a moment…</p>
+            )}
           </CardContent>
         </Card>
 
-        {/* Confirm restore dialog */}
-        <AlertDialog open={!!pendingFile} onOpenChange={(open) => { if (!open) setPendingFile(null); }}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle className="flex items-center gap-2 text-destructive">
-                <TriangleAlert className="w-5 h-5" />
-                Restore database?
-              </AlertDialogTitle>
-              <AlertDialogDescription className="space-y-2">
-                <span className="block">
-                  You are about to restore from <strong className="font-mono text-xs">{pendingFile?.name}</strong>.
-                </span>
-                <span className="block font-semibold text-destructive">
-                  This will permanently overwrite all current data and cannot be undone.
-                </span>
-                <span className="block">Are you sure you want to continue?</span>
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
-                Cancel
-              </AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-destructive text-white hover:bg-destructive/90"
-                onClick={() => void handleRestoreConfirm()}
-              >
-                Yes, restore database
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </div>
+
+      {/* Confirm restore dialog */}
+      <AlertDialog open={!!pendingFile} onOpenChange={(open) => { if (!open) setPendingFile(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <TriangleAlert className="w-5 h-5" />
+              Restore database?
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>You are about to restore from <strong className="font-mono text-xs">{pendingFile?.name}</strong>.</p>
+                <p className="font-semibold text-destructive">This will permanently overwrite all current data and cannot be undone.</p>
+                <p>Are you sure you want to continue?</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={() => void handleRestoreConfirm()}
+            >
+              Yes, restore database
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Layout>
   );
 }
