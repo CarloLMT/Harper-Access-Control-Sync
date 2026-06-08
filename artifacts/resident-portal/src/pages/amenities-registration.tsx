@@ -351,7 +351,7 @@ export default function AmenitiesRegistration() {
                 "text-sm font-medium",
                 step === "pool-rules" || step === "pool-waiver" || step === "pool" ? "text-foreground" : "text-muted-foreground"
               )}>
-                Pool Registration
+                Amenities Registration
               </span>
             </div>
           </div>
