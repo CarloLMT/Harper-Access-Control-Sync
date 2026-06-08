@@ -25,6 +25,9 @@ interface PoolPerson {
   age: string;
 }
 
+const toTitleCase = (val: string) =>
+  val.replace(/(?:^|\s)\S/g, (c) => c.toUpperCase());
+
 const emptyVehicle = (): VehicleEntry => ({
   year: "", make: "", model: "", color: "", licensePlate: "", rfidTag: "", tollTagNumber: "", nfcCard: "",
 });
@@ -464,19 +467,19 @@ export default function AmenitiesRegistration() {
                       <div className="space-y-1.5">
                         <Label htmlFor={`vMake${i}`}>Make</Label>
                         <Input id={`vMake${i}`} placeholder="Toyota" value={v.make}
-                          onChange={(e) => updateVehicle(i, "make", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                          onChange={(e) => updateVehicle(i, "make", toTitleCase(e.target.value))} disabled={accessSubmitting} className="h-9" />
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor={`vModel${i}`}>Model</Label>
                         <Input id={`vModel${i}`} placeholder="Camry" value={v.model}
-                          onChange={(e) => updateVehicle(i, "model", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                          onChange={(e) => updateVehicle(i, "model", toTitleCase(e.target.value))} disabled={accessSubmitting} className="h-9" />
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor={`vColor${i}`}>Color</Label>
                         <Input id={`vColor${i}`} placeholder="Silver" value={v.color}
-                          onChange={(e) => updateVehicle(i, "color", e.target.value)} disabled={accessSubmitting} className="h-9" />
+                          onChange={(e) => updateVehicle(i, "color", toTitleCase(e.target.value))} disabled={accessSubmitting} className="h-9" />
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor={`vPlate${i}`}>License Plate</Label>
@@ -657,13 +660,13 @@ export default function AmenitiesRegistration() {
                 <div className="grid grid-cols-1 gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="waiverMinorNames">Minor's Name(s)</Label>
-                    <Input id="waiverMinorNames" value={waiverMinorNames} onChange={(e) => setWaiverMinorNames(e.target.value)}
+                    <Input id="waiverMinorNames" value={waiverMinorNames} onChange={(e) => setWaiverMinorNames(toTitleCase(e.target.value))}
                       placeholder="Full name(s) of minors" className="h-9" />
                     <p className="text-xs text-muted-foreground">If more space is needed, please write names on back of this form. All minors must be listed on this page.</p>
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="waiverMinorRelationship">Relationship to Minor</Label>
-                    <Input id="waiverMinorRelationship" value={waiverMinorRelationship} onChange={(e) => setWaiverMinorRelationship(e.target.value)}
+                    <Input id="waiverMinorRelationship" value={waiverMinorRelationship} onChange={(e) => setWaiverMinorRelationship(toTitleCase(e.target.value))}
                       placeholder="e.g. Parent, Guardian" className="h-9 w-48" />
                   </div>
                 </div>
@@ -679,7 +682,7 @@ export default function AmenitiesRegistration() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label htmlFor="waiverName">Name (printed) <span className="text-destructive">*</span></Label>
-                    <Input id="waiverName" value={waiverName} onChange={(e) => setWaiverName(e.target.value)}
+                    <Input id="waiverName" value={waiverName} onChange={(e) => setWaiverName(toTitleCase(e.target.value))}
                       placeholder="Full legal name" className="h-9" />
                   </div>
                   <div className="space-y-1">
@@ -690,7 +693,7 @@ export default function AmenitiesRegistration() {
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="waiverAddress">Address</Label>
-                  <Input id="waiverAddress" value={waiverAddress} onChange={(e) => setWaiverAddress(e.target.value)}
+                  <Input id="waiverAddress" value={waiverAddress} onChange={(e) => setWaiverAddress(toTitleCase(e.target.value))}
                     placeholder="Street address" className="h-9" />
                 </div>
               </div>
@@ -701,12 +704,12 @@ export default function AmenitiesRegistration() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label htmlFor="waiverWitnessName">Name (printed)</Label>
-                    <Input id="waiverWitnessName" value={waiverWitnessName} onChange={(e) => setWaiverWitnessName(e.target.value)}
+                    <Input id="waiverWitnessName" value={waiverWitnessName} onChange={(e) => setWaiverWitnessName(toTitleCase(e.target.value))}
                       placeholder="Witness name" className="h-9" />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="waiverWitnessTitle">Title</Label>
-                    <Input id="waiverWitnessTitle" value={waiverWitnessTitle} onChange={(e) => setWaiverWitnessTitle(e.target.value)}
+                    <Input id="waiverWitnessTitle" value={waiverWitnessTitle} onChange={(e) => setWaiverWitnessTitle(toTitleCase(e.target.value))}
                       placeholder="Title" className="h-9" />
                   </div>
                 </div>
@@ -773,7 +776,7 @@ export default function AmenitiesRegistration() {
                     </Label>
                     <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
                       <Input
-                        id="streetAddress" value={streetAddress} onChange={(e) => setStreetAddress(e.target.value)}
+                        id="streetAddress" value={streetAddress} onChange={(e) => setStreetAddress(toTitleCase(e.target.value))}
                         placeholder="123 Harpers Preserve Blvd" disabled={poolSubmitting} className="h-9"
                       />
                       <div className="flex items-center gap-2">
@@ -834,9 +837,9 @@ export default function AmenitiesRegistration() {
                       </div>
                       {poolPersons.map((person, i) => (
                         <div key={i} className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center">
-                          <Input value={person.name} onChange={(e) => updatePerson(i, "name", e.target.value)}
+                          <Input value={person.name} onChange={(e) => updatePerson(i, "name", toTitleCase(e.target.value))}
                             placeholder="Full name" disabled={poolSubmitting} className="h-9" />
-                          <Input value={person.relationship} onChange={(e) => updatePerson(i, "relationship", e.target.value)}
+                          <Input value={person.relationship} onChange={(e) => updatePerson(i, "relationship", toTitleCase(e.target.value))}
                             placeholder="e.g. Child, Spouse" disabled={poolSubmitting} className="h-9" />
                           <Input value={person.age} onChange={(e) => updatePerson(i, "age", e.target.value)}
                             placeholder="Age" disabled={poolSubmitting} className="h-9" />
