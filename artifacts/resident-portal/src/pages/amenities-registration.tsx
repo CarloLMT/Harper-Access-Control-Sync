@@ -494,11 +494,6 @@ export default function AmenitiesRegistration() {
                           ) : null;
                         })()}
                       </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={`vNfc${i}`}>NFC Card #</Label>
-                        <Input id={`vNfc${i}`} placeholder="e.g. 0123456789" value={v.nfcCard}
-                          onChange={(e) => updateVehicle(i, "nfcCard", e.target.value)} disabled={accessSubmitting} className="h-9" />
-                      </div>
                     </div>
                   </div>
                 ))}
