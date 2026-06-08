@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Download } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
@@ -308,6 +308,12 @@ export default function ResidentDetail() {
             <Badge variant="outline" className={`capitalize ${getStatusColor(resident.syncStatus)} border-none py-1.5 px-3`} data-testid="badge-sync-status">
               {resident.syncStatus.replace('_', ' ')}
             </Badge>
+            <a href={`/api/residents/${id}/pdf`} download>
+              <Button variant="outline" type="button">
+                <Download className="w-4 h-4 mr-2" />
+                Download PDF
+              </Button>
+            </a>
             <Button onClick={handleSync} disabled={syncMutation.isPending} variant="outline" data-testid="btn-sync">
               <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
               Sync to UniFi

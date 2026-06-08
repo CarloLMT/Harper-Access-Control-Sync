@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, ilike, or, and, inArray, sql, isNull, isNotNull } from "drizzle-orm";
+import PDFDocument from "pdfkit";
 import { normalizeResidentFields } from "../lib/format";
 import {
   db,
@@ -406,6 +407,165 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
     req.authUser?.displayName,
   );
   res.json(resident);
+});
+
+// ─── PDF export ───────────────────────────────────────────────────────────────
+
+router.get("/residents/:id/pdf", async (req, res): Promise<void> => {
+  const params = GetResidentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [resident] = await db
+    .select()
+    .from(residentsTable)
+    .where(eq(residentsTable.id, params.data.id));
+  if (!resident) {
+    res.status(404).json({ error: "Resident not found" });
+    return;
+  }
+
+  const [vehicles, credentials, policyRows] = await Promise.all([
+    db.select().from(vehiclesTable).where(eq(vehiclesTable.residentId, params.data.id)),
+    db.select().from(credentialsTable).where(eq(credentialsTable.residentId, params.data.id)),
+    db
+      .select({ rap: residentAccessPoliciesTable, policy: accessPoliciesTable })
+      .from(residentAccessPoliciesTable)
+      .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
+      .where(eq(residentAccessPoliciesTable.residentId, params.data.id)),
+  ]);
+
+  const fullName = `${resident.firstName} ${resident.lastName}`;
+  const safeFilename = fullName.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="resident_${safeFilename}.pdf"`);
+
+  const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+  doc.pipe(res);
+
+  const BLUE = "#2563EB";
+  const GRAY = "#6B7280";
+  const LIGHT = "#F3F4F6";
+  const BLACK = "#111827";
+  const pageWidth = doc.page.width - 100;
+
+  // ── Header ────────────────────────────────────────────────────────────────
+  doc.rect(0, 0, doc.page.width, 90).fill(BLUE);
+  doc.fill("#FFFFFF").font("Helvetica-Bold").fontSize(22).text("Harpers Preserve HOA", 50, 20);
+  doc.font("Helvetica").fontSize(11).text("Resident Access Profile", 50, 48);
+  doc.fontSize(9).text(`Generated: ${new Date().toLocaleString()}`, 50, 66);
+  doc.fill(BLACK).moveDown();
+
+  // ── Name + status banner ──────────────────────────────────────────────────
+  doc.y = 105;
+  doc.font("Helvetica-Bold").fontSize(18).fill(BLACK).text(fullName, 50);
+  doc.font("Helvetica").fontSize(10).fill(GRAY)
+    .text(`Unit ${resident.unitNumber || "—"}  ·  ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)}  ·  Sync: ${resident.syncStatus.replace("_", " ")}`, 50);
+
+  doc.moveDown(0.5);
+  doc.moveTo(50, doc.y).lineTo(50 + pageWidth, doc.y).strokeColor("#E5E7EB").lineWidth(1).stroke();
+  doc.moveDown(0.5);
+
+  // ── Section helper ────────────────────────────────────────────────────────
+  const section = (title: string) => {
+    doc.moveDown(0.8);
+    doc.rect(50, doc.y, pageWidth, 20).fill(LIGHT);
+    doc.fill(BLUE).font("Helvetica-Bold").fontSize(10).text(title, 54, doc.y - 16);
+    doc.fill(BLACK).font("Helvetica").fontSize(10);
+    doc.moveDown(0.4);
+  };
+
+  const row = (label: string, value: string | null | undefined) => {
+    if (!value) return;
+    const startY = doc.y;
+    doc.font("Helvetica-Bold").fontSize(9).fill(GRAY).text(label, 54, startY, { width: 130, continued: false });
+    doc.font("Helvetica").fontSize(9).fill(BLACK).text(value, 200, startY, { width: pageWidth - 150 });
+    doc.moveDown(0.3);
+  };
+
+  // ── Personal Details ──────────────────────────────────────────────────────
+  section("PERSONAL DETAILS");
+  row("Email", resident.email || null);
+  row("Phone", resident.phone || null);
+  row("Unit", resident.unitNumber || null);
+  row("Address", resident.address || null);
+  row("Added On", new Date(resident.createdAt).toLocaleDateString());
+  if (resident.syncedAt) row("Last Synced", new Date(resident.syncedAt).toLocaleString());
+  if (resident.notes) row("Notes", resident.notes);
+
+  // ── Secondary Contact ─────────────────────────────────────────────────────
+  if (resident.secFirstName || resident.secLastName || resident.secEmail) {
+    section("SECONDARY CONTACT");
+    const secName = [resident.secFirstName, resident.secLastName].filter(Boolean).join(" ");
+    if (secName) row("Name", secName);
+    if (resident.secEmail) row("Email", resident.secEmail);
+    if (resident.secPhone) row("Phone", resident.secPhone);
+    if (resident.secAddress) row("Address", resident.secAddress);
+  }
+
+  // ── Vehicles ──────────────────────────────────────────────────────────────
+  section(`VEHICLES (${vehicles.length})`);
+  if (vehicles.length === 0) {
+    doc.font("Helvetica").fontSize(9).fill(GRAY).text("No vehicles registered.", 54);
+    doc.moveDown(0.3);
+  } else {
+    vehicles.forEach((v, i) => {
+      doc.font("Helvetica-Bold").fontSize(9).fill(BLACK)
+        .text(`${i + 1}. ${v.licensePlate}${v.state ? ` (${v.state})` : ""}`, 54);
+      const details = [
+        v.make && v.model ? `${v.make} ${v.model}` : (v.make || v.model || null),
+        v.color,
+        v.rfidTag ? `EZ-Tag: ${v.rfidTag}` : null,
+        v.tollTagNumber ? `Toll Tag: ${v.tollTagNumber}` : null,
+        v.nfcCard ? `NFC Card: ${v.nfcCard}` : null,
+      ].filter(Boolean).join("  ·  ");
+      if (details) {
+        doc.font("Helvetica").fontSize(9).fill(GRAY).text(details, 66);
+      }
+      doc.moveDown(0.3);
+    });
+  }
+
+  // ── Credentials ───────────────────────────────────────────────────────────
+  section(`CREDENTIALS (${credentials.length})`);
+  if (credentials.length === 0) {
+    doc.font("Helvetica").fontSize(9).fill(GRAY).text("No credentials assigned.", 54);
+    doc.moveDown(0.3);
+  } else {
+    credentials.forEach((c, i) => {
+      const typeLabel = c.type === "pin" ? "PIN" : c.type === "nfc" ? "NFC Tag" : "Mobile App";
+      const value = c.type === "pin" ? (c.pinValue ? `${c.pinValue}` : "—") : c.type === "nfc" ? (c.nfcToken || "—") : "Enrolled";
+      doc.font("Helvetica-Bold").fontSize(9).fill(BLACK).text(`${i + 1}. ${typeLabel}`, 54, doc.y, { continued: true });
+      doc.font("Helvetica").fill(GRAY).text(`   ${value}`);
+      doc.moveDown(0.3);
+    });
+  }
+
+  // ── Access Policies ───────────────────────────────────────────────────────
+  section(`ACCESS POLICIES (${policyRows.length})`);
+  if (policyRows.length === 0) {
+    doc.font("Helvetica").fontSize(9).fill(GRAY).text("No access policies assigned.", 54);
+    doc.moveDown(0.3);
+  } else {
+    policyRows.forEach((pr, i) => {
+      doc.font("Helvetica-Bold").fontSize(9).fill(BLACK).text(`${i + 1}. ${pr.policy.name}`, 54);
+      if (pr.policy.description) {
+        doc.font("Helvetica").fontSize(9).fill(GRAY).text(pr.policy.description, 66);
+      }
+      doc.moveDown(0.3);
+    });
+  }
+
+  // ── Footer ────────────────────────────────────────────────────────────────
+  const footerY = doc.page.height - 40;
+  doc.moveTo(50, footerY - 10).lineTo(50 + pageWidth, footerY - 10).strokeColor("#E5E7EB").lineWidth(0.5).stroke();
+  doc.font("Helvetica").fontSize(8).fill(GRAY)
+    .text("Harpers Preserve HOA — Access Management System — CONFIDENTIAL", 50, footerY, { align: "center", width: pageWidth });
+
+  doc.end();
 });
 
 // ─── Per-site UniFi account status ───────────────────────────────────────────
