@@ -102,33 +102,53 @@ export default function BridgeSetup() {
           </CardContent>
         </Card>
 
-        {/* ── Quick-start banner ── */}
-        <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-900">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div>
-                <p className="font-semibold text-sm text-blue-900 dark:text-blue-200">Bridge is already configured for Harpers Preserve</p>
-                <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5 font-mono">
-                  node start.js --ngrok gully-protrude-eliminate.ngrok-free.dev --site palmetto:192.168.1.1:12445 --site palmetto-nvr:192.168.1.107:12445
-                </p>
-              </div>
-              <div className="flex gap-2 shrink-0">
-                <a href="/bridge/START-BRIDGE.bat" download="START-BRIDGE.bat">
-                  <Button size="sm" variant="outline" className="gap-2">
-                    <Download className="w-3.5 h-3.5" />
-                    START-BRIDGE.bat
-                  </Button>
-                </a>
-                <a href="/bridge/start.js" download="start.js">
-                  <Button size="sm" variant="outline" className="gap-2">
-                    <Download className="w-3.5 h-3.5" />
-                    start.js
-                  </Button>
-                </a>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {/* ── Quick-start banners — one per bridge host ── */}
+        {sites && (() => {
+          // Group active sites by bridgeHost
+          const groups = new Map<string, typeof sites>();
+          for (const s of sites) {
+            if (!s.isActive || !s.bridgeHost) continue;
+            const arr = groups.get(s.bridgeHost) ?? [];
+            arr.push(s);
+            groups.set(s.bridgeHost, arr);
+          }
+          if (groups.size === 0) return null;
+          return Array.from(groups.entries()).map(([bridgeHost, groupSites]) => {
+            const siteArgs = groupSites.map((s) => `--site ${s.slug}:${s.host}:${s.port}`).join(" ");
+            const cmd = `node start.js --ngrok ${bridgeHost} ${siteArgs}`;
+            const label = groupSites.map((s) => s.name).join(", ");
+            return (
+              <Card key={bridgeHost} className="border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-900">
+                <CardContent className="pt-4 pb-4">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-blue-900 dark:text-blue-200">
+                        Bridge configured — {label}
+                      </p>
+                      <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5 font-mono break-all">
+                        {cmd}
+                      </p>
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <a href="/bridge/START-BRIDGE.bat" download="START-BRIDGE.bat">
+                        <Button size="sm" variant="outline" className="gap-2">
+                          <Download className="w-3.5 h-3.5" />
+                          START-BRIDGE.bat
+                        </Button>
+                      </a>
+                      <a href="/bridge/start.js" download="start.js">
+                        <Button size="sm" variant="outline" className="gap-2">
+                          <Download className="w-3.5 h-3.5" />
+                          start.js
+                        </Button>
+                      </a>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          });
+        })()}
 
         <Card>
           <CardHeader>
