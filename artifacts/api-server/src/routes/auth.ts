@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ilike, sql } from "drizzle-orm";
 import { toTitleCase, toLowerEmail } from "../lib/format";
 import {
   RunSetupBody,
@@ -14,6 +14,8 @@ import {
   vehiclesTable,
   accessPoliciesTable,
   residentAccessPoliciesTable,
+  groupsTable,
+  residentGroupsTable,
   poolRegistrationsTable,
   poolAccessPersonsTable,
 } from "@workspace/db";
@@ -82,6 +84,35 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     ? (body["vehicles"] as VehicleInput[])
     : [];
 
+  // Helper: assign "Residents" group + all "Residents Access*" policies to a resident row
+  async function applyResidentDefaults(residentId: number) {
+    // 1. Assign to "Residents" group
+    const [residentsGroup] = await db
+      .select({ id: groupsTable.id })
+      .from(groupsTable)
+      .where(eq(groupsTable.name, "Residents"))
+      .limit(1);
+    if (residentsGroup) {
+      await db
+        .insert(residentGroupsTable)
+        .values({ residentId, groupId: residentsGroup.id })
+        .onConflictDoNothing();
+    }
+
+    // 2. Assign all "Residents Access" policies (matches "Residents Access - Palmetto", "Residents Access - Pool Barn", etc.)
+    const residentsPolicies = await db
+      .select({ id: accessPoliciesTable.id })
+      .from(accessPoliciesTable)
+      .where(ilike(accessPoliciesTable.name, "Residents Access%"));
+    if (residentsPolicies.length > 0) {
+      await db
+        .insert(residentAccessPoliciesTable)
+        .values(residentsPolicies.map((p) => ({ residentId, policyId: p.id })))
+        .onConflictDoNothing();
+    }
+  }
+
+  // Insert primary resident (without sec* columns — secondary contact gets its own row)
   const [resident] = await db
     .insert(residentsTable)
     .values({
@@ -95,11 +126,6 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       source: "resisync",
       syncStatus: "pending",
       selfRegistered: true,
-      secFirstName,
-      secLastName,
-      secAddress,
-      secEmail,
-      secPhone,
     })
     .returning({ id: residentsTable.id });
 
@@ -122,23 +148,38 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     }
   }
 
-  // Auto-assign "Residents Access" policy to every self-registered resident
   if (resident) {
-    const [residentsPolicy] = await db
-      .select({ id: accessPoliciesTable.id })
-      .from(accessPoliciesTable)
-      .where(eq(accessPoliciesTable.name, "Residents Access"))
-      .limit(1);
+    await applyResidentDefaults(resident.id);
+  }
 
-    if (residentsPolicy) {
-      await db
-        .insert(residentAccessPoliciesTable)
-        .values({ residentId: resident.id, policyId: residentsPolicy.id })
-        .onConflictDoNothing();
+  // Insert secondary contact as a separate resident row (UniFi requires one record per email)
+  let secResident: { id: number } | undefined;
+  if (secFirstName && secEmail) {
+    const [inserted] = await db
+      .insert(residentsTable)
+      .values({
+        firstName: secFirstName,
+        lastName: secLastName ?? "",
+        unitNumber: secAddress ?? address,
+        address: secAddress ?? address,
+        email: secEmail,
+        phone: secPhone ?? "",
+        role: "resident",
+        source: "resisync",
+        syncStatus: "pending",
+        selfRegistered: true,
+      })
+      .returning({ id: residentsTable.id });
+    secResident = inserted;
+    if (secResident) {
+      await applyResidentDefaults(secResident.id);
     }
   }
 
-  req.log.info({ residentId: resident?.id }, "Resident self-registration submitted");
+  req.log.info(
+    { residentId: resident?.id, secResidentId: secResident?.id },
+    "Resident self-registration submitted",
+  );
   res.status(201).json({ ok: true });
 });
 
