@@ -112,6 +112,7 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     }
   }
 
+  // Insert primary resident (sec* columns kept for overview display)
   const [resident] = await db
     .insert(residentsTable)
     .values({
@@ -156,7 +157,31 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     await applyResidentDefaults(resident.id);
   }
 
-  req.log.info({ residentId: resident?.id }, "Resident self-registration submitted");
+  // Secondary contact also gets its own resident row for UniFi sync
+  let secResidentId: number | undefined;
+  if (secFirstName && secEmail) {
+    const [secResident] = await db
+      .insert(residentsTable)
+      .values({
+        firstName: secFirstName,
+        lastName: secLastName ?? "",
+        unitNumber: secAddress ?? address,
+        address: secAddress ?? address,
+        email: secEmail,
+        phone: secPhone ?? "",
+        role: "resident",
+        source: "resisync",
+        syncStatus: "pending",
+        selfRegistered: true,
+      })
+      .returning({ id: residentsTable.id });
+    if (secResident) {
+      secResidentId = secResident.id;
+      await applyResidentDefaults(secResident.id);
+    }
+  }
+
+  req.log.info({ residentId: resident?.id, secResidentId }, "Resident self-registration submitted");
   res.status(201).json({ ok: true });
 });
 
