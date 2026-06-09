@@ -397,12 +397,12 @@ export default function AmenitiesRegistration() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <Field id="firstName" label="First Name" required placeholder="Jane"
-                    value={firstName} onChange={setFirstName} disabled={accessSubmitting} autoFocus />
+                    value={firstName} onChange={(v) => setFirstName(toTitleCase(v))} disabled={accessSubmitting} autoFocus />
                   <Field id="lastName" label="Last Name" required placeholder="Smith"
-                    value={lastName} onChange={setLastName} disabled={accessSubmitting} />
+                    value={lastName} onChange={(v) => setLastName(toTitleCase(v))} disabled={accessSubmitting} />
                 </div>
                 <Field id="address" label="Address" required placeholder="123 Harpers Preserve Blvd"
-                  value={address} onChange={setAddress} disabled={accessSubmitting} />
+                  value={address} onChange={(v) => setAddress(toTitleCase(v))} disabled={accessSubmitting} />
                 <div className="grid grid-cols-2 gap-4">
                   <Field id="email" label="Email" required type="email" placeholder="jane@example.com"
                     value={email} onChange={setEmail} disabled={accessSubmitting} autoComplete="email" />
@@ -421,9 +421,9 @@ export default function AmenitiesRegistration() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <Field id="secFirstName" label="First Name" placeholder="John"
-                    value={secFirstName} onChange={setSecFirstName} disabled={accessSubmitting} />
+                    value={secFirstName} onChange={(v) => setSecFirstName(toTitleCase(v))} disabled={accessSubmitting} />
                   <Field id="secLastName" label="Last Name" placeholder="Smith"
-                    value={secLastName} onChange={setSecLastName} disabled={accessSubmitting} />
+                    value={secLastName} onChange={(v) => setSecLastName(toTitleCase(v))} disabled={accessSubmitting} />
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">

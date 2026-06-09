@@ -51,6 +51,31 @@ interface VehicleInput {
   nfcCard?: string;
 }
 
+// Helper: assign "Residents" group + all "Residents Access*" policies to a resident row
+async function applyResidentDefaults(residentId: number) {
+  const [residentsGroup] = await db
+    .select({ id: groupsTable.id })
+    .from(groupsTable)
+    .where(eq(groupsTable.name, "Residents"))
+    .limit(1);
+  if (residentsGroup) {
+    await db
+      .insert(residentGroupsTable)
+      .values({ residentId, groupId: residentsGroup.id })
+      .onConflictDoNothing();
+  }
+  const residentsPolicies = await db
+    .select({ id: accessPoliciesTable.id })
+    .from(accessPoliciesTable)
+    .where(ilike(accessPoliciesTable.name, "Residents Access%"));
+  if (residentsPolicies.length > 0) {
+    await db
+      .insert(residentAccessPoliciesTable)
+      .values(residentsPolicies.map((p) => ({ residentId, policyId: p.id })))
+      .onConflictDoNothing();
+  }
+}
+
 // POST /auth/residents/register — public self-registration for community members
 router.post("/auth/residents/register", async (req, res): Promise<void> => {
   const body = req.body as Record<string, unknown>;
@@ -73,6 +98,17 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     return;
   }
 
+  // Reject duplicate primary email
+  const [existing] = await db
+    .select({ id: residentsTable.id })
+    .from(residentsTable)
+    .where(eq(residentsTable.email, email))
+    .limit(1);
+  if (existing) {
+    res.status(409).json({ error: "An account with this email already exists" });
+    return;
+  }
+
   const sec = body["secondaryContact"] as Record<string, string> | undefined;
   const secFirstName = sec?.["firstName"] ? toTitleCase(sec["firstName"].trim()) : null;
   const secLastName = sec?.["lastName"] ? toTitleCase(sec["lastName"].trim()) : null;
@@ -80,109 +116,99 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
   const secEmail = sec?.["email"] ? toLowerEmail(sec["email"].trim()) : null;
   const secPhone = sec?.["phone"]?.trim() || null;
 
+  // Reject duplicate secondary email if provided
+  if (secEmail) {
+    const [secExisting] = await db
+      .select({ id: residentsTable.id })
+      .from(residentsTable)
+      .where(eq(residentsTable.email, secEmail))
+      .limit(1);
+    if (secExisting) {
+      res.status(409).json({ error: "An account with the secondary contact email already exists" });
+      return;
+    }
+  }
+
   const vehicles = Array.isArray(body["vehicles"])
     ? (body["vehicles"] as VehicleInput[])
     : [];
 
-  // Helper: assign "Residents" group + all "Residents Access*" policies to a resident row
-  async function applyResidentDefaults(residentId: number) {
-    // 1. Assign to "Residents" group
-    const [residentsGroup] = await db
-      .select({ id: groupsTable.id })
-      .from(groupsTable)
-      .where(eq(groupsTable.name, "Residents"))
-      .limit(1);
-    if (residentsGroup) {
-      await db
-        .insert(residentGroupsTable)
-        .values({ residentId, groupId: residentsGroup.id })
-        .onConflictDoNothing();
-    }
-
-    // 2. Assign all "Residents Access" policies (matches "Residents Access - Palmetto", "Residents Access - Pool Barn", etc.)
-    const residentsPolicies = await db
-      .select({ id: accessPoliciesTable.id })
-      .from(accessPoliciesTable)
-      .where(ilike(accessPoliciesTable.name, "Residents Access%"));
-    if (residentsPolicies.length > 0) {
-      await db
-        .insert(residentAccessPoliciesTable)
-        .values(residentsPolicies.map((p) => ({ residentId, policyId: p.id })))
-        .onConflictDoNothing();
-    }
-  }
-
-  // Insert primary resident (sec* columns kept for overview display)
-  const [resident] = await db
-    .insert(residentsTable)
-    .values({
-      firstName,
-      lastName,
-      unitNumber: address,
-      address,
-      email,
-      phone,
-      role: "resident",
-      source: "resisync",
-      syncStatus: "pending",
-      selfRegistered: true,
-      secFirstName,
-      secLastName,
-      secAddress,
-      secEmail,
-      secPhone,
-    })
-    .returning({ id: residentsTable.id });
-
-  if (resident && vehicles.length > 0) {
-    const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
-    if (validVehicles.length > 0) {
-      await db.insert(vehiclesTable).values(
-        validVehicles.map((v, i) => ({
-          residentId: resident.id,
-          licensePlate: (v.licensePlate ?? "").trim(),
-          make: v.make?.trim() ?? null,
-          model: v.model?.trim() ?? null,
-          color: v.color?.trim() ?? null,
-          year: v.year?.trim() ?? null,
-          rfidTag: v.rfidTag?.trim() ?? null,
-          nfcCard: v.nfcCard?.trim() ?? null,
-          isPrimary: i === 0,
-        })),
-      );
-    }
-  }
-
-  if (resident) {
-    await applyResidentDefaults(resident.id);
-  }
-
-  // Secondary contact also gets its own resident row for UniFi sync
-  let secResidentId: number | undefined;
-  if (secFirstName && secEmail) {
-    const [secResident] = await db
+  try {
+    // Insert primary resident (sec* columns kept for overview display)
+    const [resident] = await db
       .insert(residentsTable)
       .values({
-        firstName: secFirstName,
-        lastName: secLastName ?? "",
-        unitNumber: secAddress ?? address,
-        address: secAddress ?? address,
-        email: secEmail,
-        phone: secPhone ?? "",
+        firstName,
+        lastName,
+        unitNumber: address,
+        address,
+        email,
+        phone,
         role: "resident",
         source: "resisync",
         syncStatus: "pending",
         selfRegistered: true,
+        secFirstName,
+        secLastName,
+        secAddress,
+        secEmail,
+        secPhone,
       })
       .returning({ id: residentsTable.id });
-    if (secResident) {
-      secResidentId = secResident.id;
-      await applyResidentDefaults(secResident.id);
-    }
-  }
 
-  req.log.info({ residentId: resident?.id, secResidentId }, "Resident self-registration submitted");
-  res.status(201).json({ ok: true });
+    if (resident && vehicles.length > 0) {
+      const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
+      if (validVehicles.length > 0) {
+        await db.insert(vehiclesTable).values(
+          validVehicles.map((v, i) => ({
+            residentId: resident.id,
+            licensePlate: (v.licensePlate ?? "").trim(),
+            make: v.make?.trim() ?? null,
+            model: v.model?.trim() ?? null,
+            color: v.color?.trim() ?? null,
+            year: v.year?.trim() ?? null,
+            rfidTag: v.rfidTag?.trim() ?? null,
+            nfcCard: v.nfcCard?.trim() ?? null,
+            isPrimary: i === 0,
+          })),
+        );
+      }
+    }
+
+    if (resident) {
+      await applyResidentDefaults(resident.id);
+    }
+
+    // Secondary contact also gets its own resident row for UniFi sync
+    let secResidentId: number | undefined;
+    if (secFirstName && secEmail) {
+      const [secResident] = await db
+        .insert(residentsTable)
+        .values({
+          firstName: secFirstName,
+          lastName: secLastName ?? "",
+          unitNumber: secAddress ?? address,
+          address: secAddress ?? address,
+          email: secEmail,
+          phone: secPhone ?? "",
+          role: "resident",
+          source: "resisync",
+          syncStatus: "pending",
+          selfRegistered: true,
+        })
+        .returning({ id: residentsTable.id });
+      if (secResident) {
+        secResidentId = secResident.id;
+        await applyResidentDefaults(secResident.id);
+      }
+    }
+
+    req.log.info({ residentId: resident?.id, secResidentId }, "Resident self-registration submitted");
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    req.log.error({ err }, "Resident self-registration failed");
+    res.status(500).json({ error: "Registration failed. Please try again." });
+  }
 });
 
 // POST /auth/pool-registration — public pool access registration form
