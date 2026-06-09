@@ -548,6 +548,21 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                       {resident.address && <InfoRow label="Address" value={resident.address} />}
                     </div>
 
+                    {/* Secondary Contact */}
+                    {(resident.secFirstName || resident.secEmail) && (
+                      <div className="px-4 pb-3">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Secondary Contact</p>
+                        <div className="space-y-2 rounded-md border bg-muted/30 px-3 py-2.5">
+                          {(resident.secFirstName || resident.secLastName) && (
+                            <InfoRow label="Name" value={[resident.secFirstName, resident.secLastName].filter(Boolean).join(" ")} />
+                          )}
+                          {resident.secEmail && <InfoRow label="Email" value={resident.secEmail} />}
+                          {resident.secPhone && <InfoRow label="Phone" value={resident.secPhone} />}
+                          {resident.secAddress && <InfoRow label="Address" value={resident.secAddress} />}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Groups */}
                     <div className="px-4 py-3">
                       <div className="flex items-center justify-between mb-2">
