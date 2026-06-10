@@ -219,7 +219,27 @@ async function pullEventsForSite(
 
 // Sites whose firmware does not support the /timeline endpoint — detected at
 // runtime and suppressed for the lifetime of the process to avoid log spam.
+// Pre-seeded from DB on startup so server restarts don't cause a 404 flood.
 const eventsUnsupported = new Set<string>();
+
+const UNSUPPORTED_MARKER = "Timeline API not supported on this firmware version";
+
+async function seedUnsupportedFromDb(): Promise<void> {
+  try {
+    const cursors = await db
+      .select({ slug: unifiSitesTable.slug, lastError: pullCursorsTable.lastError })
+      .from(pullCursorsTable)
+      .innerJoin(unifiSitesTable, eq(pullCursorsTable.siteId, unifiSitesTable.id));
+    for (const row of cursors) {
+      if (row.lastError === UNSUPPORTED_MARKER) {
+        eventsUnsupported.add(row.slug);
+        logger.info({ siteSlug: row.slug }, "Timeline API marked unsupported from DB — skipping on startup");
+      }
+    }
+  } catch (err) {
+    logger.warn({ err }, "Could not seed eventsUnsupported set from DB");
+  }
+}
 
 export async function runPullCycle(): Promise<void> {
   logger.info("Running access event pull cycle");
@@ -281,8 +301,12 @@ export function startEventPuller(): void {
   if (started) return;
   started = true;
 
-  void runPullCycle();
-  setInterval(() => { void runPullCycle(); }, PULL_INTERVAL_MS);
+  // Seed known-unsupported sites from DB first, then kick off the first cycle.
+  // This prevents a 404 flood on server restart for sites already marked unsupported.
+  void seedUnsupportedFromDb().then(() => {
+    void runPullCycle();
+    setInterval(() => { void runPullCycle(); }, PULL_INTERVAL_MS);
+  });
 
   logger.info({ intervalMs: PULL_INTERVAL_MS }, "Access event puller started");
 }
