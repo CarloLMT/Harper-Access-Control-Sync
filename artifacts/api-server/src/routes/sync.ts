@@ -168,6 +168,13 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     : typeof rawSlug === "string" ? [rawSlug]
     : null;
 
+  // Parse optional residentIds from JSON body (for "sync selected" mode)
+  const rawBodyIds = Array.isArray(req.body?.residentIds) ? (req.body.residentIds as unknown[]) : null;
+  const residentIdFilter: number[] | null =
+    rawBodyIds !== null
+      ? rawBodyIds.filter((id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0)
+      : null;
+
   const allActiveSites = await db
     .select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug })
     .from(unifiSitesTable)
@@ -188,21 +195,28 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   const activeSiteIds = filteredSites.map((s) => s.id);
 
   // Only operate on non-archived residents — archived residents are never synced
-  const allResidentIds = (
+  let allResidentIds = (
     await db
       .select({ id: residentsTable.id })
       .from(residentsTable)
       .where(isNull(residentsTable.archivedAt))
   ).map((r) => r.id);
 
+  // If specific resident IDs were requested, restrict to those non-archived residents
+  if (residentIdFilter !== null && residentIdFilter.length > 0) {
+    const filteredSet = new Set(residentIdFilter);
+    allResidentIds = allResidentIds.filter((id) => filteredSet.has(id));
+  }
+
   let needsSyncIds: number[];
 
-  if (force) {
-    // Force mode: reset every resident + per-site account to pending so the
-    // full sync engine re-creates/updates them in UniFi from scratch. This is
-    // the recovery path when residents show "Synced" in the UI but are not
-    // actually present in UniFi (e.g. after a fresh production deployment).
-    req.log.info({ residentCount: allResidentIds.length }, "Force re-sync: resetting all residents to pending");
+  if (force || residentIdFilter !== null) {
+    // Force mode (or selected-residents mode): reset the target residents + their
+    // per-site accounts to pending so the sync engine re-creates/updates them.
+    req.log.info(
+      { residentCount: allResidentIds.length, force, selectedIds: residentIdFilter },
+      residentIdFilter !== null ? "Sync selected: resetting chosen residents to pending" : "Force re-sync: resetting all residents to pending",
+    );
 
     if (allResidentIds.length > 0) {
       await db

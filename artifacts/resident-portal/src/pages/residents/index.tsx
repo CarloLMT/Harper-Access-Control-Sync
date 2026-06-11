@@ -54,6 +54,7 @@ export default function Residents() {
   const [archiveId, setArchiveId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [showSyncPicker, setShowSyncPicker] = useState(false);
+  const [syncMode, setSyncMode] = useState<"all" | "selected">("all");
   const [syncAllSites, setSyncAllSites] = useState(true);
   const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
@@ -180,15 +181,26 @@ export default function Residents() {
     }
   };
 
+  const buildSyncUrl = (slugs?: string[]) => {
+    const url = new URL("/api/sync/residents", window.location.origin);
+    if (slugs && slugs.length > 0) {
+      for (const slug of slugs) url.searchParams.append("siteSlug", slug);
+    }
+    return url.toString();
+  };
+
+  const makeSiteLabel = (slugs?: string[]) =>
+    slugs && slugs.length > 0
+      ? slugs.length === 1
+        ? `to ${activeSites.find((s) => s.siteSlug === slugs[0])?.siteName ?? slugs[0]}`
+        : `to ${slugs.length} sites`
+      : "to all sites";
+
   const handleSyncAll = async (slugs?: string[]) => {
     setShowSyncPicker(false);
     setIsSyncingAll(true);
     try {
-      const url = new URL("/api/sync/residents", window.location.origin);
-      if (slugs && slugs.length > 0) {
-        for (const slug of slugs) url.searchParams.append("siteSlug", slug);
-      }
-      const res = await fetch(url.toString(), { method: "POST" });
+      const res = await fetch(buildSyncUrl(slugs), { method: "POST" });
       const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string };
       if (!res.ok) {
         toast({ title: data.error ?? "Sync failed", variant: "destructive" });
@@ -198,14 +210,9 @@ export default function Residents() {
         toast({ title: "Nothing to sync", description: "All residents are already up to date." });
       } else {
         queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-        const siteLabel = slugs && slugs.length > 0
-          ? slugs.length === 1
-            ? `to ${activeSites.find((s) => s.siteSlug === slugs[0])?.siteName ?? slugs[0]}`
-            : `to ${slugs.length} sites`
-          : "to all sites";
         toast({
           title: "Sync started",
-          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${siteLabel}`,
+          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
         });
       }
     } catch {
@@ -215,21 +222,64 @@ export default function Residents() {
     }
   };
 
-  const openSyncPicker = () => {
+  const handleSyncSelected = async (residentIds: number[], slugs?: string[]) => {
+    setShowSyncPicker(false);
+    setIsSyncingAll(true);
+    try {
+      const res = await fetch(buildSyncUrl(slugs), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds }),
+      });
+      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string };
+      if (!res.ok) {
+        toast({ title: data.error ?? "Sync failed", variant: "destructive" });
+        return;
+      }
+      if (data.alreadySynced || data.total === 0) {
+        toast({ title: "Nothing to sync", description: "Selected residents are already up to date." });
+      } else {
+        queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+        toast({
+          title: "Sync started",
+          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
+        });
+      }
+    } catch {
+      toast({ title: "Sync failed", variant: "destructive" });
+    } finally {
+      setIsSyncingAll(false);
+    }
+  };
+
+  const openPickerWithDefaults = () => {
     if (activeSites.length === 1) {
-      // Single site — pre-select it so staff just click confirm
       setSyncAllSites(false);
       setSelectedSiteSlugs(new Set([activeSites[0]!.siteSlug]));
     } else {
-      // Default: show individual sites so staff explicitly choose destinations
       setSyncAllSites(false);
       setSelectedSiteSlugs(new Set());
     }
     setShowSyncPicker(true);
   };
 
-  const confirmSyncAll = () => {
-    void handleSyncAll(syncAllSites ? undefined : Array.from(selectedSiteSlugs));
+  const openSyncPicker = () => {
+    setSyncMode("all");
+    openPickerWithDefaults();
+  };
+
+  const openSyncSelectedPicker = () => {
+    setSyncMode("selected");
+    openPickerWithDefaults();
+  };
+
+  const confirmSync = () => {
+    const slugs = syncAllSites ? undefined : Array.from(selectedSiteSlugs);
+    if (syncMode === "selected") {
+      void handleSyncSelected(Array.from(checkedIds), slugs);
+    } else {
+      void handleSyncAll(slugs);
+    }
   };
 
   const switchTab = (archived: boolean) => {
@@ -402,6 +452,17 @@ export default function Residents() {
               <Button variant="ghost" size="sm" onClick={() => setCheckedIds(new Set())}>
                 Clear selection
               </Button>
+              {!showArchived && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={openSyncSelectedPicker}
+                  disabled={isSyncingAll}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Sync {checkedCount} selected
+                </Button>
+              )}
               <Button
                 variant="destructive"
                 size="sm"
@@ -636,7 +697,9 @@ export default function Residents() {
           <DialogHeader>
             <DialogTitle>Choose sync destinations</DialogTitle>
             <DialogDescription>
-              {activeSites.length === 1
+              {syncMode === "selected"
+                ? `Select which UniFi sites to push ${checkedCount} selected resident${checkedCount !== 1 ? "s" : ""} to.`
+                : activeSites.length === 1
                 ? "Confirm syncing resident data to the configured UniFi site."
                 : "Select which UniFi sites to push resident data to."}
             </DialogDescription>
@@ -719,7 +782,7 @@ export default function Residents() {
               Cancel
             </Button>
             <Button
-              onClick={confirmSyncAll}
+              onClick={confirmSync}
               disabled={!syncAllSites && selectedSiteSlugs.size === 0}
             >
               <RefreshCw className="w-4 h-4 mr-2" />
