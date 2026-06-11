@@ -185,9 +185,11 @@ function EventPullStatusPanel() {
 
 function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const testMutation = useTestSiteConnection();
   const [testResult, setTestResult] = useState<{ connected: boolean; message: string } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const handleTest = async () => {
     setIsTesting(true);
@@ -205,6 +207,26 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
       toast({ title: "Connection test failed", variant: "destructive" });
     } finally {
       setIsTesting(false);
+    }
+  };
+
+  const handleSyncSite = async () => {
+    setIsSyncing(true);
+    try {
+      const res = await fetch(`/api/sync/residents?siteSlug=${encodeURIComponent(site.siteSlug)}&force=true`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json() as { error?: string };
+        toast({ title: data.error ?? "Sync failed", variant: "destructive" });
+        return;
+      }
+      toast({ title: `Syncing ${site.siteName}…`, description: "Running in background — refresh in a moment." });
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      }, 3000);
+    } catch {
+      toast({ title: "Could not start sync", variant: "destructive" });
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -309,16 +331,25 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
         )}
       </CardContent>
 
-      <div className="p-4 pt-0">
+      <div className="p-4 pt-0 flex gap-2">
         <Button
           size="sm"
           variant="outline"
-          className="w-full text-xs"
+          className="flex-1 text-xs"
           onClick={handleTest}
-          disabled={isTesting || !site.tokenConfigured}
+          disabled={isTesting || isSyncing || !site.tokenConfigured}
         >
           <Wifi className={`w-3.5 h-3.5 mr-1.5 ${isTesting ? "animate-pulse" : ""}`} />
-          {isTesting ? "Testing…" : "Test Connection"}
+          {isTesting ? "Testing…" : "Test"}
+        </Button>
+        <Button
+          size="sm"
+          className="flex-1 text-xs"
+          onClick={() => void handleSyncSite()}
+          disabled={isSyncing || isTesting || !site.tokenConfigured}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isSyncing ? "animate-spin" : ""}`} />
+          {isSyncing ? "Syncing…" : "Sync Site"}
         </Button>
       </div>
     </Card>
