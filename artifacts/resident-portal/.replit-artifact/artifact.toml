@@ -18,9 +18,16 @@ localPort = 21944
 run = "pnpm --filter @workspace/resident-portal run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/resident-portal", "run", "build" ]
 publicDir = "artifacts/resident-portal/dist/public"
 serve = "static"
+
+[services.production.build]
+args = ["pnpm", "--filter", "@workspace/resident-portal", "run", "build"]
+
+[services.production.build.env]
+PORT = "3000"
+BASE_PATH = "/"
+NODE_ENV = "production"
 
 [[services.production.rewrites]]
 from = "/*"
