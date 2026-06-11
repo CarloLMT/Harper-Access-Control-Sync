@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { startEventPuller } from "./lib/event-puller";
 import { cleanupDuplicatesOnce } from "./lib/cleanup-duplicates";
 import { startBackupScheduler } from "./lib/backup";
+import { syncSiteDefaults } from "./lib/sync-site-defaults";
 
 const rawPort = process.env["PORT"];
 
@@ -29,5 +30,8 @@ app.listen(port, (err) => {
   startBackupScheduler();
   cleanupDuplicatesOnce().catch((e) =>
     logger.error({ err: e }, "cleanup-duplicates: unexpected error")
+  );
+  syncSiteDefaults().catch((e) =>
+    logger.error({ err: e }, "sync-site-defaults: unexpected error")
   );
 });
