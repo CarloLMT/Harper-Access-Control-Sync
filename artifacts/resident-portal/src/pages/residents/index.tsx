@@ -454,7 +454,7 @@ export default function Residents() {
               </Button>
               {!showArchived && (
                 <Button
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   onClick={openSyncSelectedPicker}
                   disabled={isSyncingAll}
