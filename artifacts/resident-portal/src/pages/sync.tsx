@@ -497,8 +497,8 @@ export default function SyncCenter() {
       if (!res.ok) throw new Error("Failed to fetch progress");
       return res.json() as Promise<BulkSyncProgress>;
     },
-    enabled: jobActive,
-    refetchInterval: jobActive ? 2000 : false,
+    // Always poll so the bar is visible even after a page reload mid-sync.
+    refetchInterval: 3000,
   });
 
   // When a running job transitions to complete, show toast + refresh status
@@ -517,6 +517,13 @@ export default function SyncCenter() {
         title: isForce ? "Force re-sync complete" : "Bulk sync complete",
         description: `${jobProgress.succeeded} succeeded · ${jobProgress.failed} failed · ${jobProgress.total} total`,
       });
+    }
+  }, [jobProgress?.running]);
+
+  // Auto-activate when we detect a running job we didn't start in this session.
+  useEffect(() => {
+    if (jobProgress?.running && !jobActive) {
+      setJobActive(true);
     }
   }, [jobProgress?.running]);
 
@@ -549,7 +556,8 @@ export default function SyncCenter() {
     }
   };
 
-  const isSyncing = jobActive && (jobProgress?.running ?? true);
+  // Running if the server says so, or if we just fired the request and haven't heard back yet.
+  const isSyncing = jobProgress?.running === true || (jobActive && !jobProgress);
   const syncProgress = isSyncing && jobProgress && jobProgress.total > 0
     ? Math.round((jobProgress.completed / jobProgress.total) * 100)
     : 0;

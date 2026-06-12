@@ -349,9 +349,18 @@ export interface UnifiSiteClient {
   probe(): Promise<{ connected: boolean; message: string }>;
 }
 
+// Minimum gap between consecutive API calls to the same site client.
+// Without this, a single resident sync fires 7-10 requests back-to-back
+// and overwhelms the UniFi console even when residents themselves are
+// processed one at a time.
+const INTER_CALL_DELAY_MS = 500;
+
 export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string): UnifiSiteClient {
-  const req = <T>(method: string, path: string, body?: unknown) =>
-    siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
+  const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
+    await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
+    return result;
+  };
 
   return {
     slug: siteSlug,
