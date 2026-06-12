@@ -456,21 +456,38 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         const firstName = payload.first_name?.toLowerCase();
         const lastName = payload.last_name?.toLowerCase();
 
+        // Normalise a string for loose comparison: lowercase, trim, collapse
+        // internal spaces, and strip common diacritics (é→e, ñ→n, etc.) so that
+        // minor formatting differences in names don't prevent a match.
+        const norm = (s?: string | null) =>
+          (s ?? "")
+            .toLowerCase()
+            .trim()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "") // strip combining diacritics
+            .replace(/\s+/g, " ");           // collapse internal whitespace
+
+        const normEmail  = norm(contactEmail);
+        const normFirst  = norm(firstName);
+        const normLast   = norm(lastName);
+
         const findInList = (users: UnifiUser[]) =>
           users.find((u) => {
-            if (contactEmail) {
-              const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
-              if (uEmail && uEmail === contactEmail) return true;
+            // Email match — check both user_email and sso email fields
+            if (normEmail) {
+              const uEmail = norm(u.user_email ?? u.email ?? "");
+              if (uEmail && uEmail === normEmail) return true;
             }
-            return (
-              u.first_name?.toLowerCase() === firstName &&
-              u.last_name?.toLowerCase() === lastName
-            );
+            // Full-name match (normalised)
+            if (normFirst && normLast) {
+              if (norm(u.first_name) === normFirst && norm(u.last_name) === normLast) return true;
+            }
+            return false;
           });
 
-        // Attempt 0: use whatever is in cache.
-        // Attempt 1: force-invalidate and re-fetch in case cache was partial
-        //            (e.g. a 504 on one page left the cache incomplete).
+        // Attempt 0: search the cache.
+        // Attempt 1: force-invalidate and re-fetch in case the cache was partial
+        //            (e.g. a 504 cut the page fetch short).
         for (let attempt = 0; attempt < 2; attempt++) {
           if (attempt === 1) {
             invalidateUserCache(siteSlug);
@@ -486,10 +503,9 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           }
         }
 
-        // Still not found — user exists in UniFi but name/email doesn't match our DB record.
-        throw new Error(
-          "Already exists in UniFi but account could not be matched by email or name — check for a duplicate or renamed account in the UniFi console",
-        );
+        // Still not found — the user exists in UniFi but doesn't match any account
+        // by email or name. Surface a short, staff-readable message.
+        throw new Error("Already exists in UniFi");
       }
 
       if (!result.data?.id) {
