@@ -23,6 +23,42 @@ function getPort(): number {
 // it does NOT set NODE_TLS_REJECT_UNAUTHORIZED globally.
 const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 
+// ─── Per-site user list cache ─────────────────────────────────────────────────
+// When CODE_ADMIN_EMAIL_EXIST is returned during a bulk sync, every conflicting
+// resident would otherwise paginate through thousands of users independently.
+// This cache fetches the full user list ONCE per site and reuses it for all
+// conflict lookups within the same sync window (TTL = 10 minutes).
+
+const USER_CACHE_TTL_MS = 10 * 60 * 1000;
+const userListCache = new Map<string, { users: UnifiUser[]; fetchedAt: number }>();
+
+async function fetchAllUsersForSite(
+  siteSlug: string,
+  reqFn: <T>(method: string, path: string, body?: unknown) => Promise<T>,
+  accessApi: string,
+): Promise<UnifiUser[]> {
+  const cached = userListCache.get(siteSlug);
+  if (cached && Date.now() - cached.fetchedAt < USER_CACHE_TTL_MS) {
+    return cached.users;
+  }
+  const all: UnifiUser[] = [];
+  let page = 1;
+  while (true) {
+    const result = await reqFn<{ data: UnifiUser[] }>("GET", `${accessApi}/users?page_size=500&page_num=${page}`);
+    const users = result.data ?? [];
+    all.push(...users);
+    if (users.length < 500) break;
+    page++;
+  }
+  userListCache.set(siteSlug, { users: all, fetchedAt: Date.now() });
+  return all;
+}
+
+/** Invalidate the user list cache for a site (call after creating a new user). */
+export function invalidateUserCache(siteSlug: string): void {
+  userListCache.delete(siteSlug);
+}
+
 // ─── Raw HTTP request to bridge ───────────────────────────────────────────────
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -365,39 +401,28 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
 
       // User already exists in UniFi (e.g. after a force-reset wiped unifiUserId from
-      // the DB). Paginate through the user list to recover their existing ID so the
-      // sync can proceed normally without duplicating the account.
+      // the DB). Use the module-level cache to look up their existing ID without
+      // issuing redundant paginated list calls for every conflicting resident.
       if ((result as { code?: string }).code === "CODE_ADMIN_EMAIL_EXIST") {
         const contactEmail = payload.user_email?.toLowerCase();
         const firstName = payload.first_name?.toLowerCase();
         const lastName = payload.last_name?.toLowerCase();
 
-        let page = 1;
-        while (true) {
-          const pageResult = await req<{ data: UnifiUser[] }>(
-            "GET", `${ACCESS_API}/users?page_size=200&page_num=${page}`,
-          );
-          const users = pageResult.data ?? [];
-          if (users.length === 0) break;
-
-          const match = users.find((u) => {
-            if (contactEmail) {
-              const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
-              if (uEmail && uEmail === contactEmail) return true;
-            }
-            return (
-              u.first_name?.toLowerCase() === firstName &&
-              u.last_name?.toLowerCase() === lastName
-            );
-          });
-
-          if (match) {
-            logger.info({ siteSlug, userId: match.id }, "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user");
-            return match;
+        const allUsers = await fetchAllUsersForSite(siteSlug, req, ACCESS_API);
+        const match = allUsers.find((u) => {
+          if (contactEmail) {
+            const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
+            if (uEmail && uEmail === contactEmail) return true;
           }
+          return (
+            u.first_name?.toLowerCase() === firstName &&
+            u.last_name?.toLowerCase() === lastName
+          );
+        });
 
-          if (users.length < 200) break;
-          page++;
+        if (match) {
+          logger.info({ siteSlug, userId: match.id }, "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user from cache");
+          return match;
         }
 
         throw new Error(

@@ -319,23 +319,24 @@ export async function syncResidentFull(
       .where(eq(residentAccessPoliciesTable.residentId, residentId)),
   ]);
 
-  // Mark resident as pending before parallel fan-out
+  // Mark resident as pending before sequential site sync
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, residentId));
 
-  // ── Parallel fan-out — restricted to targetSites ───────────────────────────
-  const settled = await Promise.allSettled(
-    targetSites.map((site) => syncResidentToSite(resident, site, vehicles, creds, policyRows, log)),
-  );
-
-  const siteResults: SiteSyncOutcome[] = settled.map((r, i) => {
-    if (r.status === "fulfilled") return r.value;
-    const site = targetSites[i]!;
-    const errMsg = r.reason instanceof Error ? r.reason.message : String(r.reason);
-    upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((err) =>
-      log.warn({ err }, "failed to record site sync error in DB"),
-    );
-    return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg };
-  });
+  // ── Sequential site sync — one site at a time to avoid flooding the UniFi
+  // console with parallel API calls across multiple bridges simultaneously.
+  const siteResults: SiteSyncOutcome[] = [];
+  for (const site of targetSites) {
+    try {
+      const outcome = await syncResidentToSite(resident, site, vehicles, creds, policyRows, log);
+      siteResults.push(outcome);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((e) =>
+        log.warn({ e }, "failed to record site sync error in DB"),
+      );
+      siteResults.push({ siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg });
+    }
+  }
 
   const successes = siteResults.filter((r) => r.success);
   const atLeastOneSuccess = successes.length > 0;
