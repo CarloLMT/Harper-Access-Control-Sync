@@ -29,33 +29,46 @@ let activeJob: BulkSyncJob | null = null;
 type ResidentRow = typeof residentsTable.$inferSelect;
 
 async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], siteIds?: number[]): Promise<void> {
-  const BATCH_SIZE = 5; // conservative — each resident makes many UniFi API calls through ngrok
-  for (let i = 0; i < residents.length; i += BATCH_SIZE) {
+  // Process one resident at a time to avoid flooding the UniFi console (each resident
+  // triggers 5-10 API calls through the ngrok bridge; running many concurrently causes
+  // the controller to become unresponsive). After every CHUNK_SIZE residents we pause
+  // briefly to give the console a moment to breathe.
+  const CHUNK_SIZE = 20;
+  const INTER_RESIDENT_DELAY_MS = 300;   // pause between each resident
+  const INTER_CHUNK_DELAY_MS    = 2000;  // longer pause after every 20
+
+  for (let i = 0; i < residents.length; i++) {
     if (!activeJob || activeJob.id !== jobId) break; // job was superseded
-    const batch = residents.slice(i, i + BATCH_SIZE);
-    const results = await Promise.allSettled(
-      batch.map((r) => syncResidentFull(r.id, logger, siteIds)),
-    );
-    for (let j = 0; j < results.length; j++) {
-      if (!activeJob || activeJob.id !== jobId) break;
-      activeJob.completed++;
-      const settled = results[j]!;
-      if (settled.status === "fulfilled" && settled.value.success) {
-        activeJob.succeeded++;
-      } else {
-        activeJob.failed++;
-        if (settled.status === "rejected") {
-          const resident = batch[j]!;
-          const message = settled.reason instanceof Error ? settled.reason.message : "Unknown error";
-          await db
-            .update(residentsTable)
-            .set({ syncStatus: "error", syncError: message, syncedAt: new Date() })
-            .where(eq(residentsTable.id, resident.id))
-            .catch(() => {});
-        }
-      }
+
+    const resident = residents[i]!;
+    let succeeded = false;
+    try {
+      const result = await syncResidentFull(resident.id, logger, siteIds);
+      succeeded = result.success;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unknown error";
+      await db
+        .update(residentsTable)
+        .set({ syncStatus: "error", syncError: message, syncedAt: new Date() })
+        .where(eq(residentsTable.id, resident.id))
+        .catch(() => {});
+    }
+
+    if (!activeJob || activeJob.id !== jobId) break;
+    activeJob.completed++;
+    if (succeeded) {
+      activeJob.succeeded++;
+    } else {
+      activeJob.failed++;
+    }
+
+    const isLastResident = i === residents.length - 1;
+    if (!isLastResident) {
+      const finishedChunk = (i + 1) % CHUNK_SIZE === 0;
+      await new Promise((r) => setTimeout(r, finishedChunk ? INTER_CHUNK_DELAY_MS : INTER_RESIDENT_DELAY_MS));
     }
   }
+
   if (activeJob?.id === jobId) {
     activeJob.running = false;
     activeJob.finishedAt = new Date().toISOString();
