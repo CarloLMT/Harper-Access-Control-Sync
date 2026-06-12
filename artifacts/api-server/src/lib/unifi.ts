@@ -456,25 +456,39 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         const firstName = payload.first_name?.toLowerCase();
         const lastName = payload.last_name?.toLowerCase();
 
-        const allUsers = await fetchAllUsersForSite(siteSlug, req, ACCESS_API);
-        const match = allUsers.find((u) => {
-          if (contactEmail) {
-            const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
-            if (uEmail && uEmail === contactEmail) return true;
-          }
-          return (
-            u.first_name?.toLowerCase() === firstName &&
-            u.last_name?.toLowerCase() === lastName
-          );
-        });
+        const findInList = (users: UnifiUser[]) =>
+          users.find((u) => {
+            if (contactEmail) {
+              const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
+              if (uEmail && uEmail === contactEmail) return true;
+            }
+            return (
+              u.first_name?.toLowerCase() === firstName &&
+              u.last_name?.toLowerCase() === lastName
+            );
+          });
 
-        if (match) {
-          logger.info({ siteSlug, userId: match.id }, "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user from cache");
-          return match;
+        // Attempt 0: use whatever is in cache.
+        // Attempt 1: force-invalidate and re-fetch in case cache was partial
+        //            (e.g. a 504 on one page left the cache incomplete).
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt === 1) {
+            invalidateUserCache(siteSlug);
+          }
+          const allUsers = await fetchAllUsersForSite(siteSlug, req, ACCESS_API);
+          const match = findInList(allUsers);
+          if (match) {
+            logger.info(
+              { siteSlug, userId: match.id, attempt },
+              "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user",
+            );
+            return match;
+          }
         }
 
+        // Still not found — user exists in UniFi but name/email doesn't match our DB record.
         throw new Error(
-          `UniFi user already exists (CODE_ADMIN_EMAIL_EXIST) but could not locate the existing account to recover ID`,
+          "Already exists in UniFi but account could not be matched by email or name — check for a duplicate or renamed account in the UniFi console",
         );
       }
 
@@ -588,6 +602,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       // synced when they were actually rejected by the controller.
       const pinCode = result.code;
       if (pinCode && pinCode !== "SUCCESS") {
+        // PIN already set on this account — treat as success, same as NFC/group duplicates.
+        if (pinCode.includes("DUPLICATE") || pinCode.includes("EXIST") || pinCode.includes("ALREADY")) {
+          logger.info({ siteSlug, unifiUserId }, "PIN already set in UniFi — skipping");
+          return;
+        }
         throw new Error(`PIN assignment rejected by controller: ${pinCode}`);
       }
       logger.info({ siteSlug, unifiUserId }, "PIN assigned to user");
