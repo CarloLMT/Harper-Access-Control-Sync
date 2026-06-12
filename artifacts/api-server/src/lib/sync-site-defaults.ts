@@ -7,12 +7,14 @@ const SITE_DEFAULTS: Array<{
   name: string;
   host: string;
   bridgeHost: string | null;
+  isActive: boolean;
 }> = [
   {
     slug: "west-gate",
     name: "westgate udmpro",
     host: "192.168.3.1",
     bridgeHost: "replit.ngrok-free.dev",
+    isActive: true,
   },
 ];
 
@@ -33,15 +35,19 @@ export async function syncSiteDefaults(): Promise<void> {
     const needsUpdate =
       row.name !== defaults.name ||
       row.host !== defaults.host ||
-      row.bridgeHost !== defaults.bridgeHost;
+      row.bridgeHost !== defaults.bridgeHost ||
+      row.isActive !== defaults.isActive;
 
     if (!needsUpdate) continue;
 
     await db
       .update(unifiSitesTable)
-      .set({ name: defaults.name, host: defaults.host, bridgeHost: defaults.bridgeHost })
+      .set({ name: defaults.name, host: defaults.host, bridgeHost: defaults.bridgeHost, isActive: defaults.isActive })
       .where(eq(unifiSitesTable.slug, defaults.slug));
 
-    logger.info({ slug: defaults.slug, before: { name: row.name, host: row.host, bridgeHost: row.bridgeHost }, after: defaults }, "sync-site-defaults: updated");
+    logger.info(
+      { slug: defaults.slug, before: { name: row.name, host: row.host, bridgeHost: row.bridgeHost, isActive: row.isActive }, after: defaults },
+      "sync-site-defaults: updated",
+    );
   }
 }
