@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -120,6 +120,15 @@ export default function Residents() {
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
     }
   }, [jobProgress?.running]);
+
+  const stopSync = async () => {
+    try {
+      await fetch("/api/sync/residents", { method: "DELETE" });
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    } catch {
+      toast({ title: "Could not stop sync", variant: "destructive" });
+    }
+  };
 
   // True while the POST is in flight OR while the server-side job is running.
   const syncActive = isSyncingAll || jobProgress?.running === true;
@@ -387,14 +396,20 @@ export default function Residents() {
               <span>{jobProgress.completed}/{jobProgress.total} ({jobSyncPct}%)</span>
             </div>
             <Progress value={jobSyncPct} className="h-1.5" />
-            <div className="flex gap-3 text-xs">
+            <div className="flex items-center gap-3 text-xs">
               <span className="text-green-600 dark:text-green-400">{jobProgress.succeeded} ok</span>
               {jobProgress.failed > 0 && (
                 <span className="text-destructive">{jobProgress.failed} failed</span>
               )}
-              <span className="text-muted-foreground ml-auto">
-                Sync statuses update when complete
-              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto h-6 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={() => void stopSync()}
+              >
+                <Square className="w-3 h-3 mr-1 fill-current" />
+                Stop
+              </Button>
             </div>
           </div>
         )}

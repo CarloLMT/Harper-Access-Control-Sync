@@ -30,6 +30,7 @@ import {
   Clock,
   Database,
   Activity,
+  Square,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -557,6 +558,16 @@ export default function SyncCenter() {
   };
 
   // Running if the server says so, or if we just fired the request and haven't heard back yet.
+  const stopSync = async () => {
+    try {
+      await fetch("/api/sync/residents", { method: "DELETE" });
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    } catch {
+      toast({ title: "Could not stop sync", variant: "destructive" });
+    }
+  };
+
+  // Running if the server says so, or if we just fired the request and haven't heard back yet.
   const isSyncing = jobProgress?.running === true || (jobActive && !jobProgress);
   const syncProgress = isSyncing && jobProgress && jobProgress.total > 0
     ? Math.round((jobProgress.completed / jobProgress.total) * 100)
@@ -626,11 +637,20 @@ export default function SyncCenter() {
                   <span>{jobProgress.completed}/{jobProgress.total} ({syncProgress}%)</span>
                 </div>
                 <Progress value={syncProgress} className="h-1.5" />
-                <div className="flex gap-3 text-xs">
+                <div className="flex items-center gap-3 text-xs">
                   <span className="text-green-600 dark:text-green-400">{jobProgress.succeeded} ok</span>
                   {jobProgress.failed > 0 && (
                     <span className="text-destructive">{jobProgress.failed} failed</span>
                   )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto h-6 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                    onClick={() => void stopSync()}
+                  >
+                    <Square className="w-3 h-3 mr-1 fill-current" />
+                    Stop
+                  </Button>
                 </div>
               </div>
             )}

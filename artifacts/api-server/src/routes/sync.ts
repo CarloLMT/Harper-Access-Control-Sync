@@ -38,7 +38,7 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
   const INTER_CHUNK_DELAY_MS    = 10_000; // longer pause after every 10
 
   for (let i = 0; i < residents.length; i++) {
-    if (!activeJob || activeJob.id !== jobId) break; // job was superseded
+    if (!activeJob || activeJob.id !== jobId || !activeJob.running) break; // superseded or cancelled
 
     const resident = residents[i]!;
     let succeeded = false;
@@ -54,7 +54,7 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
         .catch(() => {});
     }
 
-    if (!activeJob || activeJob.id !== jobId) break;
+    if (!activeJob || activeJob.id !== jobId || !activeJob.running) break; // superseded or cancelled
     activeJob.completed++;
     if (succeeded) {
       activeJob.succeeded++;
@@ -166,6 +166,24 @@ router.get("/sync/residents/progress", (_req, res): void => {
   res.json(
     activeJob ?? { running: false, total: 0, completed: 0, succeeded: 0, failed: 0 },
   );
+});
+
+// ─── DELETE /sync/residents — cancel the running bulk sync job ───────────────
+
+router.delete("/sync/residents", (req, res): void => {
+  if (!activeJob || !activeJob.running) {
+    res.status(404).json({ error: "No sync job is currently running" });
+    return;
+  }
+  // Mark stopped — the background loop checks activeJob.running and will break
+  // on its next iteration (after the current resident finishes).
+  activeJob.running = false;
+  activeJob.finishedAt = new Date().toISOString();
+  req.log.info(
+    { jobId: activeJob.id, completed: activeJob.completed, total: activeJob.total },
+    "Bulk sync cancelled by user",
+  );
+  res.json({ ...activeJob, cancelled: true });
 });
 
 // ─── POST /sync/residents — start background bulk sync (returns immediately) ──
