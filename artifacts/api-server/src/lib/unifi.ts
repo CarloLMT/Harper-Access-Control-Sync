@@ -511,6 +511,12 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
       const code = result.code;
       if (code && code !== "SUCCESS") {
+        // Treat any duplicate/already-member response as success — re-syncing a resident
+        // who is already in the group should not be an error.
+        if (code.includes("DUPLICATE") || code.includes("EXIST") || code.includes("ALREADY")) {
+          logger.info({ siteSlug, unifiUserId, groupId }, "User already in group — skipping");
+          return;
+        }
         throw new Error(`Group assignment rejected by controller: ${code}`);
       }
       logger.info({ siteSlug, unifiUserId, groupId }, "User assigned to group");
