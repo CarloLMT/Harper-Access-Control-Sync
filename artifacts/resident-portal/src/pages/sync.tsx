@@ -213,7 +213,7 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
   const handleSyncSite = async () => {
     setIsSyncing(true);
     try {
-      const res = await fetch(`/api/sync/residents?siteSlug=${encodeURIComponent(site.siteSlug)}&force=true`, { method: "POST" });
+      const res = await fetch(`/api/sync/residents?siteSlug=${encodeURIComponent(site.siteSlug)}`, { method: "POST" });
       if (!res.ok) {
         const data = await res.json() as { error?: string };
         toast({ title: data.error ?? "Sync failed", variant: "destructive" });
