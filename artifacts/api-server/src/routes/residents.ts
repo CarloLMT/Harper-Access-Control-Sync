@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and, inArray, sql, isNull, isNotNull } from "drizzle-orm";
+import { eq, ilike, or, and, inArray, sql, isNull, isNotNull, getTableColumns } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { normalizeResidentFields } from "../lib/format";
 import {
@@ -40,7 +40,16 @@ router.get("/residents", async (req, res): Promise<void> => {
 
   const { search, role, syncStatus, hasFilter, archived, selfRegistered } = parsed.data;
 
-  let query = db.select().from(residentsTable).$dynamic();
+  const syncedSiteCount = sql<number>`(
+    select count(*)::int from resident_unifi_accounts
+    where resident_unifi_accounts.resident_id = ${residentsTable.id}
+      and resident_unifi_accounts.sync_status = 'synced'
+  )`.as("synced_site_count");
+
+  let query = db
+    .select({ ...getTableColumns(residentsTable), syncedSiteCount })
+    .from(residentsTable)
+    .$dynamic();
 
   const conditions = [];
 

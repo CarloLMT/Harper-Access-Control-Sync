@@ -165,6 +165,11 @@ export const ListResidentsResponseItem = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  syncedSiteCount: zod
+    .number()
+    .describe(
+      "Number of UniFi sites where this resident is currently marked as synced.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
@@ -230,6 +235,11 @@ export const GetResidentResponse = zod
     syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
     syncError: zod.string().nullish(),
     syncedAt: zod.coerce.date().nullish(),
+    syncedSiteCount: zod
+      .number()
+      .describe(
+        "Number of UniFi sites where this resident is currently marked as synced.",
+      ),
     archivedAt: zod.coerce.date().nullish(),
     selfRegistered: zod.boolean().optional(),
     createdAt: zod.coerce.date(),
@@ -339,6 +349,11 @@ export const UpdateResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  syncedSiteCount: zod
+    .number()
+    .describe(
+      "Number of UniFi sites where this resident is currently marked as synced.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
@@ -393,6 +408,11 @@ export const ArchiveResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  syncedSiteCount: zod
+    .number()
+    .describe(
+      "Number of UniFi sites where this resident is currently marked as synced.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
@@ -425,6 +445,11 @@ export const UnarchiveResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  syncedSiteCount: zod
+    .number()
+    .describe(
+      "Number of UniFi sites where this resident is currently marked as synced.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),

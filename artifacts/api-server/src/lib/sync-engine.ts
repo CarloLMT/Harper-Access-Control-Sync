@@ -254,6 +254,15 @@ async function syncResidentToSite(
       return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: msg };
     }
 
+    // "Already exists in UniFi" means the account is there — we just can't retrieve
+    // the ID (name/email mismatch in our DB). Count it as synced so the resident
+    // doesn't show as an error and block bulk-sync retries.
+    if (siteErr === "Already exists in UniFi") {
+      await upsertAccountRow(resident.id, site.id, null, "synced", null, new Date());
+      log.info({ site: site.slug }, "Already exists in UniFi — marking site as synced");
+      return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: true, unifiUserId: null, message: "Already exists in UniFi" };
+    }
+
     await upsertAccountRow(resident.id, site.id, null, "error", siteErr);
     log.error({ site: site.slug, err }, "Site sync failed");
     return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: siteErr };

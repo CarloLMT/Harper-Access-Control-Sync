@@ -193,6 +193,8 @@ export interface Resident {
   syncError?: string | null;
   /** @nullable */
   syncedAt?: string | null;
+  /** Number of UniFi sites where this resident is currently marked as synced. */
+  syncedSiteCount: number;
   /** @nullable */
   archivedAt?: string | null;
   selfRegistered?: boolean;

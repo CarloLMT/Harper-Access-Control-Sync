@@ -2077,6 +2077,9 @@ components:
         syncedAt:
           type: ["string", "null"]
           format: date-time
+        syncedSiteCount:
+          type: integer
+          description: Number of UniFi sites where this resident is currently marked as synced.
         archivedAt:
           type: ["string", "null"]
           format: date-time
@@ -2098,6 +2101,7 @@ components:
         - phone
         - role
         - syncStatus
+        - syncedSiteCount
         - createdAt
         - updatedAt
 
