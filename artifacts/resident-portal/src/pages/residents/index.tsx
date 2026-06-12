@@ -9,7 +9,7 @@ import {
   getListResidentsQueryKey,
   useGetSyncStatus,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 import { ResidentSheet } from "@/components/resident-sheet";
+
+interface BulkSyncProgress {
+  running: boolean;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
+}
 
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
@@ -93,6 +102,30 @@ export default function Residents() {
 
   const { data: siteData } = useGetSyncStatus();
   const activeSites = siteData?.sites ?? [];
+
+  // Poll bulk-sync job progress so the bar stays visible after a page reload.
+  const { data: jobProgress } = useQuery<BulkSyncProgress>({
+    queryKey: ["sync-job-progress"],
+    queryFn: async () => {
+      const res = await fetch("/api/sync/residents/progress");
+      if (!res.ok) throw new Error("Failed to fetch progress");
+      return res.json() as Promise<BulkSyncProgress>;
+    },
+    refetchInterval: 3000,
+  });
+
+  // Refresh the list when a running job finishes.
+  useEffect(() => {
+    if (jobProgress?.running === false && jobProgress.total > 0) {
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+    }
+  }, [jobProgress?.running]);
+
+  // True while the POST is in flight OR while the server-side job is running.
+  const syncActive = isSyncingAll || jobProgress?.running === true;
+  const jobSyncPct = jobProgress && jobProgress.total > 0
+    ? Math.round((jobProgress.completed / jobProgress.total) * 100)
+    : 0;
 
   const allIds = residents?.map((r) => r.id) ?? [];
   const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
@@ -324,11 +357,11 @@ export default function Residents() {
               <Button
                 variant="outline"
                 onClick={openSyncPicker}
-                disabled={isSyncingAll}
+                disabled={syncActive}
                 data-testid="btn-sync-all"
               >
-                <RefreshCw className={`w-4 h-4 mr-2 ${isSyncingAll ? "animate-spin" : ""}`} />
-                {isSyncingAll ? "Syncing…" : "Sync All"}
+                <RefreshCw className={`w-4 h-4 mr-2 ${syncActive ? "animate-spin" : ""}`} />
+                {syncActive ? "Syncing…" : "Sync All"}
               </Button>
             )}
             {!showArchived && (
@@ -342,6 +375,29 @@ export default function Residents() {
             )}
           </div>
         </div>
+
+        {/* Bulk sync progress bar — visible while a job is running */}
+        {syncActive && jobProgress && jobProgress.total > 0 && (
+          <div className="space-y-1.5 rounded-lg border bg-card px-4 py-3">
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <RefreshCw className="w-3 h-3 animate-spin" />
+                Syncing residents to UniFi…
+              </span>
+              <span>{jobProgress.completed}/{jobProgress.total} ({jobSyncPct}%)</span>
+            </div>
+            <Progress value={jobSyncPct} className="h-1.5" />
+            <div className="flex gap-3 text-xs">
+              <span className="text-green-600 dark:text-green-400">{jobProgress.succeeded} ok</span>
+              {jobProgress.failed > 0 && (
+                <span className="text-destructive">{jobProgress.failed} failed</span>
+              )}
+              <span className="text-muted-foreground ml-auto">
+                Sync statuses update when complete
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Active / Archived tabs */}
         <div className="flex gap-1 border-b">
