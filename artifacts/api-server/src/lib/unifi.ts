@@ -226,6 +226,8 @@ export interface UnifiUser {
   first_name: string;
   last_name: string;
   email?: string;
+  /** Contact email — stored on profile, no SSO invite sent */
+  user_email?: string;
   phone?: string;
   employee_number?: string;
   user_type?: string;
@@ -361,6 +363,48 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
+
+      // User already exists in UniFi (e.g. after a force-reset wiped unifiUserId from
+      // the DB). Paginate through the user list to recover their existing ID so the
+      // sync can proceed normally without duplicating the account.
+      if ((result as { code?: string }).code === "CODE_ADMIN_EMAIL_EXIST") {
+        const contactEmail = payload.user_email?.toLowerCase();
+        const firstName = payload.first_name?.toLowerCase();
+        const lastName = payload.last_name?.toLowerCase();
+
+        let page = 1;
+        while (true) {
+          const pageResult = await req<{ data: UnifiUser[] }>(
+            "GET", `${ACCESS_API}/users?page_size=200&page_num=${page}`,
+          );
+          const users = pageResult.data ?? [];
+          if (users.length === 0) break;
+
+          const match = users.find((u) => {
+            if (contactEmail) {
+              const uEmail = (u.user_email ?? u.email ?? "").toLowerCase();
+              if (uEmail && uEmail === contactEmail) return true;
+            }
+            return (
+              u.first_name?.toLowerCase() === firstName &&
+              u.last_name?.toLowerCase() === lastName
+            );
+          });
+
+          if (match) {
+            logger.info({ siteSlug, userId: match.id }, "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user");
+            return match;
+          }
+
+          if (users.length < 200) break;
+          page++;
+        }
+
+        throw new Error(
+          `UniFi user already exists (CODE_ADMIN_EMAIL_EXIST) but could not locate the existing account to recover ID`,
+        );
+      }
+
       if (!result.data?.id) {
         throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
       }
