@@ -32,6 +32,12 @@ const tlsAgent = new https.Agent({ rejectUnauthorized: false });
 const USER_CACHE_TTL_MS = 10 * 60 * 1000;
 const userListCache = new Map<string, { users: UnifiUser[]; fetchedAt: number }>();
 
+// Smaller pages prevent NVR controllers (which are slower than UDM Pros) from
+// returning 504 "Controller timed out" on large user-list requests.
+const USER_LIST_PAGE_SIZE = 100;
+const USER_LIST_MAX_RETRIES = 2;
+const USER_LIST_RETRY_DELAY_MS = 5_000;
+
 async function fetchAllUsersForSite(
   siteSlug: string,
   reqFn: <T>(method: string, path: string, body?: unknown) => Promise<T>,
@@ -44,10 +50,43 @@ async function fetchAllUsersForSite(
   const all: UnifiUser[] = [];
   let page = 1;
   while (true) {
-    const result = await reqFn<{ data: UnifiUser[] }>("GET", `${accessApi}/users?page_size=500&page_num=${page}`);
+    let result: { data: UnifiUser[] } | undefined;
+    let lastErr: Error | undefined;
+
+    // Retry each page independently — NVR controllers can 504 on first attempt
+    // but succeed on a retry once the controller has settled.
+    for (let attempt = 0; attempt <= USER_LIST_MAX_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, USER_LIST_RETRY_DELAY_MS));
+      }
+      try {
+        result = await reqFn<{ data: UnifiUser[] }>(
+          "GET",
+          `${accessApi}/users?page_size=${USER_LIST_PAGE_SIZE}&page_num=${page}`,
+        );
+        break;
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        logger.warn(
+          { siteSlug, page, attempt, err: lastErr.message },
+          "fetchAllUsersForSite: page fetch failed — will retry",
+        );
+      }
+    }
+
+    if (!result) {
+      // All retries exhausted — return whatever we accumulated. createUser() will
+      // fall back to the CODE_ADMIN_EMAIL_EXIST recovery path for any missed users.
+      logger.error(
+        { siteSlug, page, collected: all.length, err: lastErr?.message },
+        "fetchAllUsersForSite: giving up after retries; returning partial list",
+      );
+      break;
+    }
+
     const users = result.data ?? [];
     all.push(...users);
-    if (users.length < 500) break;
+    if (users.length < USER_LIST_PAGE_SIZE) break;
     page++;
   }
   userListCache.set(siteSlug, { users: all, fetchedAt: Date.now() });
