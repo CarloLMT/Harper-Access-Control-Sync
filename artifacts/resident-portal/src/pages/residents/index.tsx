@@ -636,8 +636,8 @@ export default function Residents() {
                       ) : (
                         <>
                           <Badge variant="outline" className={`${getStatusColor(resident.syncStatus)} border-none`}>
-                            {resident.syncStatus === "synced"
-                              ? `Synced · ${resident.syncedSiteCount ?? 0} site${(resident.syncedSiteCount ?? 0) !== 1 ? "s" : ""}`
+                            {resident.syncStatus === "synced" && (resident.syncedSiteCount ?? 0) > 0
+                              ? `Synced · ${resident.syncedSiteCount} site${resident.syncedSiteCount !== 1 ? "s" : ""}`
                               : resident.syncStatus.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
                           </Badge>
                           {resident.syncError && resident.syncStatus === "error" && (
