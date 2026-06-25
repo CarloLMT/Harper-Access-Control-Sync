@@ -70,6 +70,14 @@ const MERGE_PAIRS: Array<[keepId: number, deleteId: number]> = [
   [2204, 2212], // Salda Othman (keep first registration; 2204 becomes household secondary)
   [1988, 1939], // Morakinyo Akinsiku (keep separate-UniFi-account pair)
   [1989, 1940], // Olamide Akinsiku (keep separate-UniFi-account pair; 1989 becomes household secondary)
+  // Additional same-person pairs found in shared-UniFi-ID audit (all share one UniFi account)
+  [243,  352],  // Lee Holbrook (email typo: sbcglobal.NET vs sbcglobal.ne)
+  [313,  973],  // Brandi Dunker (email variant: brandidunker vs brandidunker1)
+  [461,  838],  // Venkateswarlu Chiluveru (email typos: venki.chelu vs CENKI.CHILU)
+  [509,  517],  // Nathan Shuttleworth (email typo: nateshut7 vs natehut7)
+  [797,  1673], // Kristopher Fletcher (1673 self-reg with wife's email; deleting 1673 makes 1674 Desiree's email unique — do NOT blank 1674)
+  [824,  1597], // Tom Woodby (same email, case diff; 1597 self-reg)
+  [1523, 2059], // Mariluz Urdaneta (same email maricurdaneta@gmail.com; name spelling diff)
 ];
 
 const DELETE_IDS = MERGE_PAIRS.map(([, d]) => d);
@@ -79,11 +87,15 @@ const DELETE_IDS = MERGE_PAIRS.map(([, d]) => d);
 // own UniFi account on re-sync. Nobody is deleted here.
 const SECONDARY_IDS = [
   1869, 2399, 1522, 1546, 2214, 1638, 1943, 1790, 2167, 1752,
-  1857, 2096, 2403, 1224, 1674, 2257, 1979, 2068, 1929, 1963,
+  1857, 2096, 2403, 1224,       2257, 1979, 2068, 1929, 1963,
+  // ^^^^ 1674 (Desiree Fletcher) intentionally omitted — her email desilashaun@gmail.com
+  // becomes unique once ID 1673 (Kristopher's self-reg) is deleted in MERGE_PAIRS above
   1651, 1903, 2266, 1850, 2155, 1562, 1863, 1832, 1711, 2347,
   2094, 1989, 1847, 2427, 2047, 1924, 2374, 1626, 1642, 2447,
   2204, 2271, 1576, 2395, 2264, 2467, 2336, 2323, 1754, 2208,
   1630, 1685,
+  2481, // Felicia Raven (household secondary of 2480 Ricky; both self-reg 2026-06-24)
+  2495, // Bennie Ford (household secondary of 2494 Yolonda Bryant-Ford; both self-reg 2026-06-25)
 ];
 
 export async function cleanupDuplicatesPhase2(): Promise<void> {
