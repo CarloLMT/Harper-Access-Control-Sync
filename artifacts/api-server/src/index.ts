@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { startEventPuller } from "./lib/event-puller";
 import { cleanupDuplicatesOnce } from "./lib/cleanup-duplicates";
+import { cleanupDuplicatesPhase2 } from "./lib/cleanup-phase2";
 import { startBackupScheduler } from "./lib/backup";
 import { syncSiteDefaults } from "./lib/sync-site-defaults";
 
@@ -30,6 +31,9 @@ app.listen(port, (err) => {
   startBackupScheduler();
   cleanupDuplicatesOnce().catch((e) =>
     logger.error({ err: e }, "cleanup-duplicates: unexpected error")
+  );
+  cleanupDuplicatesPhase2().catch((e) =>
+    logger.error({ err: e }, "cleanup-phase2: unexpected error")
   );
   syncSiteDefaults().catch((e) =>
     logger.error({ err: e }, "sync-site-defaults: unexpected error")

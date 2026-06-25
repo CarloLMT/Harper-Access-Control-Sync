@@ -179,9 +179,10 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       await applyResidentDefaults(resident.id);
     }
 
-    // Secondary contact also gets its own resident row for UniFi sync
+    // Secondary contact also gets its own resident row for UniFi sync.
+    // Guard: skip if secondary email matches primary (would create a shared-email pair).
     let secResidentId: number | undefined;
-    if (secFirstName && secEmail) {
+    if (secFirstName && secEmail && secEmail !== email) {
       const [secResident] = await db
         .insert(residentsTable)
         .values({
