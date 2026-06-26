@@ -61,14 +61,29 @@ router.get("/residents", async (req, res): Promise<void> => {
   }
   const trimmedSearch = search?.trim();
   if (trimmedSearch) {
+    const like = `%${trimmedSearch}%`;
     conditions.push(
       or(
-        ilike(residentsTable.firstName, `%${trimmedSearch}%`),
-        ilike(residentsTable.lastName, `%${trimmedSearch}%`),
-        ilike(residentsTable.email, `%${trimmedSearch}%`),
-        ilike(residentsTable.phone, `%${trimmedSearch}%`),
-        ilike(residentsTable.unitNumber, `%${trimmedSearch}%`),
-        sql`(${residentsTable.firstName} || ' ' || ${residentsTable.lastName}) ilike ${"%" + trimmedSearch + "%"}`,
+        ilike(residentsTable.firstName, like),
+        ilike(residentsTable.lastName, like),
+        ilike(residentsTable.email, like),
+        ilike(residentsTable.phone, like),
+        ilike(residentsTable.unitNumber, like),
+        sql`(${residentsTable.firstName} || ' ' || ${residentsTable.lastName}) ilike ${like}`,
+        sql`exists (
+          select 1 from vehicles
+          where vehicles.resident_id = ${residentsTable.id}
+            and (
+              vehicles.license_plate ilike ${like}
+              or vehicles.rfid_tag ilike ${like}
+              or vehicles.toll_tag_number ilike ${like}
+            )
+        )`,
+        sql`exists (
+          select 1 from credentials
+          where credentials.resident_id = ${residentsTable.id}
+            and credentials.pin_value ilike ${like}
+        )`,
       ),
     );
   }

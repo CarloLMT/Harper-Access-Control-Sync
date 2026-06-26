@@ -240,7 +240,7 @@ paths:
           in: query
           schema:
             type: string
-          description: Search by name, email, phone, or unit
+          description: Search by name, email, phone, unit, license plate, EZ-tag, toll tag number, or PIN
         - name: role
           in: query
           schema:

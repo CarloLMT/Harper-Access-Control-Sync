@@ -116,7 +116,9 @@ export const ListResidentsQueryParams = zod.object({
   search: zod.coerce
     .string()
     .optional()
-    .describe("Search by name, email, phone, or unit"),
+    .describe(
+      "Search by name, email, phone, unit, license plate, EZ-tag, toll tag number, or PIN",
+    ),
   role: zod.enum(["resident", "staff", "vendor", "guest"]).optional(),
   syncStatus: zod.enum(["synced", "pending", "error", "not_synced"]).optional(),
   hasFilter: zod

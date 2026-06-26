@@ -964,7 +964,7 @@ export interface UpdatePortalUserBody {
 
 export type ListResidentsParams = {
   /**
-   * Search by name, email, phone, or unit
+   * Search by name, email, phone, unit, license plate, EZ-tag, toll tag number, or PIN
    */
   search?: string;
   role?: ListResidentsRole;
