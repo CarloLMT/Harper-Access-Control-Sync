@@ -6,6 +6,8 @@ const SITE_DEFAULTS: Array<{
   slug: string;
   name: string;
   host: string;
+  port: number;
+  tokenEnvKey: string;
   bridgeHost: string | null;
   isActive: boolean;
 }> = [
@@ -13,6 +15,17 @@ const SITE_DEFAULTS: Array<{
     slug: "west-gate",
     name: "westgate udmpro",
     host: "192.168.3.1",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE",
+    bridgeHost: "replit.ngrok-free.dev",
+    isActive: true,
+  },
+  {
+    slug: "west-gate-nvr",
+    name: "West Gate NVR",
+    host: "192.168.3.157",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE_NVR",
     bridgeHost: "replit.ngrok-free.dev",
     isActive: true,
   },
@@ -27,7 +40,16 @@ export async function syncSiteDefaults(): Promise<void> {
       .limit(1);
 
     if (existing.length === 0) {
-      logger.info({ slug: defaults.slug }, "sync-site-defaults: site not found, skipping");
+      await db.insert(unifiSitesTable).values({
+        slug: defaults.slug,
+        name: defaults.name,
+        host: defaults.host,
+        port: defaults.port,
+        tokenEnvKey: defaults.tokenEnvKey,
+        bridgeHost: defaults.bridgeHost,
+        isActive: defaults.isActive,
+      });
+      logger.info({ slug: defaults.slug }, "sync-site-defaults: inserted new site");
       continue;
     }
 
@@ -35,6 +57,8 @@ export async function syncSiteDefaults(): Promise<void> {
     const needsUpdate =
       row.name !== defaults.name ||
       row.host !== defaults.host ||
+      row.port !== defaults.port ||
+      row.tokenEnvKey !== defaults.tokenEnvKey ||
       row.bridgeHost !== defaults.bridgeHost ||
       row.isActive !== defaults.isActive;
 
@@ -42,11 +66,22 @@ export async function syncSiteDefaults(): Promise<void> {
 
     await db
       .update(unifiSitesTable)
-      .set({ name: defaults.name, host: defaults.host, bridgeHost: defaults.bridgeHost, isActive: defaults.isActive })
+      .set({
+        name: defaults.name,
+        host: defaults.host,
+        port: defaults.port,
+        tokenEnvKey: defaults.tokenEnvKey,
+        bridgeHost: defaults.bridgeHost,
+        isActive: defaults.isActive,
+      })
       .where(eq(unifiSitesTable.slug, defaults.slug));
 
     logger.info(
-      { slug: defaults.slug, before: { name: row.name, host: row.host, bridgeHost: row.bridgeHost, isActive: row.isActive }, after: defaults },
+      {
+        slug: defaults.slug,
+        before: { name: row.name, host: row.host, port: row.port, tokenEnvKey: row.tokenEnvKey, bridgeHost: row.bridgeHost, isActive: row.isActive },
+        after: defaults,
+      },
       "sync-site-defaults: updated",
     );
   }
