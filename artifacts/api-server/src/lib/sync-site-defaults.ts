@@ -12,15 +12,6 @@ const SITE_DEFAULTS: Array<{
   isActive: boolean;
 }> = [
   {
-    slug: "west-gate",
-    name: "westgate udmpro",
-    host: "192.168.3.1",
-    port: 12445,
-    tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE",
-    bridgeHost: "replit.ngrok-free.dev",
-    isActive: true,
-  },
-  {
     slug: "west-gate-nvr",
     name: "West Gate NVR",
     host: "192.168.3.157",
