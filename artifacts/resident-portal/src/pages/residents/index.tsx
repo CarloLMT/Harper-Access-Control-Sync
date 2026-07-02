@@ -632,6 +632,11 @@ export default function Residents() {
                     <TableCell>
                       <div className="font-medium flex items-center gap-2">
                         {resident.firstName} {resident.lastName}
+                        {resident.residentType === "tenant" && (
+                          <Badge className="text-xs py-0 h-5 bg-amber-100 text-amber-700 border border-amber-200 hover:bg-amber-100">
+                            Tenant
+                          </Badge>
+                        )}
                       </div>
                       <div className="text-sm text-muted-foreground">{resident.email}</div>
                     </TableCell>
