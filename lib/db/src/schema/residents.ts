@@ -26,6 +26,7 @@ export const residentsTable = pgTable("residents", {
   syncStatus: syncStatusEnum("sync_status").notNull().default("pending"),
   syncError: text("sync_error"),
   syncedAt: timestamp("synced_at", { withTimezone: true }),
+  residentType: text("resident_type"),
   selfRegistered: boolean("self_registered").notNull().default(false),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

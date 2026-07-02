@@ -165,6 +165,18 @@ export const ResidentSyncStatus = {
   error: "error",
 } as const;
 
+/**
+ * Null for regular residents; "tenant" for tenants registered via the tenant registration form
+ * @nullable
+ */
+export type ResidentResidentType =
+  | (typeof ResidentResidentType)[keyof typeof ResidentResidentType]
+  | null;
+
+export const ResidentResidentType = {
+  tenant: "tenant",
+} as const;
+
 export interface Resident {
   id: number;
   firstName: string;
@@ -197,6 +209,11 @@ export interface Resident {
   syncedSiteCount: number;
   /** @nullable */
   archivedAt?: string | null;
+  /**
+   * Null for regular residents; "tenant" for tenants registered via the tenant registration form
+   * @nullable
+   */
+  residentType?: ResidentResidentType;
   selfRegistered?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -961,6 +978,51 @@ export interface UpdatePortalUserBody {
   displayName?: string;
   isActive?: boolean;
 }
+
+export interface RegisterTenantBody {
+  firstName: string;
+  lastName: string;
+  address: string;
+  email: string;
+  phone: string;
+  landlordName?: string;
+  landlordPhone?: string;
+  landlordEmail?: string;
+  leaseStart?: string;
+  leaseEnd?: string;
+  notes?: string;
+}
+
+export interface TenantRegistration {
+  id: number;
+  residentId: number;
+  firstName: string;
+  lastName: string;
+  address: string;
+  email: string;
+  phone: string;
+  /** @nullable */
+  landlordName?: string | null;
+  /** @nullable */
+  landlordPhone?: string | null;
+  /** @nullable */
+  landlordEmail?: string | null;
+  /** @nullable */
+  leaseStart?: string | null;
+  /** @nullable */
+  leaseEnd?: string | null;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export type RegisterTenant201 = {
+  ok: boolean;
+};
+
+export type ListTenantRegistrationsParams = {
+  search?: string;
+};
 
 export type ListResidentsParams = {
   /**

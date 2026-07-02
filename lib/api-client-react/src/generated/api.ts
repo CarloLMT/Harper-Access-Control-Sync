@@ -54,11 +54,14 @@ import type {
   ImportResidentsResult,
   ListAccessEventsParams,
   ListResidentsParams,
+  ListTenantRegistrationsParams,
   ListTicketsParams,
   LoginBody,
   PeakUsageReport,
   PortalUser,
   PullFromUnifiResult,
+  RegisterTenant201,
+  RegisterTenantBody,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
@@ -74,6 +77,7 @@ import type {
   SyncGroupsResult,
   SyncResult,
   SyncStatus,
+  TenantRegistration,
   Ticket,
   TriggerEventPull200,
   TriggerLdapRefresh200,
@@ -892,6 +896,370 @@ export const useDeletePortalUser = <
   TContext
 > => {
   return useMutation(getDeletePortalUserMutationOptions(options));
+};
+
+/**
+ * @summary Public tenant self-registration (no auth required)
+ */
+export const getRegisterTenantUrl = () => {
+  return `/api/auth/tenants/register`;
+};
+
+export const registerTenant = async (
+  registerTenantBody: RegisterTenantBody,
+  options?: RequestInit,
+): Promise<RegisterTenant201> => {
+  return customFetch<RegisterTenant201>(getRegisterTenantUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(registerTenantBody),
+  });
+};
+
+export const getRegisterTenantMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerTenant>>,
+    TError,
+    { data: BodyType<RegisterTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof registerTenant>>,
+  TError,
+  { data: BodyType<RegisterTenantBody> },
+  TContext
+> => {
+  const mutationKey = ["registerTenant"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof registerTenant>>,
+    { data: BodyType<RegisterTenantBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return registerTenant(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RegisterTenantMutationResult = NonNullable<
+  Awaited<ReturnType<typeof registerTenant>>
+>;
+export type RegisterTenantMutationBody = BodyType<RegisterTenantBody>;
+export type RegisterTenantMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Public tenant self-registration (no auth required)
+ */
+export const useRegisterTenant = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerTenant>>,
+    TError,
+    { data: BodyType<RegisterTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof registerTenant>>,
+  TError,
+  { data: BodyType<RegisterTenantBody> },
+  TContext
+> => {
+  return useMutation(getRegisterTenantMutationOptions(options));
+};
+
+/**
+ * @summary List all tenant registrations (staff only)
+ */
+export const getListTenantRegistrationsUrl = (
+  params?: ListTenantRegistrationsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/auth/tenant-registrations?${stringifiedParams}`
+    : `/api/auth/tenant-registrations`;
+};
+
+export const listTenantRegistrations = async (
+  params?: ListTenantRegistrationsParams,
+  options?: RequestInit,
+): Promise<TenantRegistration[]> => {
+  return customFetch<TenantRegistration[]>(
+    getListTenantRegistrationsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListTenantRegistrationsQueryKey = (
+  params?: ListTenantRegistrationsParams,
+) => {
+  return [
+    `/api/auth/tenant-registrations`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListTenantRegistrationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTenantRegistrations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListTenantRegistrationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenantRegistrations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListTenantRegistrationsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listTenantRegistrations>>
+  > = ({ signal }) =>
+    listTenantRegistrations(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTenantRegistrations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTenantRegistrationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTenantRegistrations>>
+>;
+export type ListTenantRegistrationsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all tenant registrations (staff only)
+ */
+
+export function useListTenantRegistrations<
+  TData = Awaited<ReturnType<typeof listTenantRegistrations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListTenantRegistrationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenantRegistrations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTenantRegistrationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a single tenant registration (staff only)
+ */
+export const getGetTenantRegistrationUrl = (id: number) => {
+  return `/api/auth/tenant-registrations/${id}`;
+};
+
+export const getTenantRegistration = async (
+  id: number,
+  options?: RequestInit,
+): Promise<TenantRegistration> => {
+  return customFetch<TenantRegistration>(getGetTenantRegistrationUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTenantRegistrationQueryKey = (id: number) => {
+  return [`/api/auth/tenant-registrations/${id}`] as const;
+};
+
+export const getGetTenantRegistrationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTenantRegistration>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTenantRegistration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTenantRegistrationQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTenantRegistration>>
+  > = ({ signal }) => getTenantRegistration(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTenantRegistration>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTenantRegistrationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTenantRegistration>>
+>;
+export type GetTenantRegistrationQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get a single tenant registration (staff only)
+ */
+
+export function useGetTenantRegistration<
+  TData = Awaited<ReturnType<typeof getTenantRegistration>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTenantRegistration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTenantRegistrationQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Delete a tenant registration (staff only)
+ */
+export const getDeleteTenantRegistrationUrl = (id: number) => {
+  return `/api/auth/tenant-registrations/${id}`;
+};
+
+export const deleteTenantRegistration = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteTenantRegistrationUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteTenantRegistrationMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTenantRegistration>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteTenantRegistration>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteTenantRegistration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteTenantRegistration>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteTenantRegistration(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteTenantRegistrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteTenantRegistration>>
+>;
+
+export type DeleteTenantRegistrationMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a tenant registration (staff only)
+ */
+export const useDeleteTenantRegistration = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTenantRegistration>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTenantRegistration>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteTenantRegistrationMutationOptions(options));
 };
 
 /**

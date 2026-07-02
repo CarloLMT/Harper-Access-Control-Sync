@@ -32,6 +32,8 @@ tags:
     description: Authentication, session management, and portal user management
   - name: tickets
     description: Support ticket management
+  - name: tenants
+    description: Tenant registration and management
 
 paths:
   /healthz:
@@ -213,6 +215,101 @@ paths:
       operationId: deletePortalUser
       tags: [auth]
       summary: Delete a portal user (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Tenants ─────────────────────────────────────────────────────────────────
+  /auth/tenants/register:
+    post:
+      operationId: registerTenant
+      tags: [tenants]
+      summary: Public tenant self-registration (no auth required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterTenantBody"
+      responses:
+        "201":
+          description: Tenant registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/tenant-registrations:
+    get:
+      operationId: listTenantRegistrations
+      tags: [tenants]
+      summary: List all tenant registrations (staff only)
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of tenant registrations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantRegistration"
+
+  /auth/tenant-registrations/{id}:
+    get:
+      operationId: getTenantRegistration
+      tags: [tenants]
+      summary: Get a single tenant registration (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tenant registration detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteTenantRegistration
+      tags: [tenants]
+      summary: Delete a tenant registration (staff only)
       parameters:
         - name: id
           in: path
@@ -2083,6 +2180,10 @@ components:
         archivedAt:
           type: ["string", "null"]
           format: date-time
+        residentType:
+          type: ["string", "null"]
+          enum: ["tenant", null]
+          description: Null for regular residents; "tenant" for tenants registered via the tenant registration form
         selfRegistered:
           type: boolean
         createdAt:
@@ -3323,3 +3424,79 @@ components:
           type: string
         isActive:
           type: boolean
+
+    # ─── Tenant schemas ─────────────────────────────────────────────────────────
+
+    RegisterTenantBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        landlordName:
+          type: string
+        landlordPhone:
+          type: string
+        landlordEmail:
+          type: string
+        leaseStart:
+          type: string
+        leaseEnd:
+          type: string
+        notes:
+          type: string
+      required:
+        - firstName
+        - lastName
+        - address
+        - email
+        - phone
+
+    TenantRegistration:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        landlordName:
+          type: ["string", "null"]
+        landlordPhone:
+          type: ["string", "null"]
+        landlordEmail:
+          type: ["string", "null"]
+        leaseStart:
+          type: ["string", "null"]
+        leaseEnd:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - residentId
+        - firstName
+        - lastName
+        - address
+        - email
+        - phone
+        - createdAt

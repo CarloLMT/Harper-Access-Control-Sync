@@ -13,6 +13,7 @@ import {
   Database,
   ClipboardList,
   Ticket,
+  Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -35,6 +36,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/audit", label: "Audit Log", icon: ClipboardList },
     { href: "/tickets", label: "Tickets", icon: Ticket },
     { href: "/pool-registrations", label: "Amenities Registrations", icon: Waves },
+    { href: "/tenants", label: "Tenant Registrations", icon: Home },
     { href: "/import", label: "Import from UniFi", icon: Download },
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },
     { href: "/backups", label: "DB Backups", icon: Database },

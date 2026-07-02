@@ -110,6 +110,81 @@ export const DeletePortalUserParams = zod.object({
 });
 
 /**
+ * @summary Public tenant self-registration (no auth required)
+ */
+export const RegisterTenantBody = zod.object({
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().optional(),
+  landlordPhone: zod.string().optional(),
+  landlordEmail: zod.string().optional(),
+  leaseStart: zod.string().optional(),
+  leaseEnd: zod.string().optional(),
+  notes: zod.string().optional(),
+});
+
+/**
+ * @summary List all tenant registrations (staff only)
+ */
+export const ListTenantRegistrationsQueryParams = zod.object({
+  search: zod.coerce.string().optional(),
+});
+
+export const ListTenantRegistrationsResponseItem = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().nullish(),
+  landlordPhone: zod.string().nullish(),
+  landlordEmail: zod.string().nullish(),
+  leaseStart: zod.string().nullish(),
+  leaseEnd: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListTenantRegistrationsResponse = zod.array(
+  ListTenantRegistrationsResponseItem,
+);
+
+/**
+ * @summary Get a single tenant registration (staff only)
+ */
+export const GetTenantRegistrationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetTenantRegistrationResponse = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().nullish(),
+  landlordPhone: zod.string().nullish(),
+  landlordEmail: zod.string().nullish(),
+  leaseStart: zod.string().nullish(),
+  leaseEnd: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a tenant registration (staff only)
+ */
+export const DeleteTenantRegistrationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary List all residents with optional search/filter
  */
 export const ListResidentsQueryParams = zod.object({
@@ -173,6 +248,12 @@ export const ListResidentsResponseItem = zod.object({
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
   archivedAt: zod.coerce.date().nullish(),
+  residentType: zod
+    .union([zod.literal("tenant"), zod.literal(null)])
+    .nullish()
+    .describe(
+      'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -243,6 +324,12 @@ export const GetResidentResponse = zod
         "Number of UniFi sites where this resident is currently marked as synced.",
       ),
     archivedAt: zod.coerce.date().nullish(),
+    residentType: zod
+      .union([zod.literal("tenant"), zod.literal(null)])
+      .nullish()
+      .describe(
+        'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+      ),
     selfRegistered: zod.boolean().optional(),
     createdAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
@@ -357,6 +444,12 @@ export const UpdateResidentResponse = zod.object({
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
   archivedAt: zod.coerce.date().nullish(),
+  residentType: zod
+    .union([zod.literal("tenant"), zod.literal(null)])
+    .nullish()
+    .describe(
+      'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -416,6 +509,12 @@ export const ArchiveResidentResponse = zod.object({
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
   archivedAt: zod.coerce.date().nullish(),
+  residentType: zod
+    .union([zod.literal("tenant"), zod.literal(null)])
+    .nullish()
+    .describe(
+      'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -453,6 +552,12 @@ export const UnarchiveResidentResponse = zod.object({
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
   archivedAt: zod.coerce.date().nullish(),
+  residentType: zod
+    .union([zod.literal("tenant"), zod.literal(null)])
+    .nullish()
+    .describe(
+      'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
