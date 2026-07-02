@@ -118,6 +118,9 @@ async function syncResidentToSite(
     staff: "Staff",
   };
   const targetGroupName = ROLE_TO_GROUP[resident.role] ?? null;
+  if (targetGroupName === null && resident.role !== "vendor" && resident.role !== "guest") {
+    log.warn({ site: site.slug, role: resident.role }, "No UniFi group mapping for resident role — skipping group assignment");
+  }
 
   try {
     const unifiUserId = await client.syncResident({

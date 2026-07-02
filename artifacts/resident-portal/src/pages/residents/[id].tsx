@@ -12,6 +12,7 @@ import {
   useListAccessPolicies,
   useAssignAccessPolicy,
   useListResidentSiteAccess, getListResidentSiteAccessQueryKey,
+  getListResidentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -108,6 +109,7 @@ export default function ResidentDetail() {
     try {
       await updateMutation.mutateAsync({ id, data: formData });
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       setIsEditing(false);
       toast({ title: "Profile updated successfully" });
     } catch (e) {
@@ -120,6 +122,7 @@ export default function ResidentDetail() {
       await syncMutation.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({ title: "Resident synced to UniFi" });
     } catch (e) {
       toast({ title: "Failed to sync resident", variant: "destructive" });
@@ -144,6 +147,8 @@ export default function ResidentDetail() {
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       setIsAddVehicleOpen(false);
       setAddVehicleEzTag("");
       toast({ title: "Vehicle added" });
@@ -184,6 +189,8 @@ export default function ResidentDetail() {
         }
       });
       queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       setIsAddCredentialOpen(false);
       toast({ title: "Credential added" });
     } catch (err) {
@@ -195,6 +202,8 @@ export default function ResidentDetail() {
     try {
       await deleteVehicle.mutateAsync({ id: vehicleId });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({ title: "Vehicle removed" });
     } catch (err) {
       toast({ title: "Failed to remove vehicle", variant: "destructive" });
@@ -220,6 +229,8 @@ export default function ResidentDetail() {
         },
       });
       queryClient.invalidateQueries({ queryKey: getListResidentVehiclesQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       setEditingVehicle(null);
       setEditVehicleEzTag("");
       toast({ title: "Vehicle updated" });
@@ -232,6 +243,8 @@ export default function ResidentDetail() {
     try {
       await deleteCredential.mutateAsync({ id: credId });
       queryClient.invalidateQueries({ queryKey: getListResidentCredentialsQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       toast({ title: "Credential removed" });
     } catch (err) {
       toast({ title: "Failed to remove credential", variant: "destructive" });
