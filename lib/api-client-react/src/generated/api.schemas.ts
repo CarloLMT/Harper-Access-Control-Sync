@@ -982,7 +982,10 @@ export interface UpdatePortalUserBody {
 export interface RegisterTenantBody {
   firstName: string;
   lastName: string;
+  /** Tenant contact/mailing address */
   address: string;
+  /** Rented property address (if different from contact address) */
+  propertyAddress?: string;
   email: string;
   phone: string;
   landlordName?: string;
@@ -998,7 +1001,13 @@ export interface TenantRegistration {
   residentId: number;
   firstName: string;
   lastName: string;
+  /** Tenant contact/mailing address */
   address: string;
+  /**
+   * Rented property address stored on the registration
+   * @nullable
+   */
+  propertyAddress?: string | null;
   email: string;
   phone: string;
   /** @nullable */

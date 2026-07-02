@@ -1001,8 +1001,8 @@ export const getListTenantRegistrationsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/api/auth/tenant-registrations?${stringifiedParams}`
-    : `/api/auth/tenant-registrations`;
+    ? `/api/tenants?${stringifiedParams}`
+    : `/api/tenants`;
 };
 
 export const listTenantRegistrations = async (
@@ -1021,10 +1021,7 @@ export const listTenantRegistrations = async (
 export const getListTenantRegistrationsQueryKey = (
   params?: ListTenantRegistrationsParams,
 ) => {
-  return [
-    `/api/auth/tenant-registrations`,
-    ...(params ? [params] : []),
-  ] as const;
+  return [`/api/tenants`, ...(params ? [params] : [])] as const;
 };
 
 export const getListTenantRegistrationsQueryOptions = <
@@ -1094,7 +1091,7 @@ export function useListTenantRegistrations<
  * @summary Get a single tenant registration (staff only)
  */
 export const getGetTenantRegistrationUrl = (id: number) => {
-  return `/api/auth/tenant-registrations/${id}`;
+  return `/api/tenants/${id}`;
 };
 
 export const getTenantRegistration = async (
@@ -1108,7 +1105,7 @@ export const getTenantRegistration = async (
 };
 
 export const getGetTenantRegistrationQueryKey = (id: number) => {
-  return [`/api/auth/tenant-registrations/${id}`] as const;
+  return [`/api/tenants/${id}`] as const;
 };
 
 export const getGetTenantRegistrationQueryOptions = <
@@ -1177,90 +1174,6 @@ export function useGetTenantRegistration<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
-
-/**
- * @summary Delete a tenant registration (staff only)
- */
-export const getDeleteTenantRegistrationUrl = (id: number) => {
-  return `/api/auth/tenant-registrations/${id}`;
-};
-
-export const deleteTenantRegistration = async (
-  id: number,
-  options?: RequestInit,
-): Promise<void> => {
-  return customFetch<void>(getDeleteTenantRegistrationUrl(id), {
-    ...options,
-    method: "DELETE",
-  });
-};
-
-export const getDeleteTenantRegistrationMutationOptions = <
-  TError = ErrorType<ErrorResponse>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof deleteTenantRegistration>>,
-    TError,
-    { id: number },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof deleteTenantRegistration>>,
-  TError,
-  { id: number },
-  TContext
-> => {
-  const mutationKey = ["deleteTenantRegistration"];
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation &&
-      "mutationKey" in options.mutation &&
-      options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof deleteTenantRegistration>>,
-    { id: number }
-  > = (props) => {
-    const { id } = props ?? {};
-
-    return deleteTenantRegistration(id, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type DeleteTenantRegistrationMutationResult = NonNullable<
-  Awaited<ReturnType<typeof deleteTenantRegistration>>
->;
-
-export type DeleteTenantRegistrationMutationError = ErrorType<ErrorResponse>;
-
-/**
- * @summary Delete a tenant registration (staff only)
- */
-export const useDeleteTenantRegistration = <
-  TError = ErrorType<ErrorResponse>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof deleteTenantRegistration>>,
-    TError,
-    { id: number },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<
-  Awaited<ReturnType<typeof deleteTenantRegistration>>,
-  TError,
-  { id: number },
-  TContext
-> => {
-  return useMutation(getDeleteTenantRegistrationMutationOptions(options));
-};
 
 /**
  * @summary List all residents with optional search/filter

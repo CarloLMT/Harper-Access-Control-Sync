@@ -115,7 +115,11 @@ export const DeletePortalUserParams = zod.object({
 export const RegisterTenantBody = zod.object({
   firstName: zod.string(),
   lastName: zod.string(),
-  address: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .optional()
+    .describe("Rented property address (if different from contact address)"),
   email: zod.string(),
   phone: zod.string(),
   landlordName: zod.string().optional(),
@@ -138,7 +142,11 @@ export const ListTenantRegistrationsResponseItem = zod.object({
   residentId: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
-  address: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .nullish()
+    .describe("Rented property address stored on the registration"),
   email: zod.string(),
   phone: zod.string(),
   landlordName: zod.string().nullish(),
@@ -165,7 +173,11 @@ export const GetTenantRegistrationResponse = zod.object({
   residentId: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
-  address: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .nullish()
+    .describe("Rented property address stored on the registration"),
   email: zod.string(),
   phone: zod.string(),
   landlordName: zod.string().nullish(),
@@ -175,13 +187,6 @@ export const GetTenantRegistrationResponse = zod.object({
   leaseEnd: zod.string().nullish(),
   notes: zod.string().nullish(),
   createdAt: zod.coerce.date(),
-});
-
-/**
- * @summary Delete a tenant registration (staff only)
- */
-export const DeleteTenantRegistrationParams = zod.object({
-  id: zod.coerce.number(),
 });
 
 /**

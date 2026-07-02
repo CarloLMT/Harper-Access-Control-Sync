@@ -3,7 +3,6 @@ import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -13,18 +12,10 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Home, Search, MoreHorizontal, Trash2,
+  Home, Search,
   Mail, Phone, MapPin, User, Calendar, Building2,
 } from "lucide-react";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
 
 interface TenantRegistration {
   id: number;
@@ -32,6 +23,7 @@ interface TenantRegistration {
   firstName: string;
   lastName: string;
   address: string;
+  propertyAddress: string | null;
   email: string;
   phone: string;
   landlordName: string | null;
@@ -50,8 +42,8 @@ function useTenantRegistrations(search: string) {
     queryKey: [...QUERY_KEY, search],
     queryFn: async () => {
       const url = search
-        ? `/api/auth/tenant-registrations?search=${encodeURIComponent(search)}`
-        : "/api/auth/tenant-registrations";
+        ? `/api/tenants?search=${encodeURIComponent(search)}`
+        : "/api/tenants";
       const res = await fetch(url, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to load tenant registrations");
       return res.json() as Promise<TenantRegistration[]>;
@@ -62,11 +54,9 @@ function useTenantRegistrations(search: string) {
 function TenantRow({
   reg,
   onSelect,
-  onDelete,
 }: {
   reg: TenantRegistration;
   onSelect: (r: TenantRegistration) => void;
-  onDelete: (id: number) => void;
 }) {
   return (
     <TableRow
@@ -77,7 +67,9 @@ function TenantRow({
         {reg.firstName} {reg.lastName}
       </TableCell>
       <TableCell className="text-sm">{reg.email}</TableCell>
-      <TableCell className="text-sm text-muted-foreground">{reg.address}</TableCell>
+      <TableCell className="text-sm text-muted-foreground">
+        {reg.propertyAddress ?? reg.address}
+      </TableCell>
       <TableCell className="text-sm text-muted-foreground">
         {reg.landlordName ?? <span className="text-muted-foreground/50">—</span>}
       </TableCell>
@@ -90,23 +82,6 @@ function TenantRow({
         {new Date(reg.createdAt).toLocaleDateString(undefined, {
           year: "numeric", month: "short", day: "numeric",
         })}
-      </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-              onClick={() => onDelete(reg.id)}
-            >
-              <Trash2 className="h-4 w-4 mr-2" /> Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </TableCell>
     </TableRow>
   );
@@ -145,9 +120,16 @@ function TenantDetail({ reg }: { reg: TenantRegistration }) {
               <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
               <span>{reg.phone}</span>
             </div>
-            <div className="flex items-center gap-2 text-sm">
-              <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
-              <span>{reg.address}</span>
+            <div className="flex items-start gap-2 text-sm">
+              <MapPin className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+              <div>
+                <p>{reg.address}</p>
+                {reg.propertyAddress && reg.propertyAddress !== reg.address && (
+                  <p className="text-muted-foreground text-xs mt-0.5">
+                    Rented property: {reg.propertyAddress}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -219,33 +201,11 @@ function TenantDetail({ reg }: { reg: TenantRegistration }) {
 }
 
 export default function TenantsPage() {
-  const { toast } = useToast();
-  const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selected, setSelected] = useState<TenantRegistration | null>(null);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
 
   const { data, isLoading } = useTenantRegistrations(debouncedSearch);
-
-  const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
-      const res = await fetch(`/api/auth/tenant-registrations/${id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok && res.status !== 204) throw new Error("Delete failed");
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: QUERY_KEY });
-      setSelected(null);
-      setDeleteId(null);
-      toast({ title: "Tenant registration deleted" });
-    },
-    onError: () => {
-      toast({ title: "Failed to delete registration", variant: "destructive" });
-    },
-  });
 
   function handleSearch(v: string) {
     setSearch(v);
@@ -305,25 +265,24 @@ export default function TenantsPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Address</TableHead>
+                  <TableHead>Property Address</TableHead>
                   <TableHead>Landlord</TableHead>
                   <TableHead>Lease</TableHead>
                   <TableHead>Submitted</TableHead>
-                  <TableHead className="w-12" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
-                      {Array.from({ length: 7 }).map((__, j) => (
+                      {Array.from({ length: 6 }).map((__, j) => (
                         <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                       ))}
                     </TableRow>
                   ))
                 ) : !data || data.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
                       {debouncedSearch ? "No registrations match your search." : "No tenant registrations yet."}
                     </TableCell>
                   </TableRow>
@@ -333,7 +292,6 @@ export default function TenantsPage() {
                       key={reg.id}
                       reg={reg}
                       onSelect={setSelected}
-                      onDelete={setDeleteId}
                     />
                   ))
                 )}
@@ -351,40 +309,8 @@ export default function TenantsPage() {
             </SheetTitle>
           </SheetHeader>
           {selected && <TenantDetail reg={selected} />}
-          {selected && (
-            <div className="px-6 py-4 border-t flex justify-end">
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setDeleteId(selected.id)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete Registration
-              </Button>
-            </div>
-          )}
         </SheetContent>
       </Sheet>
-
-      <AlertDialog open={deleteId !== null} onOpenChange={(open) => { if (!open) setDeleteId(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Tenant Registration</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete this tenant registration. The associated resident record will remain. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => { if (deleteId !== null) deleteMutation.mutate(deleteId); }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Layout>
   );
 }

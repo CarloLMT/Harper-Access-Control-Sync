@@ -408,6 +408,7 @@ router.post("/auth/tenants/register", async (req, res): Promise<void> => {
   const firstName = toTitleCase(str("firstName"));
   const lastName = toTitleCase(str("lastName"));
   const address = str("address");
+  const propertyAddress = str("propertyAddress") || null;
   const email = toLowerEmail(str("email"));
   const phone = str("phone");
 
@@ -431,134 +432,43 @@ router.post("/auth/tenants/register", async (req, res): Promise<void> => {
   }
 
   try {
-    const [resident] = await db
-      .insert(residentsTable)
-      .values({
-        firstName,
-        lastName,
-        unitNumber: address,
-        address,
-        email,
-        phone,
-        role: "resident",
-        residentType: "tenant",
-        source: "resisync",
-        syncStatus: "not_synced",
-        selfRegistered: true,
-      })
-      .returning({ id: residentsTable.id });
+    await db.transaction(async (tx) => {
+      const [resident] = await tx
+        .insert(residentsTable)
+        .values({
+          firstName,
+          lastName,
+          unitNumber: propertyAddress ?? address,
+          address,
+          email,
+          phone,
+          role: "resident",
+          residentType: "tenant",
+          source: "resisync",
+          syncStatus: "not_synced",
+          selfRegistered: true,
+        })
+        .returning({ id: residentsTable.id });
 
-    if (resident) {
-      await db.insert(tenantRegistrationsTable).values({
-        residentId: resident.id,
+      await tx.insert(tenantRegistrationsTable).values({
+        residentId: resident!.id,
         landlordName: str("landlordName") || null,
         landlordPhone: str("landlordPhone") || null,
         landlordEmail: str("landlordEmail") || null,
-        propertyAddress: address,
+        propertyAddress: propertyAddress ?? address,
         leaseStart: str("leaseStart") || null,
         leaseEnd: str("leaseEnd") || null,
         notes: str("notes") || null,
       });
-    }
 
-    req.log.info({ residentId: resident?.id }, "Tenant self-registration submitted");
+      req.log.info({ residentId: resident!.id }, "Tenant self-registration submitted");
+    });
+
     res.status(201).json({ ok: true });
   } catch (err) {
     req.log.error({ err }, "Tenant self-registration failed");
     res.status(500).json({ error: "Registration failed. Please try again." });
   }
-});
-
-// GET /auth/tenant-registrations — staff: list all tenant registrations
-router.get("/auth/tenant-registrations", requireStaff, async (req, res): Promise<void> => {
-  const search = typeof req.query["search"] === "string" ? req.query["search"].trim() : "";
-
-  const rows = await db
-    .select({
-      id: tenantRegistrationsTable.id,
-      residentId: tenantRegistrationsTable.residentId,
-      firstName: residentsTable.firstName,
-      lastName: residentsTable.lastName,
-      address: residentsTable.address,
-      email: residentsTable.email,
-      phone: residentsTable.phone,
-      landlordName: tenantRegistrationsTable.landlordName,
-      landlordPhone: tenantRegistrationsTable.landlordPhone,
-      landlordEmail: tenantRegistrationsTable.landlordEmail,
-      leaseStart: tenantRegistrationsTable.leaseStart,
-      leaseEnd: tenantRegistrationsTable.leaseEnd,
-      notes: tenantRegistrationsTable.notes,
-      createdAt: tenantRegistrationsTable.createdAt,
-    })
-    .from(tenantRegistrationsTable)
-    .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
-    .where(
-      search
-        ? ilike(sql`CONCAT(${residentsTable.firstName}, ' ', ${residentsTable.lastName}, ' ', ${residentsTable.email}, ' ', ${residentsTable.address})`, `%${search}%`)
-        : undefined,
-    )
-    .orderBy(tenantRegistrationsTable.createdAt);
-
-  res.json(rows);
-});
-
-// GET /auth/tenant-registrations/:id — staff: get a single tenant registration
-router.get("/auth/tenant-registrations/:id", requireStaff, async (req, res): Promise<void> => {
-  const id = Number(req.params["id"]);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid registration ID" });
-    return;
-  }
-
-  const [row] = await db
-    .select({
-      id: tenantRegistrationsTable.id,
-      residentId: tenantRegistrationsTable.residentId,
-      firstName: residentsTable.firstName,
-      lastName: residentsTable.lastName,
-      address: residentsTable.address,
-      email: residentsTable.email,
-      phone: residentsTable.phone,
-      landlordName: tenantRegistrationsTable.landlordName,
-      landlordPhone: tenantRegistrationsTable.landlordPhone,
-      landlordEmail: tenantRegistrationsTable.landlordEmail,
-      leaseStart: tenantRegistrationsTable.leaseStart,
-      leaseEnd: tenantRegistrationsTable.leaseEnd,
-      notes: tenantRegistrationsTable.notes,
-      createdAt: tenantRegistrationsTable.createdAt,
-    })
-    .from(tenantRegistrationsTable)
-    .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
-    .where(eq(tenantRegistrationsTable.id, id));
-
-  if (!row) {
-    res.status(404).json({ error: "Registration not found" });
-    return;
-  }
-
-  res.json(row);
-});
-
-// DELETE /auth/tenant-registrations/:id — staff: delete a tenant registration
-router.delete("/auth/tenant-registrations/:id", requireStaff, async (req, res): Promise<void> => {
-  const id = Number(req.params["id"]);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid registration ID" });
-    return;
-  }
-
-  const [deleted] = await db
-    .delete(tenantRegistrationsTable)
-    .where(eq(tenantRegistrationsTable.id, id))
-    .returning({ id: tenantRegistrationsTable.id });
-
-  if (!deleted) {
-    res.status(404).json({ error: "Registration not found" });
-    return;
-  }
-
-  req.log.info({ registrationId: id }, "Tenant registration deleted");
-  res.status(204).send();
 });
 
 // GET /auth/setup-needed — is first-run setup required?

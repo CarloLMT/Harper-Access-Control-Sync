@@ -261,7 +261,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /auth/tenant-registrations:
+  /tenants:
     get:
       operationId: listTenantRegistrations
       tags: [tenants]
@@ -281,7 +281,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/TenantRegistration"
 
-  /auth/tenant-registrations/{id}:
+  /tenants/{id}:
     get:
       operationId: getTenantRegistration
       tags: [tenants]
@@ -299,26 +299,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TenantRegistration"
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-    delete:
-      operationId: deleteTenantRegistration
-      tags: [tenants]
-      summary: Delete a tenant registration (staff only)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        "204":
-          description: Deleted
         "404":
           description: Not found
           content:
@@ -3436,6 +3416,10 @@ components:
           type: string
         address:
           type: string
+          description: Tenant contact/mailing address
+        propertyAddress:
+          type: string
+          description: Rented property address (if different from contact address)
         email:
           type: string
         phone:
@@ -3472,6 +3456,10 @@ components:
           type: string
         address:
           type: string
+          description: Tenant contact/mailing address
+        propertyAddress:
+          type: ["string", "null"]
+          description: Rented property address stored on the registration
         email:
           type: string
         phone:

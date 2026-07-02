@@ -62,6 +62,7 @@ export default function TenantRegistration() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [address, setAddress] = useState("");
+  const [propertyAddress, setPropertyAddress] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
@@ -94,6 +95,7 @@ export default function TenantRegistration() {
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           address: address.trim(),
+          propertyAddress: propertyAddress.trim() || undefined,
           email: email.trim(),
           phone: phone.trim(),
           landlordName: landlordName.trim() || undefined,
@@ -178,9 +180,15 @@ export default function TenantRegistration() {
                   />
                 </div>
                 <Field
-                  id="address" label="Property Address (unit you are renting)" required
+                  id="address" label="Contact / Mailing Address" required
                   placeholder="123 Harpers Preserve Blvd, Unit 4B"
                   value={address} onChange={(v) => setAddress(toTitleCase(v))}
+                  disabled={submitting}
+                />
+                <Field
+                  id="propertyAddress" label="Rented Property Address (if different from above)"
+                  placeholder="456 Harpers Preserve Dr, Unit 2A"
+                  value={propertyAddress} onChange={(v) => setPropertyAddress(toTitleCase(v))}
                   disabled={submitting}
                 />
                 <div className="grid grid-cols-2 gap-4">
