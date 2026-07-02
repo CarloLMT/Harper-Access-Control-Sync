@@ -416,6 +416,12 @@ export const UpdateResidentBody = zod.object({
   email: zod.string().email().optional(),
   phone: zod.string().optional(),
   role: zod.enum(["resident", "staff", "vendor", "guest"]).optional(),
+  residentType: zod
+    .union([zod.literal("tenant"), zod.literal(null)])
+    .nullish()
+    .describe(
+      'Set to \"tenant\" to mark as a renter; null to clear (homeowner\/default)',
+    ),
   notes: zod.string().optional(),
   secFirstName: zod.string().optional(),
   secLastName: zod.string().optional(),

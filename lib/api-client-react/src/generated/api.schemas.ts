@@ -346,6 +346,18 @@ export const UpdateResidentBodyRole = {
   guest: "guest",
 } as const;
 
+/**
+ * Set to "tenant" to mark as a renter; null to clear (homeowner/default)
+ * @nullable
+ */
+export type UpdateResidentBodyResidentType =
+  | (typeof UpdateResidentBodyResidentType)[keyof typeof UpdateResidentBodyResidentType]
+  | null;
+
+export const UpdateResidentBodyResidentType = {
+  tenant: "tenant",
+} as const;
+
 export interface UpdateResidentBody {
   firstName?: string;
   lastName?: string;
@@ -354,6 +366,11 @@ export interface UpdateResidentBody {
   email?: string;
   phone?: string;
   role?: UpdateResidentBodyRole;
+  /**
+   * Set to "tenant" to mark as a renter; null to clear (homeowner/default)
+   * @nullable
+   */
+  residentType?: UpdateResidentBodyResidentType;
   notes?: string;
   secFirstName?: string;
   secLastName?: string;

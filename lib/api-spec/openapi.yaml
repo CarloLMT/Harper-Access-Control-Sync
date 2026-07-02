@@ -2252,6 +2252,10 @@ components:
         role:
           type: string
           enum: [resident, staff, vendor, guest]
+        residentType:
+          type: ["string", "null"]
+          enum: ["tenant", null]
+          description: Set to "tenant" to mark as a renter; null to clear (homeowner/default)
         notes:
           type: string
         secFirstName:

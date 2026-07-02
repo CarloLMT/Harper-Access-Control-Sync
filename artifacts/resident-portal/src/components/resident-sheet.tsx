@@ -32,7 +32,7 @@ import {
   Binoculars, Settings, RefreshCw, Trash2, Plus, Car,
   CreditCard, Smartphone, Hash, Shield, CheckCircle2,
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
-  Eye, EyeOff, Pencil, Printer,
+  Eye, EyeOff, Pencil, Printer, Home,
 } from "lucide-react";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
@@ -264,6 +264,7 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
       address: resident.address ?? "",
       notes: resident.notes ?? "",
       role: resident.role ?? "resident",
+      residentType: resident.residentType ?? "",
     });
     setActiveTab("edit");
   };
@@ -278,7 +279,13 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
       return;
     }
     try {
-      await updateMutation.mutateAsync({ id, data: formData as any });
+      await updateMutation.mutateAsync({
+        id,
+        data: {
+          ...formData,
+          residentType: formData.residentType === "tenant" ? "tenant" : null,
+        } as any,
+      });
       qc.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       toast({ title: "Profile saved" });
       setActiveTab("overview");
@@ -528,16 +535,18 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                           </Badge>
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="shrink-0 h-8 w-8"
-                        onClick={handleSync}
-                        disabled={syncMutation.isPending}
-                        title="Sync to UniFi"
-                      >
-                        <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                      </Button>
+                      {resident.residentType !== "tenant" && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 h-8 w-8"
+                          onClick={handleSync}
+                          disabled={syncMutation.isPending}
+                          title="Sync to UniFi"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                        </Button>
+                      )}
                     </div>
 
                     {/* Info rows */}
@@ -670,15 +679,22 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                     </div>
 
                     <div className="px-4 py-3 space-y-2">
-                      <Button
-                        size="sm"
-                        className="w-full gap-2"
-                        onClick={handleSync}
-                        disabled={syncMutation.isPending}
-                      >
-                        <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                        {syncMutation.isPending ? "Syncing…" : "Sync to UniFi"}
-                      </Button>
+                      {resident.residentType === "tenant" ? (
+                        <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                          <Home className="h-3.5 w-3.5 shrink-0" />
+                          <span>Tenant — UniFi sync is disabled for renters.</span>
+                        </div>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="w-full gap-2"
+                          onClick={handleSync}
+                          disabled={syncMutation.isPending}
+                        >
+                          <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                          {syncMutation.isPending ? "Syncing…" : "Sync to UniFi"}
+                        </Button>
+                      )}
                       <Button variant="outline" size="sm" className="w-full gap-2" onClick={handlePrint}>
                         <Printer className="w-4 h-4" /> Print Resident Info
                       </Button>
@@ -733,10 +749,17 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                       })
                     )}
                     <div className="px-4 py-3">
-                      <Button variant="outline" size="sm" className="w-full" onClick={handleSync} disabled={syncMutation.isPending}>
-                        <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                        Sync to All Sites
-                      </Button>
+                      {resident.residentType === "tenant" ? (
+                        <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                          <Home className="h-3.5 w-3.5 shrink-0" />
+                          <span>Tenant — sync to UniFi is disabled.</span>
+                        </div>
+                      ) : (
+                        <Button variant="outline" size="sm" className="w-full" onClick={handleSync} disabled={syncMutation.isPending}>
+                          <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                          Sync to All Sites
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -797,6 +820,24 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                           onChange={e => setFormData(f => ({ ...f, notes: e.target.value }))}
                           className="h-8 text-sm"
                         />
+                      </div>
+                      <div className="flex items-center gap-3 rounded-md border px-3 py-2.5 bg-muted/40">
+                        <Checkbox
+                          id="isTenant"
+                          checked={formData.residentType === "tenant"}
+                          onCheckedChange={(checked) =>
+                            setFormData(f => ({ ...f, residentType: checked ? "tenant" : "" }))
+                          }
+                        />
+                        <div className="flex-1">
+                          <Label htmlFor="isTenant" className="text-xs font-medium cursor-pointer flex items-center gap-1.5">
+                            <Home className="h-3.5 w-3.5 text-amber-600" />
+                            Mark as Tenant (Renter)
+                          </Label>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Tenants will not sync to UniFi Access hardware.
+                          </p>
+                        </div>
                       </div>
                       <div className="flex gap-2 pt-1">
                         <Button size="sm" onClick={handleSave} disabled={updateMutation.isPending} className="flex-1">

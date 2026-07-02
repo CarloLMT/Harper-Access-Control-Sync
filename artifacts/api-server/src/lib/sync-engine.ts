@@ -295,6 +295,19 @@ export async function syncResidentFull(
     };
   }
 
+  // Skip tenants — they do not sync to UniFi Access hardware
+  if (resident.residentType === "tenant") {
+    const syncedAt = new Date();
+    return {
+      success: false,
+      residentId,
+      unifiUserId: null,
+      message: "Resident is a tenant — UniFi sync is disabled for tenants",
+      syncedAt,
+      siteResults: [],
+    };
+  }
+
   const allActiveSites = await db
     .select()
     .from(unifiSitesTable)
