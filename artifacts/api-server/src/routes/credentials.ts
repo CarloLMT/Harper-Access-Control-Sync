@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and, or, isNull, ne } from "drizzle-orm";
 import { db, credentialsTable, residentsTable } from "@workspace/db";
 import {
   ListResidentCredentialsParams,
@@ -48,7 +48,10 @@ router.post("/residents/:residentId/credentials", async (req, res): Promise<void
     label: parsed.data.label ?? null,
   }).returning();
 
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
+  // Mark resident as pending sync (skip for tenants — they never sync to UniFi)
+  if (resident.residentType !== "tenant") {
+    await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
+  }
   await logActivity("credential", credential.id, `${parsed.data.type} credential (${resident.firstName} ${resident.lastName})`, "created", "success", undefined, req.authUser?.displayName);
 
   res.status(201).json(credential);
@@ -68,7 +71,9 @@ router.delete("/credentials/:id", async (req, res): Promise<void> => {
   }
 
   await db.delete(credentialsTable).where(eq(credentialsTable.id, params.data.id));
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, credential.residentId));
+  await db.update(residentsTable).set({ syncStatus: "pending" }).where(
+    and(eq(residentsTable.id, credential.residentId), or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")))
+  );
   await logActivity("credential", credential.id, `${credential.type} credential`, "deleted", "info", undefined, req.authUser?.displayName);
 
   res.sendStatus(204);

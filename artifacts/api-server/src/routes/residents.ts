@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and, inArray, sql, isNull, isNotNull, getTableColumns } from "drizzle-orm";
+import { eq, ilike, or, and, inArray, sql, isNull, isNotNull, ne, getTableColumns } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { normalizeResidentFields } from "../lib/format";
 import {
@@ -38,7 +38,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -124,6 +124,11 @@ router.get("/residents", async (req, res): Promise<void> => {
   }
   if (selfRegistered === "true") {
     conditions.push(eq(residentsTable.selfRegistered, true));
+  }
+  if (residentType === "tenant") {
+    conditions.push(eq(residentsTable.residentType, "tenant"));
+  } else if (residentType === "non_tenant") {
+    conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
   }
 
   if (conditions.length > 0) {
@@ -278,7 +283,7 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [resident] = await db
+  let [resident] = await db
     .update(residentsTable)
     .set({ ...normalizeResidentFields(parsed.data), syncStatus: "pending" })
     .where(eq(residentsTable.id, params.data.id))
@@ -287,6 +292,15 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
   if (!resident) {
     res.status(404).json({ error: "Resident not found" });
     return;
+  }
+
+  // Tenants are never synced to UniFi — correct syncStatus back to not_synced
+  if (resident.residentType === "tenant") {
+    [resident] = await db
+      .update(residentsTable)
+      .set({ syncStatus: "not_synced" })
+      .where(eq(residentsTable.id, resident.id))
+      .returning();
   }
 
   await logActivity(

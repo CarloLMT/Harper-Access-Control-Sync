@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql, isNull } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
@@ -225,12 +225,15 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   const activeSiteIds = filteredSites.map((s) => s.id);
 
-  // Only operate on non-archived residents — archived residents are never synced
+  // Only operate on non-archived, non-tenant residents
   let allResidentIds = (
     await db
       .select({ id: residentsTable.id })
       .from(residentsTable)
-      .where(isNull(residentsTable.archivedAt))
+      .where(and(
+        isNull(residentsTable.archivedAt),
+        or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")),
+      ))
   ).map((r) => r.id);
 
   // If specific resident IDs were requested, restrict to those non-archived residents

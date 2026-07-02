@@ -57,6 +57,7 @@ export default function Residents() {
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
+  const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -79,6 +80,7 @@ export default function Residents() {
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
     archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
+    residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
   });
 
   // Count archived residents for badge (always fetch without filters)
@@ -505,6 +507,16 @@ export default function Residents() {
               <SelectItem value="has_toll_tag">Has Toll Tag</SelectItem>
               <SelectItem value="has_credential">Has Credential</SelectItem>
               <SelectItem value="no_credential">No Credential</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={residentTypeFilter} onValueChange={setResidentTypeFilter}>
+            <SelectTrigger className="w-full sm:w-[160px]" data-testid="select-resident-type-filter">
+              <SelectValue placeholder="All Types" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="tenant">Tenants Only</SelectItem>
+              <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
         </div>

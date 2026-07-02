@@ -346,6 +346,12 @@ paths:
             type: string
             enum: ["true", "false"]
           description: "If 'true', return only residents who self-registered via the access registration form."
+        - name: residentType
+          in: query
+          schema:
+            type: string
+            enum: ["tenant", "non_tenant"]
+          description: "If 'tenant', return only tenants; if 'non_tenant', exclude tenants."
       responses:
         "200":
           description: List of residents

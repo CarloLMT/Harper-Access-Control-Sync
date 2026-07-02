@@ -1069,6 +1069,10 @@ export type ListResidentsParams = {
    * If 'true', return only residents who self-registered via the access registration form.
    */
   selfRegistered?: ListResidentsSelfRegistered;
+  /**
+   * If 'tenant', return only tenants; if 'non_tenant', exclude tenants.
+   */
+  residentType?: ListResidentsResidentType;
 };
 
 export type ListResidentsRole =
@@ -1117,6 +1121,14 @@ export type ListResidentsSelfRegistered =
 export const ListResidentsSelfRegistered = {
   true: "true",
   false: "false",
+} as const;
+
+export type ListResidentsResidentType =
+  (typeof ListResidentsResidentType)[keyof typeof ListResidentsResidentType];
+
+export const ListResidentsResidentType = {
+  tenant: "tenant",
+  non_tenant: "non_tenant",
 } as const;
 
 export type SyncAllResidentsParams = {

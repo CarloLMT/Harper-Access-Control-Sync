@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and, or, isNull, ne } from "drizzle-orm";
 import { db, vehiclesTable, residentsTable } from "@workspace/db";
 import {
   ListResidentVehiclesParams,
@@ -47,8 +47,10 @@ router.post("/residents/:residentId/vehicles", async (req, res): Promise<void> =
     residentId: params.data.residentId,
   }).returning();
 
-  // Mark resident as pending sync
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
+  // Mark resident as pending sync (skip for tenants — they never sync to UniFi)
+  if (resident.residentType !== "tenant") {
+    await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.residentId));
+  }
   await logActivity("vehicle", vehicle.id, `${parsed.data.licensePlate} (${resident.firstName} ${resident.lastName})`, "created", "success", undefined, req.authUser?.displayName);
 
   res.status(201).json(vehicle);
@@ -73,7 +75,9 @@ router.patch("/vehicles/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, vehicle.residentId));
+  await db.update(residentsTable).set({ syncStatus: "pending" }).where(
+    and(eq(residentsTable.id, vehicle.residentId), or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")))
+  );
   await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "updated", "success", undefined, req.authUser?.displayName);
 
   res.json(vehicle);
@@ -93,7 +97,9 @@ router.delete("/vehicles/:id", async (req, res): Promise<void> => {
   }
 
   await db.delete(vehiclesTable).where(eq(vehiclesTable.id, params.data.id));
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, vehicle.residentId));
+  await db.update(residentsTable).set({ syncStatus: "pending" }).where(
+    and(eq(residentsTable.id, vehicle.residentId), or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")))
+  );
   await logActivity("vehicle", vehicle.id, vehicle.licensePlate, "deleted", "info", undefined, req.authUser?.displayName);
 
   res.sendStatus(204);
