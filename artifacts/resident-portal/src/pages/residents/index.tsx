@@ -6,6 +6,7 @@ import {
   useBulkDeleteResidents,
   useArchiveResident,
   useUnarchiveResident,
+  useUpdateResident,
   getListResidentsQueryKey,
   useGetSyncStatus,
 } from "@workspace/api-client-react";
@@ -18,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -99,6 +100,17 @@ export default function Residents() {
   const bulkDeleteMutation = useBulkDeleteResidents();
   const archiveMutation = useArchiveResident();
   const unarchiveMutation = useUnarchiveResident();
+  const updateMutation = useUpdateResident();
+
+  const handleToggleTenant = async (id: number, isTenant: boolean) => {
+    try {
+      await updateMutation.mutateAsync({ id, data: { residentType: isTenant ? null : "tenant" } as any });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      toast({ title: isTenant ? "Tenant status removed" : "Marked as tenant" });
+    } catch {
+      toast({ title: "Failed to update", variant: "destructive" });
+    }
+  };
 
   const { data: siteData } = useGetSyncStatus();
   const activeSites = siteData?.sites ?? [];
@@ -659,6 +671,14 @@ export default function Residents() {
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem className="cursor-pointer" onClick={() => setSelectedId(resident.id)}>
                               <Edit className="h-4 w-4 mr-2" /> View & Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="cursor-pointer"
+                              onClick={(e) => { e.stopPropagation(); void handleToggleTenant(resident.id, resident.residentType === "tenant"); }}
+                              disabled={updateMutation.isPending}
+                            >
+                              <Home className="h-4 w-4 mr-2 text-amber-600" />
+                              {resident.residentType === "tenant" ? "Remove Tenant Status" : "Mark as Tenant"}
                             </DropdownMenuItem>
                             {showArchived ? (
                               <DropdownMenuItem
