@@ -1030,6 +1030,7 @@ export const renewTenantLease = async (
 ): Promise<RenewTenantLease201> => {
   const formData = new FormData();
   formData.append(`email`, renewTenantBody.email);
+  formData.append(`unitNumber`, renewTenantBody.unitNumber);
   formData.append(`leaseDocument`, renewTenantBody.leaseDocument);
 
   return customFetch<RenewTenantLease201>(getRenewTenantLeaseUrl(), {

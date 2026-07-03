@@ -3600,17 +3600,21 @@ components:
     RenewTenantBody:
       type: object
       description: >
-        Submitted as multipart/form-data. email identifies the existing tenant account.
+        Submitted as multipart/form-data. email + unitNumber identify the existing tenant account.
         leaseDocument is a required file part (PDF or image ≤ 10 MB).
       properties:
         email:
           type: string
           description: Email address of the existing tenant account
+        unitNumber:
+          type: string
+          description: Unit or property address on file for the tenant account (used to verify identity)
         leaseDocument:
           type: string
           description: New lease agreement document (PDF or image, max 10 MB) — multipart file part
       required:
         - email
+        - unitNumber
         - leaseDocument
 
     RegisterTenantBody:

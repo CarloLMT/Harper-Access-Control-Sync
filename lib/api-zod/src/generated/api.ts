@@ -147,6 +147,11 @@ export const RenewTenantLeaseBody = zod
     email: zod
       .string()
       .describe("Email address of the existing tenant account"),
+    unitNumber: zod
+      .string()
+      .describe(
+        "Unit or property address on file for the tenant account (used to verify identity)",
+      ),
     leaseDocument: zod
       .string()
       .describe(
@@ -154,7 +159,7 @@ export const RenewTenantLeaseBody = zod
       ),
   })
   .describe(
-    "Submitted as multipart\/form-data. email identifies the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).\n",
+    "Submitted as multipart\/form-data. email + unitNumber identify the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).\n",
   );
 
 /**

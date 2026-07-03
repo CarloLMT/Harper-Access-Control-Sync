@@ -20,8 +20,11 @@ import {
   Home, Search,
   Mail, Phone, MapPin, User, Calendar, Building2,
   CheckCircle2, XCircle, FileText, ExternalLink,
-  Clock,
+  Clock, ArrowUpDown,
 } from "lucide-react";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 interface TenantRegistration {
@@ -539,12 +542,35 @@ function TenantDetail({
   );
 }
 
+type SortOption = "newest" | "expiry_asc" | "expiry_desc";
+
+function sortRegistrations(rows: TenantRegistration[], sortBy: SortOption): TenantRegistration[] {
+  const sorted = [...rows];
+  if (sortBy === "expiry_asc") {
+    sorted.sort((a, b) => {
+      if (!a.leaseExpiresAt && !b.leaseExpiresAt) return 0;
+      if (!a.leaseExpiresAt) return 1;
+      if (!b.leaseExpiresAt) return -1;
+      return new Date(a.leaseExpiresAt).getTime() - new Date(b.leaseExpiresAt).getTime();
+    });
+  } else if (sortBy === "expiry_desc") {
+    sorted.sort((a, b) => {
+      if (!a.leaseExpiresAt && !b.leaseExpiresAt) return 0;
+      if (!a.leaseExpiresAt) return 1;
+      if (!b.leaseExpiresAt) return -1;
+      return new Date(b.leaseExpiresAt).getTime() - new Date(a.leaseExpiresAt).getTime();
+    });
+  }
+  return sorted;
+}
+
 export default function TenantsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selected, setSelected] = useState<TenantRegistration | null>(null);
   const [approveTarget, setApproveTarget] = useState<TenantRegistration | null>(null);
   const [rejectTarget, setRejectTarget] = useState<TenantRegistration | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
 
   const { data, isLoading } = useTenantRegistrations(debouncedSearch);
 
@@ -561,6 +587,7 @@ export default function TenantsPage() {
   const pendingCount = data?.filter((r) => r.status === "pending_review").length ?? 0;
   const approvedCount = data?.filter((r) => r.status === "approved").length ?? 0;
   const rejectedCount = data?.filter((r) => r.status === "rejected").length ?? 0;
+  const sortedData = data ? sortRegistrations(data, sortBy) : data;
 
   function openApprove(reg: TenantRegistration) {
     setApproveTarget(reg);
@@ -631,7 +658,7 @@ export default function TenantsPage() {
 
         <Card>
           <CardHeader className="pb-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <div className="relative flex-1 max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -640,6 +667,19 @@ export default function TenantsPage() {
                   onChange={(e) => handleSearch(e.target.value)}
                   className="pl-9 h-9"
                 />
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+                <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
+                  <SelectTrigger className="h-9 w-52 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="newest">Newest first</SelectItem>
+                    <SelectItem value="expiry_asc">Expiry: Soonest first</SelectItem>
+                    <SelectItem value="expiry_desc">Expiry: Latest first</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </CardHeader>
@@ -665,14 +705,14 @@ export default function TenantsPage() {
                       ))}
                     </TableRow>
                   ))
-                ) : !data || data.length === 0 ? (
+                ) : !sortedData || sortedData.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
                       {debouncedSearch ? "No registrations match your search." : "No tenant registrations yet."}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  data.map((reg) => (
+                  sortedData.map((reg) => (
                     <TenantRow
                       key={reg.id}
                       reg={reg}

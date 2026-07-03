@@ -1002,12 +1002,14 @@ export interface UpdatePortalUserBody {
 }
 
 /**
- * Submitted as multipart/form-data. email identifies the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).
+ * Submitted as multipart/form-data. email + unitNumber identify the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).
 
  */
 export interface RenewTenantBody {
   /** Email address of the existing tenant account */
   email: string;
+  /** Unit or property address on file for the tenant account (used to verify identity) */
+  unitNumber: string;
   /** New lease agreement document (PDF or image, max 10 MB) — multipart file part */
   leaseDocument: string;
 }

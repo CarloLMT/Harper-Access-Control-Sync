@@ -13,6 +13,7 @@ type Step = "form" | "submitting" | "success" | "error";
 export default function TenantRenewal() {
   const [step, setStep] = useState<Step>("form");
   const [email, setEmail] = useState("");
+  const [unitNumber, setUnitNumber] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [serverError, setServerError] = useState("");
@@ -51,6 +52,7 @@ export default function TenantRenewal() {
     try {
       const fd = new FormData();
       fd.append("email", email.trim());
+      fd.append("unitNumber", unitNumber.trim());
       fd.append("leaseDocument", file);
 
       const res = await fetch("/api/auth/tenants/renew", {
@@ -75,6 +77,7 @@ export default function TenantRenewal() {
 
   function reset() {
     setEmail("");
+    setUnitNumber("");
     setFile(null);
     setFileError("");
     setServerError("");
@@ -130,7 +133,8 @@ export default function TenantRenewal() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base">Renewal Submission</CardTitle>
                   <CardDescription>
-                    Enter the email address you registered with and attach your new signed lease.
+                    Enter your registered email and property address to verify your identity, then
+                    attach your new signed lease.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -151,6 +155,25 @@ export default function TenantRenewal() {
                       />
                       <p className="text-xs text-muted-foreground">
                         Must match the email on your existing HOA account.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="unitNumber">
+                        Unit or Property Address <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="unitNumber"
+                        type="text"
+                        placeholder="e.g. 123 Harpers Way or Unit 4B"
+                        value={unitNumber}
+                        onChange={(e) => setUnitNumber(e.target.value)}
+                        required
+                        disabled={step === "submitting"}
+                        autoComplete="street-address"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Must match the property address on file with the HOA.
                       </p>
                     </div>
 
@@ -207,7 +230,7 @@ export default function TenantRenewal() {
                     <Button
                       type="submit"
                       className="w-full"
-                      disabled={step === "submitting" || !email || !file}
+                      disabled={step === "submitting" || !email || !unitNumber || !file}
                     >
                       {step === "submitting" ? "Submitting…" : "Submit Lease Renewal"}
                     </Button>

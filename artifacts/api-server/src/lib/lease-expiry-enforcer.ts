@@ -4,6 +4,11 @@
  *
  * Runs at midnight UTC every day. Also runs once on server startup to catch
  * any expirations that occurred while the server was down.
+ *
+ * Per-resident enforcement:
+ * - If all UniFi account deletions succeed → syncStatus: "not_synced" (cleanly revoked)
+ * - If any deletion fails → syncStatus: "error" (partial/unknown state, staff must sync manually)
+ * - If the resident was never synced (no accounts) → syncStatus: "not_synced" (nothing to revoke)
  */
 
 import { db, residentsTable, residentUnifiAccountsTable, unifiSitesTable } from "@workspace/db";
@@ -45,6 +50,9 @@ async function revokeExpiredTenants(): Promise<void> {
 
   for (const tenant of expiredTenants) {
     try {
+      const expiryDate = tenant.leaseExpiresAt!.toISOString().slice(0, 10);
+      let deleteFailed = false;
+
       if (tenant.source !== "unifi_import") {
         const accounts = await db
           .select({
@@ -61,7 +69,14 @@ async function revokeExpiredTenants(): Promise<void> {
         await Promise.allSettled(
           accounts.map(async (account) => {
             const token = process.env[account.tokenEnvKey];
-            if (!token) return;
+            if (!token) {
+              logger.warn(
+                { siteSlug: account.siteSlug, residentId: tenant.id },
+                "lease-expiry-enforcer: no token for site — skipping delete",
+              );
+              deleteFailed = true;
+              return;
+            }
             try {
               const client = createSiteClient(account.siteSlug, token, account.bridgeHost ?? undefined);
               await client.deleteUser(account.unifiUserId!);
@@ -72,38 +87,61 @@ async function revokeExpiredTenants(): Promise<void> {
             } catch (err) {
               logger.warn(
                 { siteSlug: account.siteSlug, residentId: tenant.id, err },
-                "lease-expiry-enforcer: deleteUser failed (continuing)",
+                "lease-expiry-enforcer: deleteUser failed",
               );
+              deleteFailed = true;
             }
           }),
         );
       }
 
-      const expiryDate = tenant.leaseExpiresAt!.toISOString().slice(0, 10);
+      if (deleteFailed) {
+        await db
+          .update(residentsTable)
+          .set({
+            syncStatus: "error",
+            syncError: `Lease expired ${expiryDate} — UniFi removal failed; please sync manually`,
+          })
+          .where(eq(residentsTable.id, tenant.id));
 
-      await db
-        .update(residentsTable)
-        .set({
-          syncStatus: "not_synced",
-          syncError: `Lease expired ${expiryDate}`,
-        })
-        .where(eq(residentsTable.id, tenant.id));
+        await logActivity(
+          "resident",
+          tenant.id,
+          `${tenant.firstName} ${tenant.lastName}`,
+          "synced",
+          "error",
+          `Lease expired ${expiryDate} — UniFi removal failed; staff action required`,
+        );
 
-      await logActivity(
-        "resident",
-        tenant.id,
-        `${tenant.firstName} ${tenant.lastName}`,
-        "synced",
-        "info",
-        `Lease expired ${expiryDate} — UniFi access revoked automatically`,
-      );
+        logger.warn(
+          { residentId: tenant.id, leaseExpiresAt: tenant.leaseExpiresAt },
+          "lease-expiry-enforcer: set to error — UniFi removal incomplete",
+        );
+      } else {
+        await db
+          .update(residentsTable)
+          .set({
+            syncStatus: "not_synced",
+            syncError: `Lease expired ${expiryDate}`,
+          })
+          .where(eq(residentsTable.id, tenant.id));
 
-      logger.info(
-        { residentId: tenant.id, leaseExpiresAt: tenant.leaseExpiresAt },
-        "lease-expiry-enforcer: revoked access for expired tenant",
-      );
+        await logActivity(
+          "resident",
+          tenant.id,
+          `${tenant.firstName} ${tenant.lastName}`,
+          "synced",
+          "info",
+          `Lease expired ${expiryDate} — UniFi access revoked automatically`,
+        );
+
+        logger.info(
+          { residentId: tenant.id, leaseExpiresAt: tenant.leaseExpiresAt },
+          "lease-expiry-enforcer: revoked access for expired tenant",
+        );
+      }
     } catch (err) {
-      logger.error({ residentId: tenant.id, err }, "lease-expiry-enforcer: failed to revoke expired tenant");
+      logger.error({ residentId: tenant.id, err }, "lease-expiry-enforcer: failed to process expired tenant");
     }
   }
 }

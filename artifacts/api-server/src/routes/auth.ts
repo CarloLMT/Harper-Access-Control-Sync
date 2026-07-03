@@ -810,6 +810,8 @@ router.post(
     const body = req.body as Record<string, unknown>;
     const email =
       typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
+    const unitNumber =
+      typeof body["unitNumber"] === "string" ? body["unitNumber"].trim() : "";
 
     if (!email) {
       res.status(400).json({ error: "email is required" });
@@ -817,6 +819,10 @@ router.post(
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       res.status(400).json({ error: "Invalid email address" });
+      return;
+    }
+    if (!unitNumber) {
+      res.status(400).json({ error: "unitNumber is required" });
       return;
     }
     if (!req.file) {
@@ -830,6 +836,7 @@ router.post(
     const [resident] = await db
       .select({
         id: residentsTable.id,
+        unitNumber: residentsTable.unitNumber,
         residentType: residentsTable.residentType,
         archivedAt: residentsTable.archivedAt,
       })
@@ -851,6 +858,12 @@ router.post(
     }
     if (resident.archivedAt) {
       res.status(400).json({ error: "This account is no longer active. Please contact the HOA office." });
+      return;
+    }
+    if ((resident.unitNumber ?? "").trim().toLowerCase() !== unitNumber.toLowerCase()) {
+      res
+        .status(400)
+        .json({ error: "Unit or property address does not match our records. Please contact the HOA office." });
       return;
     }
 
