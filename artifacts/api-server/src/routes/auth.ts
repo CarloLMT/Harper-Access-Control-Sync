@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import multer from "multer";
 import { toTitleCase, toLowerEmail } from "../lib/format";
+import { sendRenewalConfirmationEmail } from "../lib/email";
 import { uploadLeaseDocument, isAllowedMimeType } from "../lib/lease-storage";
 import {
   RunSetupBody,
@@ -837,6 +838,8 @@ router.post(
       .select({
         id: residentsTable.id,
         unitNumber: residentsTable.unitNumber,
+        firstName: residentsTable.firstName,
+        lastName: residentsTable.lastName,
         residentType: residentsTable.residentType,
         archivedAt: residentsTable.archivedAt,
       })
@@ -902,6 +905,14 @@ router.post(
 
       req.log.info({ residentId: resident.id }, "Tenant lease renewal submitted");
       res.status(201).json({ ok: true });
+
+      // Send confirmation email (non-blocking — failure doesn't affect the response)
+      sendRenewalConfirmationEmail({
+        to: email,
+        name: `${resident.firstName} ${resident.lastName}`,
+      }).catch((err: unknown) =>
+        req.log.warn({ err }, "Tenant renewal: confirmation email failed"),
+      );
     } catch (err) {
       req.log.error({ err }, "Tenant lease renewal failed");
       res.status(500).json({ error: "Renewal submission failed. Please try again." });

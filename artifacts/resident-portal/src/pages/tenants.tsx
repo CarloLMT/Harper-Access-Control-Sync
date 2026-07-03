@@ -109,14 +109,17 @@ function StatusBadge({ status }: { status: TenantRegistration["status"] }) {
   );
 }
 
-function useTenantRegistrations(search: string) {
+type ExpiryFilterOption = "" | "expiring_soon" | "expired";
+
+function useTenantRegistrations(search: string, expiryFilter: ExpiryFilterOption) {
   return useQuery<TenantRegistration[]>({
-    queryKey: [...QUERY_KEY, search],
+    queryKey: [...QUERY_KEY, search, expiryFilter],
     queryFn: async () => {
-      const url = search
-        ? `/api/tenants?search=${encodeURIComponent(search)}`
-        : "/api/tenants";
-      const res = await fetch(url, { credentials: "include" });
+      const params = new URLSearchParams();
+      if (search) params.set("search", search);
+      if (expiryFilter) params.set("expiryFilter", expiryFilter);
+      const qs = params.toString();
+      const res = await fetch(qs ? `/api/tenants?${qs}` : "/api/tenants", { credentials: "include" });
       if (!res.ok) throw new Error("Failed to load tenant registrations");
       return res.json() as Promise<TenantRegistration[]>;
     },
@@ -571,8 +574,9 @@ export default function TenantsPage() {
   const [approveTarget, setApproveTarget] = useState<TenantRegistration | null>(null);
   const [rejectTarget, setRejectTarget] = useState<TenantRegistration | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilterOption>("");
 
-  const { data, isLoading } = useTenantRegistrations(debouncedSearch);
+  const { data, isLoading } = useTenantRegistrations(debouncedSearch, expiryFilter);
 
   function handleSearch(v: string) {
     setSearch(v);
@@ -667,6 +671,18 @@ export default function TenantsPage() {
                   onChange={(e) => handleSearch(e.target.value)}
                   className="pl-9 h-9"
                 />
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Select value={expiryFilter} onValueChange={(v) => setExpiryFilter(v as ExpiryFilterOption)}>
+                  <SelectTrigger className="h-9 w-44 text-sm">
+                    <SelectValue placeholder="All leases" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">All leases</SelectItem>
+                    <SelectItem value="expiring_soon">Expiring Soon</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" />

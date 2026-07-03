@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import multer from "multer";
-import { eq, ilike, sql } from "drizzle-orm";
+import { eq, ilike, sql, and, lt, gte, lte, isNotNull, desc } from "drizzle-orm";
 import { db, tenantRegistrationsTable, residentsTable } from "@workspace/db";
 import { requireStaff } from "../middleware/auth";
 import { uploadLeaseDocument, downloadLeaseDocument } from "../lib/lease-storage";
@@ -50,20 +50,43 @@ const tenantSelectCols = {
 // GET /tenants — list all tenant registrations
 router.get("/tenants", requireStaff, async (req, res): Promise<void> => {
   const search = typeof req.query["search"] === "string" ? req.query["search"].trim() : "";
+  const expiryFilter =
+    typeof req.query["expiryFilter"] === "string" ? req.query["expiryFilter"].trim() : "";
+
+  const now = new Date();
+  const thirtyDaysOut = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  const conditions: ReturnType<typeof and>[] = [];
+
+  if (search) {
+    conditions.push(
+      ilike(
+        sql`CONCAT(${residentsTable.firstName}, ' ', ${residentsTable.lastName}, ' ', ${residentsTable.email}, ' ', ${residentsTable.address})`,
+        `%${search}%`,
+      ),
+    );
+  }
+
+  if (expiryFilter === "expired") {
+    conditions.push(
+      and(isNotNull(residentsTable.leaseExpiresAt), lt(residentsTable.leaseExpiresAt, now)),
+    );
+  } else if (expiryFilter === "expiring_soon") {
+    conditions.push(
+      and(
+        isNotNull(residentsTable.leaseExpiresAt),
+        gte(residentsTable.leaseExpiresAt, now),
+        lte(residentsTable.leaseExpiresAt, thirtyDaysOut),
+      ),
+    );
+  }
 
   const rows = await db
     .select(tenantSelectCols)
     .from(tenantRegistrationsTable)
     .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
-    .where(
-      search
-        ? ilike(
-            sql`CONCAT(${residentsTable.firstName}, ' ', ${residentsTable.lastName}, ' ', ${residentsTable.email}, ' ', ${residentsTable.address})`,
-            `%${search}%`,
-          )
-        : undefined,
-    )
-    .orderBy(tenantRegistrationsTable.createdAt);
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(tenantRegistrationsTable.createdAt));
 
   res.json(rows);
 });

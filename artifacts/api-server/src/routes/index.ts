@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireStaff } from "../middleware/auth";
+import { runEnforcerCycleForTesting } from "../lib/lease-expiry-enforcer";
 import healthRouter from "./health";
 import authRouter from "./auth";
 import residentsRouter from "./residents";
@@ -23,6 +24,14 @@ const router: IRouter = Router();
 // ─── Public routes (no auth required) ────────────────────────────────────────
 router.use(healthRouter);
 router.use(authRouter);
+
+// ─── Dev-only routes (not available in production) ───────────────────────────
+if (process.env["NODE_ENV"] !== "production") {
+  router.post("/admin/trigger-lease-enforcer", async (_req, res): Promise<void> => {
+    await runEnforcerCycleForTesting();
+    res.json({ ok: true });
+  });
+}
 
 // ─── Auth required (board or staff) ──────────────────────────────────────────
 router.use(requireAuth);

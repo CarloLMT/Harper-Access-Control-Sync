@@ -1,6 +1,7 @@
 /**
- * Lease Expiry Enforcer — nightly scheduler that revokes UniFi access for
- * tenants whose lease has expired.
+ * Lease Expiry Enforcer — nightly scheduler that:
+ * 1. Sends pre-expiry warning emails (at ~30 days and ~7 days before expiry)
+ * 2. Revokes UniFi access for tenants whose lease has expired
  *
  * Runs at midnight UTC every day. Also runs once on server startup to catch
  * any expirations that occurred while the server was down.
@@ -12,21 +13,92 @@
  */
 
 import { db, residentsTable, residentUnifiAccountsTable, unifiSitesTable } from "@workspace/db";
-import { eq, and, lt, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, lt, isNull, isNotNull, gte, lte } from "drizzle-orm";
 import { logger } from "./logger";
 import { createSiteClient } from "./unifi";
 import { logActivity } from "./activity";
+import {
+  sendLeaseExpiringSoonEmail,
+  sendLeaseRevokedEmail,
+} from "./email";
 
 const ENFORCER_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+function getRenewalUrl(): string {
+  const domain = process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim();
+  return domain ? `https://${domain}/tenant-renewal` : "https://harperspreservehoa.replit.app/tenant-renewal";
+}
+
+/** Send pre-expiry warning emails to tenants expiring in ~30 days or ~7 days */
+async function notifyExpiringTenants(): Promise<void> {
+  const now = new Date();
+  const renewalUrl = getRenewalUrl();
+
+  // Windows: 28–32 days out (≈30-day warning) and 5–9 days out (≈7-day warning)
+  const windows = [
+    { label: "30-day", days: 30, minMs: 28, maxMs: 32 },
+    { label: "7-day", days: 7, minMs: 5, maxMs: 9 },
+  ];
+
+  for (const win of windows) {
+    const from = new Date(now.getTime() + win.minMs * 24 * 60 * 60 * 1000);
+    const to = new Date(now.getTime() + win.maxMs * 24 * 60 * 60 * 1000);
+
+    const expiring = await db
+      .select({
+        id: residentsTable.id,
+        firstName: residentsTable.firstName,
+        lastName: residentsTable.lastName,
+        email: residentsTable.email,
+        leaseExpiresAt: residentsTable.leaseExpiresAt,
+      })
+      .from(residentsTable)
+      .where(
+        and(
+          eq(residentsTable.residentType, "tenant"),
+          isNull(residentsTable.archivedAt),
+          isNotNull(residentsTable.leaseExpiresAt),
+          gte(residentsTable.leaseExpiresAt, from),
+          lte(residentsTable.leaseExpiresAt, to),
+        ),
+      );
+
+    if (expiring.length === 0) continue;
+
+    logger.info(
+      { count: expiring.length, window: win.label },
+      "lease-expiry-enforcer: sending pre-expiry warnings",
+    );
+
+    for (const tenant of expiring) {
+      try {
+        await sendLeaseExpiringSoonEmail({
+          to: tenant.email!,
+          name: `${tenant.firstName} ${tenant.lastName}`,
+          expiresAt: tenant.leaseExpiresAt!,
+          daysUntilExpiry: win.days,
+          renewalUrl,
+        });
+      } catch (err) {
+        logger.warn(
+          { residentId: tenant.id, err },
+          "lease-expiry-enforcer: pre-expiry email failed",
+        );
+      }
+    }
+  }
+}
+
 async function revokeExpiredTenants(): Promise<void> {
   const now = new Date();
+  const renewalUrl = getRenewalUrl();
 
   const expiredTenants = await db
     .select({
       id: residentsTable.id,
       firstName: residentsTable.firstName,
       lastName: residentsTable.lastName,
+      email: residentsTable.email,
       leaseExpiresAt: residentsTable.leaseExpiresAt,
       source: residentsTable.source,
     })
@@ -140,10 +212,27 @@ async function revokeExpiredTenants(): Promise<void> {
           "lease-expiry-enforcer: revoked access for expired tenant",
         );
       }
+
+      // Send revocation email (non-blocking)
+      if (tenant.email) {
+        sendLeaseRevokedEmail({
+          to: tenant.email,
+          name: `${tenant.firstName} ${tenant.lastName}`,
+          expiredOn: tenant.leaseExpiresAt!,
+          renewalUrl,
+        }).catch((err) =>
+          logger.warn({ residentId: tenant.id, err }, "lease-expiry-enforcer: revocation email failed"),
+        );
+      }
     } catch (err) {
       logger.error({ residentId: tenant.id, err }, "lease-expiry-enforcer: failed to process expired tenant");
     }
   }
+}
+
+async function runNightlyCycle(): Promise<void> {
+  await notifyExpiringTenants();
+  await revokeExpiredTenants();
 }
 
 function scheduleNextMidnightRun(): void {
@@ -154,20 +243,23 @@ function scheduleNextMidnightRun(): void {
   const msUntilMidnight = nextMidnight.getTime() - now.getTime();
 
   setTimeout(() => {
-    void revokeExpiredTenants().catch((err) =>
+    void runNightlyCycle().catch((err) =>
       logger.error({ err }, "lease-expiry-enforcer: midnight run error"),
     );
     setInterval(() => {
-      void revokeExpiredTenants().catch((err) =>
+      void runNightlyCycle().catch((err) =>
         logger.error({ err }, "lease-expiry-enforcer: interval run error"),
       );
     }, ENFORCER_INTERVAL_MS);
   }, msUntilMidnight);
 }
 
+/** Exposed for dev-mode testing only */
+export { runNightlyCycle as runEnforcerCycleForTesting };
+
 export function startLeaseExpiryEnforcer(): void {
   logger.info("lease-expiry-enforcer: starting");
-  void revokeExpiredTenants().catch((err) =>
+  void runNightlyCycle().catch((err) =>
     logger.error({ err }, "lease-expiry-enforcer: startup run error"),
   );
   scheduleNextMidnightRun();
