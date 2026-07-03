@@ -26,6 +26,7 @@ import AuditLog from "@/pages/audit";
 import TicketsPage from "@/pages/tickets";
 import NewTicketPage from "@/pages/tickets/new";
 import TenantRegistration from "@/pages/tenant-registration";
+import TenantRenewal from "@/pages/tenant-renewal";
 import TenantsPage from "@/pages/tenants";
 
 const queryClient = new QueryClient({
@@ -66,6 +67,7 @@ function Router() {
       <Route path="/gate-registration"><AuthRedirect to="/amenities-registration" /></Route>
       <Route path="/pool-registration"><AuthRedirect to="/amenities-registration" /></Route>
       <Route path="/tenant-registration" component={TenantRegistration} />
+      <Route path="/tenant-renewal" component={TenantRenewal} />
       <Route path="/reports/board" component={BoardReport} />
 
       {/* Board-only routes */}

@@ -214,6 +214,11 @@ export interface Resident {
    * @nullable
    */
   residentType?: ResidentResidentType;
+  /**
+   * Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease
+   * @nullable
+   */
+  leaseExpiresAt?: string | null;
   selfRegistered?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -997,6 +1002,17 @@ export interface UpdatePortalUserBody {
 }
 
 /**
+ * Submitted as multipart/form-data. email identifies the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).
+
+ */
+export interface RenewTenantBody {
+  /** Email address of the existing tenant account */
+  email: string;
+  /** New lease agreement document (PDF or image, max 10 MB) — multipart file part */
+  leaseDocument: string;
+}
+
+/**
  * Submitted as multipart/form-data. All text fields are plain string parts. leaseDocument is a required file part (PDF or image ≤ 10 MB).
 
  */
@@ -1089,10 +1105,21 @@ export interface TenantRegistration {
   rejectedAt?: string | null;
   /** @nullable */
   rejectedReason?: string | null;
+  /** True when this is the most recent registration submission for the resident (renewals supersede prior rows) */
+  isLatest: boolean;
+  /**
+   * Current lease expiry date from the resident record (stamped on approval)
+   * @nullable
+   */
+  leaseExpiresAt?: string | null;
   createdAt: string;
 }
 
 export type RegisterTenant201 = {
+  ok: boolean;
+};
+
+export type RenewTenantLease201 = {
   ok: boolean;
 };
 

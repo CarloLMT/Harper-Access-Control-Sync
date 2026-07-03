@@ -46,7 +46,38 @@ interface TenantRegistration {
   approvedBy: string | null;
   rejectedAt: string | null;
   rejectedReason: string | null;
+  isLatest: boolean;
+  leaseExpiresAt: string | null;
   createdAt: string;
+}
+
+type ExpiryStatus = "expired" | "expiring_soon" | "active" | null;
+
+function getExpiryStatus(leaseExpiresAt: string | null): ExpiryStatus {
+  if (!leaseExpiresAt) return null;
+  const expires = new Date(leaseExpiresAt);
+  const now = new Date();
+  if (expires < now) return "expired";
+  const thirtyDaysOut = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  if (expires <= thirtyDaysOut) return "expiring_soon";
+  return "active";
+}
+
+function ExpiryBadge({ leaseExpiresAt }: { leaseExpiresAt: string | null }) {
+  const status = getExpiryStatus(leaseExpiresAt);
+  if (!status || status === "active") return null;
+  if (status === "expired") {
+    return (
+      <Badge variant="outline" className="bg-red-100 text-red-700 border-red-200 whitespace-nowrap">
+        Expired
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="bg-amber-100 text-amber-700 border-amber-200 whitespace-nowrap">
+      Expiring Soon
+    </Badge>
+  );
 }
 
 const QUERY_KEY = ["tenant-registrations"];
@@ -101,8 +132,11 @@ function TenantRow({
       className="hover:bg-muted/50 cursor-pointer"
       onClick={() => onSelect(reg)}
     >
-      <TableCell className="font-medium">
-        {reg.firstName} {reg.lastName}
+      <TableCell>
+        <div className="font-medium">{reg.firstName} {reg.lastName}</div>
+        {!reg.isLatest && (
+          <div className="text-xs text-muted-foreground/60 mt-0.5">Superseded</div>
+        )}
       </TableCell>
       <TableCell className="text-sm">{reg.email}</TableCell>
       <TableCell className="text-sm text-muted-foreground">
@@ -117,7 +151,10 @@ function TenantRow({
           : reg.leaseStart || reg.leaseEnd || <span className="text-muted-foreground/50">—</span>}
       </TableCell>
       <TableCell>
-        <StatusBadge status={reg.status} />
+        <div className="flex flex-wrap gap-1">
+          <StatusBadge status={reg.status} />
+          <ExpiryBadge leaseExpiresAt={reg.leaseExpiresAt} />
+        </div>
       </TableCell>
       <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
         {new Date(reg.createdAt).toLocaleDateString(undefined, {
@@ -452,7 +489,7 @@ function TenantDetail({
           </>
         )}
 
-        {(reg.leaseStart || reg.leaseEnd) && (
+        {(reg.leaseStart || reg.leaseEnd || reg.leaseExpiresAt) && (
           <>
             <Separator />
             <div className="space-y-3">
@@ -468,6 +505,19 @@ function TenantDetail({
                   <div>
                     <p className="text-xs text-muted-foreground">End Date</p>
                     <p className="font-medium">{reg.leaseEnd}</p>
+                  </div>
+                )}
+                {reg.leaseExpiresAt && (
+                  <div className="col-span-2">
+                    <p className="text-xs text-muted-foreground">Access Expires</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <p className="font-medium">
+                        {new Date(reg.leaseExpiresAt).toLocaleDateString(undefined, {
+                          year: "numeric", month: "long", day: "numeric",
+                        })}
+                      </p>
+                      <ExpiryBadge leaseExpiresAt={reg.leaseExpiresAt} />
+                    </div>
                   </div>
                 )}
               </div>

@@ -649,8 +649,38 @@ export default function Residents() {
                             Tenant
                           </Badge>
                         )}
+                        {resident.residentType === "tenant" && resident.leaseExpiresAt && (() => {
+                          const exp = new Date(resident.leaseExpiresAt);
+                          const now = new Date();
+                          if (exp < now) {
+                            return (
+                              <Badge variant="outline" className="text-xs py-0 h-5 bg-red-100 text-red-700 border-red-200 hover:bg-red-100">
+                                Expired
+                              </Badge>
+                            );
+                          }
+                          const soon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+                          if (exp <= soon) {
+                            return (
+                              <Badge variant="outline" className="text-xs py-0 h-5 bg-orange-100 text-orange-700 border-orange-200 hover:bg-orange-100">
+                                Expiring Soon
+                              </Badge>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
-                      <div className="text-sm text-muted-foreground">{resident.email}</div>
+                      <div className="text-sm text-muted-foreground">
+                        {resident.email}
+                        {resident.residentType === "tenant" && resident.leaseExpiresAt && (
+                          <span className="ml-2 text-xs">
+                            · Lease expires{" "}
+                            {new Date(resident.leaseExpiresAt).toLocaleDateString(undefined, {
+                              month: "short", day: "numeric", year: "numeric",
+                            })}
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary" className="capitalize">{resident.role}</Badge>

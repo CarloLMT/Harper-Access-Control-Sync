@@ -794,4 +794,106 @@ router.delete("/auth/users/:id", requireStaff, async (req, res): Promise<void> =
   res.status(204).send();
 });
 
+// POST /auth/tenants/renew — public: existing tenant submits a new lease for renewal
+router.post(
+  "/auth/tenants/renew",
+  (req, res, next) => {
+    leaseUpload.single("leaseDocument")(req, res, (err) => {
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "File upload error" });
+        return;
+      }
+      next();
+    });
+  },
+  async (req, res): Promise<void> => {
+    const body = req.body as Record<string, unknown>;
+    const email =
+      typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
+
+    if (!email) {
+      res.status(400).json({ error: "email is required" });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "Invalid email address" });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({
+        error:
+          "Lease document is required — please attach a PDF or image of your new lease agreement",
+      });
+      return;
+    }
+
+    const [resident] = await db
+      .select({
+        id: residentsTable.id,
+        residentType: residentsTable.residentType,
+        archivedAt: residentsTable.archivedAt,
+      })
+      .from(residentsTable)
+      .where(eq(residentsTable.email, email))
+      .limit(1);
+
+    if (!resident) {
+      res
+        .status(404)
+        .json({ error: "No account found with this email address. Please contact the HOA office." });
+      return;
+    }
+    if (resident.residentType !== "tenant") {
+      res
+        .status(400)
+        .json({ error: "This email is not registered as a tenant. Please contact the HOA office." });
+      return;
+    }
+    if (resident.archivedAt) {
+      res.status(400).json({ error: "This account is no longer active. Please contact the HOA office." });
+      return;
+    }
+
+    let leaseDocumentPath: string;
+    let leaseDocumentOriginalName: string;
+
+    try {
+      const result = await uploadLeaseDocument(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname,
+      );
+      leaseDocumentPath = result.storagePath;
+      leaseDocumentOriginalName = result.originalName;
+    } catch (uploadErr) {
+      req.log.error({ err: uploadErr }, "Lease renewal document upload failed");
+      res.status(500).json({ error: "Failed to upload lease document. Please try again." });
+      return;
+    }
+
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .update(tenantRegistrationsTable)
+          .set({ isLatest: false })
+          .where(eq(tenantRegistrationsTable.residentId, resident.id));
+
+        await tx.insert(tenantRegistrationsTable).values({
+          residentId: resident.id,
+          status: "pending_review",
+          leaseDocumentPath,
+          leaseDocumentOriginalName,
+          isLatest: true,
+        });
+      });
+
+      req.log.info({ residentId: resident.id }, "Tenant lease renewal submitted");
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      req.log.error({ err }, "Tenant lease renewal failed");
+      res.status(500).json({ error: "Renewal submission failed. Please try again." });
+    }
+  },
+);
+
 export default router;

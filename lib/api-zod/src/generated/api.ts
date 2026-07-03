@@ -140,6 +140,24 @@ export const RegisterTenantBody = zod
   );
 
 /**
+ * @summary Public tenant lease renewal — submit a new lease document (no auth required)
+ */
+export const RenewTenantLeaseBody = zod
+  .object({
+    email: zod
+      .string()
+      .describe("Email address of the existing tenant account"),
+    leaseDocument: zod
+      .string()
+      .describe(
+        "New lease agreement document (PDF or image, max 10 MB) — multipart file part",
+      ),
+  })
+  .describe(
+    "Submitted as multipart\/form-data. email identifies the existing tenant account. leaseDocument is a required file part (PDF or image ≤ 10 MB).\n",
+  );
+
+/**
  * @summary List all tenant registrations (staff only)
  */
 export const ListTenantRegistrationsQueryParams = zod.object({
@@ -179,6 +197,17 @@ export const ListTenantRegistrationsResponseItem = zod.object({
     .describe("Username of the staff member who approved"),
   rejectedAt: zod.coerce.date().nullish(),
   rejectedReason: zod.string().nullish(),
+  isLatest: zod
+    .boolean()
+    .describe(
+      "True when this is the most recent registration submission for the resident (renewals supersede prior rows)",
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Current lease expiry date from the resident record (stamped on approval)",
+    ),
   createdAt: zod.coerce.date(),
 });
 export const ListTenantRegistrationsResponse = zod.array(
@@ -225,6 +254,17 @@ export const GetTenantRegistrationResponse = zod.object({
     .describe("Username of the staff member who approved"),
   rejectedAt: zod.coerce.date().nullish(),
   rejectedReason: zod.string().nullish(),
+  isLatest: zod
+    .boolean()
+    .describe(
+      "True when this is the most recent registration submission for the resident (renewals supersede prior rows)",
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Current lease expiry date from the resident record (stamped on approval)",
+    ),
   createdAt: zod.coerce.date(),
 });
 
@@ -277,6 +317,17 @@ export const ApproveTenantRegistrationResponse = zod.object({
     .describe("Username of the staff member who approved"),
   rejectedAt: zod.coerce.date().nullish(),
   rejectedReason: zod.string().nullish(),
+  isLatest: zod
+    .boolean()
+    .describe(
+      "True when this is the most recent registration submission for the resident (renewals supersede prior rows)",
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Current lease expiry date from the resident record (stamped on approval)",
+    ),
   createdAt: zod.coerce.date(),
 });
 
@@ -324,6 +375,17 @@ export const RejectTenantRegistrationResponse = zod.object({
     .describe("Username of the staff member who approved"),
   rejectedAt: zod.coerce.date().nullish(),
   rejectedReason: zod.string().nullish(),
+  isLatest: zod
+    .boolean()
+    .describe(
+      "True when this is the most recent registration submission for the resident (renewals supersede prior rows)",
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Current lease expiry date from the resident record (stamped on approval)",
+    ),
   createdAt: zod.coerce.date(),
 });
 
@@ -382,6 +444,17 @@ export const UploadTenantLeaseDocumentResponse = zod.object({
     .describe("Username of the staff member who approved"),
   rejectedAt: zod.coerce.date().nullish(),
   rejectedReason: zod.string().nullish(),
+  isLatest: zod
+    .boolean()
+    .describe(
+      "True when this is the most recent registration submission for the resident (renewals supersede prior rows)",
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Current lease expiry date from the resident record (stamped on approval)",
+    ),
   createdAt: zod.coerce.date(),
 });
 
@@ -461,6 +534,12 @@ export const ListResidentsResponseItem = zod.object({
     .describe(
       'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
     ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -536,6 +615,12 @@ export const GetResidentResponse = zod
       .nullish()
       .describe(
         'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+      ),
+    leaseExpiresAt: zod.coerce
+      .date()
+      .nullish()
+      .describe(
+        "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
       ),
     selfRegistered: zod.boolean().optional(),
     createdAt: zod.coerce.date(),
@@ -663,6 +748,12 @@ export const UpdateResidentResponse = zod.object({
     .describe(
       'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
     ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -728,6 +819,12 @@ export const ArchiveResidentResponse = zod.object({
     .describe(
       'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
     ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
+    ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -770,6 +867,12 @@ export const UnarchiveResidentResponse = zod.object({
     .nullish()
     .describe(
       'Null for regular residents; \"tenant\" for tenants registered via the tenant registration form',
+    ),
+  leaseExpiresAt: zod.coerce
+    .date()
+    .nullish()
+    .describe(
+      "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
     ),
   selfRegistered: zod.boolean().optional(),
   createdAt: zod.coerce.date(),

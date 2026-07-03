@@ -64,6 +64,8 @@ import type {
   RegisterTenant201,
   RegisterTenantBody,
   RejectTenantBody,
+  RenewTenantBody,
+  RenewTenantLease201,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
@@ -1013,6 +1015,95 @@ export const useRegisterTenant = <
   TContext
 > => {
   return useMutation(getRegisterTenantMutationOptions(options));
+};
+
+/**
+ * @summary Public tenant lease renewal — submit a new lease document (no auth required)
+ */
+export const getRenewTenantLeaseUrl = () => {
+  return `/api/auth/tenants/renew`;
+};
+
+export const renewTenantLease = async (
+  renewTenantBody: RenewTenantBody,
+  options?: RequestInit,
+): Promise<RenewTenantLease201> => {
+  const formData = new FormData();
+  formData.append(`email`, renewTenantBody.email);
+  formData.append(`leaseDocument`, renewTenantBody.leaseDocument);
+
+  return customFetch<RenewTenantLease201>(getRenewTenantLeaseUrl(), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getRenewTenantLeaseMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renewTenantLease>>,
+    TError,
+    { data: BodyType<RenewTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof renewTenantLease>>,
+  TError,
+  { data: BodyType<RenewTenantBody> },
+  TContext
+> => {
+  const mutationKey = ["renewTenantLease"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof renewTenantLease>>,
+    { data: BodyType<RenewTenantBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return renewTenantLease(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RenewTenantLeaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof renewTenantLease>>
+>;
+export type RenewTenantLeaseMutationBody = BodyType<RenewTenantBody>;
+export type RenewTenantLeaseMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Public tenant lease renewal — submit a new lease document (no auth required)
+ */
+export const useRenewTenantLease = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renewTenantLease>>,
+    TError,
+    { data: BodyType<RenewTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof renewTenantLease>>,
+  TError,
+  { data: BodyType<RenewTenantBody> },
+  TContext
+> => {
+  return useMutation(getRenewTenantLeaseMutationOptions(options));
 };
 
 /**

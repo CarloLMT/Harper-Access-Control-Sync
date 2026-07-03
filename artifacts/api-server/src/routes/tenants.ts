@@ -42,6 +42,8 @@ const tenantSelectCols = {
   approvedBy: tenantRegistrationsTable.approvedBy,
   rejectedAt: tenantRegistrationsTable.rejectedAt,
   rejectedReason: tenantRegistrationsTable.rejectedReason,
+  isLatest: tenantRegistrationsTable.isLatest,
+  leaseExpiresAt: residentsTable.leaseExpiresAt,
   createdAt: tenantRegistrationsTable.createdAt,
 } as const;
 

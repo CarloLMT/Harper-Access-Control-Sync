@@ -4,6 +4,7 @@ import { startEventPuller } from "./lib/event-puller";
 import { cleanupDuplicatesOnce } from "./lib/cleanup-duplicates";
 import { cleanupDuplicatesPhase2 } from "./lib/cleanup-phase2";
 import { startBackupScheduler } from "./lib/backup";
+import { startLeaseExpiryEnforcer } from "./lib/lease-expiry-enforcer";
 import { syncSiteDefaults } from "./lib/sync-site-defaults";
 
 const rawPort = process.env["PORT"];
@@ -29,6 +30,7 @@ app.listen(port, (err) => {
   logger.info({ port }, "Server listening");
   startEventPuller();
   startBackupScheduler();
+  startLeaseExpiryEnforcer();
   cleanupDuplicatesOnce().catch((e) =>
     logger.error({ err: e }, "cleanup-duplicates: unexpected error")
   );

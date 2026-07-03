@@ -261,6 +261,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/tenants/renew:
+    post:
+      operationId: renewTenantLease
+      tags: [tenants]
+      summary: Public tenant lease renewal — submit a new lease document (no auth required)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/RenewTenantBody"
+      responses:
+        "201":
+          description: Renewal submitted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                required: [ok]
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Tenant not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /tenants:
     get:
       operationId: listTenantRegistrations
@@ -2311,6 +2346,10 @@ components:
           type: ["string", "null"]
           enum: ["tenant", null]
           description: Null for regular residents; "tenant" for tenants registered via the tenant registration form
+        leaseExpiresAt:
+          type: ["string", "null"]
+          format: date-time
+          description: Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease
         selfRegistered:
           type: boolean
         createdAt:
@@ -3558,6 +3597,22 @@ components:
 
     # ─── Tenant schemas ─────────────────────────────────────────────────────────
 
+    RenewTenantBody:
+      type: object
+      description: >
+        Submitted as multipart/form-data. email identifies the existing tenant account.
+        leaseDocument is a required file part (PDF or image ≤ 10 MB).
+      properties:
+        email:
+          type: string
+          description: Email address of the existing tenant account
+        leaseDocument:
+          type: string
+          description: New lease agreement document (PDF or image, max 10 MB) — multipart file part
+      required:
+        - email
+        - leaseDocument
+
     RegisterTenantBody:
       type: object
       description: >
@@ -3674,6 +3729,13 @@ components:
           format: date-time
         rejectedReason:
           type: ["string", "null"]
+        isLatest:
+          type: boolean
+          description: True when this is the most recent registration submission for the resident (renewals supersede prior rows)
+        leaseExpiresAt:
+          type: ["string", "null"]
+          format: date-time
+          description: Current lease expiry date from the resident record (stamped on approval)
         createdAt:
           type: string
           format: date-time
@@ -3686,4 +3748,5 @@ components:
         - email
         - phone
         - status
+        - isLatest
         - createdAt
