@@ -34,15 +34,16 @@ async function notifyExpiringTenants(): Promise<void> {
   const now = new Date();
   const renewalUrl = getRenewalUrl();
 
-  // Windows: 28–32 days out (≈30-day warning) and 5–9 days out (≈7-day warning)
+  // 1-day windows: leases expiring in exactly [N, N+1) days from now.
+  // Keeping the window to 1 day prevents duplicate emails on successive daily runs.
   const windows = [
-    { label: "30-day", days: 30, minMs: 28, maxMs: 32 },
-    { label: "7-day", days: 7, minMs: 5, maxMs: 9 },
+    { label: "30-day", days: 30, minDays: 30, maxDays: 31 },
+    { label: "7-day", days: 7, minDays: 7, maxDays: 8 },
   ];
 
   for (const win of windows) {
-    const from = new Date(now.getTime() + win.minMs * 24 * 60 * 60 * 1000);
-    const to = new Date(now.getTime() + win.maxMs * 24 * 60 * 60 * 1000);
+    const from = new Date(now.getTime() + win.minDays * 24 * 60 * 60 * 1000);
+    const to = new Date(now.getTime() + win.maxDays * 24 * 60 * 60 * 1000);
 
     const expiring = await db
       .select({
@@ -71,9 +72,16 @@ async function notifyExpiringTenants(): Promise<void> {
     );
 
     for (const tenant of expiring) {
+      if (!tenant.email) {
+        logger.warn(
+          { residentId: tenant.id },
+          "lease-expiry-enforcer: skipping pre-expiry email — resident has no email address",
+        );
+        continue;
+      }
       try {
         await sendLeaseExpiringSoonEmail({
-          to: tenant.email!,
+          to: tenant.email,
           name: `${tenant.firstName} ${tenant.lastName}`,
           expiresAt: tenant.leaseExpiresAt!,
           daysUntilExpiry: win.days,

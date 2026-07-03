@@ -167,7 +167,7 @@ router.post("/tenants/:id/approve", requireStaff, async (req, res): Promise<void
       .update(residentsTable)
       .set({
         leaseExpiresAt: leaseEndDate,
-        syncStatus: "not_synced",
+        syncStatus: "pending",
         syncError: null,
       })
       .where(eq(residentsTable.id, reg.residentId));
@@ -219,7 +219,7 @@ router.post("/tenants/:id/reject", requireStaff, async (req, res): Promise<void>
 
     await tx
       .update(residentsTable)
-      .set({ leaseExpiresAt: null, syncStatus: "not_synced", syncError: null })
+      .set({ leaseExpiresAt: null, syncStatus: "pending", syncError: null })
       .where(eq(residentsTable.id, reg.residentId));
   });
 
