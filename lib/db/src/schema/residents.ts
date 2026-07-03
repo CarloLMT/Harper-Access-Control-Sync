@@ -28,6 +28,7 @@ export const residentsTable = pgTable("residents", {
   syncedAt: timestamp("synced_at", { withTimezone: true }),
   residentType: text("resident_type"),
   selfRegistered: boolean("self_registered").notNull().default(false),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

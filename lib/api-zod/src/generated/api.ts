@@ -110,7 +110,7 @@ export const DeletePortalUserParams = zod.object({
 });
 
 /**
- * @summary Public tenant self-registration (no auth required)
+ * @summary Public tenant self-registration with optional lease document upload (no auth required)
  */
 export const RegisterTenantBody = zod.object({
   firstName: zod.string(),
@@ -155,6 +155,21 @@ export const ListTenantRegistrationsResponseItem = zod.object({
   leaseStart: zod.string().nullish(),
   leaseEnd: zod.string().nullish(),
   notes: zod.string().nullish(),
+  status: zod
+    .enum(["pending_review", "approved", "rejected"])
+    .describe("Approval status of the tenant registration"),
+  leaseDocumentPath: zod
+    .string()
+    .nullish()
+    .describe("GCS storage path of the uploaded lease document"),
+  leaseDocumentOriginalName: zod.string().nullish(),
+  approvedAt: zod.coerce.date().nullish(),
+  approvedBy: zod
+    .string()
+    .nullish()
+    .describe("Username of the staff member who approved"),
+  rejectedAt: zod.coerce.date().nullish(),
+  rejectedReason: zod.string().nullish(),
   createdAt: zod.coerce.date(),
 });
 export const ListTenantRegistrationsResponse = zod.array(
@@ -186,7 +201,128 @@ export const GetTenantRegistrationResponse = zod.object({
   leaseStart: zod.string().nullish(),
   leaseEnd: zod.string().nullish(),
   notes: zod.string().nullish(),
+  status: zod
+    .enum(["pending_review", "approved", "rejected"])
+    .describe("Approval status of the tenant registration"),
+  leaseDocumentPath: zod
+    .string()
+    .nullish()
+    .describe("GCS storage path of the uploaded lease document"),
+  leaseDocumentOriginalName: zod.string().nullish(),
+  approvedAt: zod.coerce.date().nullish(),
+  approvedBy: zod
+    .string()
+    .nullish()
+    .describe("Username of the staff member who approved"),
+  rejectedAt: zod.coerce.date().nullish(),
+  rejectedReason: zod.string().nullish(),
   createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Approve a tenant registration (staff only) — sets status to approved and stamps leaseExpiresAt on the resident
+ */
+export const ApproveTenantRegistrationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ApproveTenantRegistrationBody = zod.object({
+  leaseStart: zod.string().describe("Confirmed lease start date (YYYY-MM-DD)"),
+  leaseEnd: zod
+    .string()
+    .describe(
+      "Confirmed lease end date (YYYY-MM-DD) — used to set leaseExpiresAt on the resident",
+    ),
+});
+
+export const ApproveTenantRegistrationResponse = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .nullish()
+    .describe("Rented property address stored on the registration"),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().nullish(),
+  landlordPhone: zod.string().nullish(),
+  landlordEmail: zod.string().nullish(),
+  leaseStart: zod.string().nullish(),
+  leaseEnd: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  status: zod
+    .enum(["pending_review", "approved", "rejected"])
+    .describe("Approval status of the tenant registration"),
+  leaseDocumentPath: zod
+    .string()
+    .nullish()
+    .describe("GCS storage path of the uploaded lease document"),
+  leaseDocumentOriginalName: zod.string().nullish(),
+  approvedAt: zod.coerce.date().nullish(),
+  approvedBy: zod
+    .string()
+    .nullish()
+    .describe("Username of the staff member who approved"),
+  rejectedAt: zod.coerce.date().nullish(),
+  rejectedReason: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Reject a tenant registration (staff only)
+ */
+export const RejectTenantRegistrationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RejectTenantRegistrationBody = zod.object({
+  reason: zod.string().optional().describe("Optional reason for rejection"),
+});
+
+export const RejectTenantRegistrationResponse = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .nullish()
+    .describe("Rented property address stored on the registration"),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().nullish(),
+  landlordPhone: zod.string().nullish(),
+  landlordEmail: zod.string().nullish(),
+  leaseStart: zod.string().nullish(),
+  leaseEnd: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  status: zod
+    .enum(["pending_review", "approved", "rejected"])
+    .describe("Approval status of the tenant registration"),
+  leaseDocumentPath: zod
+    .string()
+    .nullish()
+    .describe("GCS storage path of the uploaded lease document"),
+  leaseDocumentOriginalName: zod.string().nullish(),
+  approvedAt: zod.coerce.date().nullish(),
+  approvedBy: zod
+    .string()
+    .nullish()
+    .describe("Username of the staff member who approved"),
+  rejectedAt: zod.coerce.date().nullish(),
+  rejectedReason: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Download the lease document for a tenant registration (staff only)
+ */
+export const GetTenantLeaseDocumentParams = zod.object({
+  id: zod.coerce.number(),
 });
 
 /**

@@ -298,17 +298,40 @@ export async function syncResidentFull(
     };
   }
 
-  // Skip tenants — they do not sync to UniFi Access hardware
+  // Gate tenants: only allow sync if their lease is approved and not yet expired
   if (resident.residentType === "tenant") {
-    const syncedAt = new Date();
-    return {
-      success: false,
-      residentId,
-      unifiUserId: null,
-      message: "Resident is a tenant — UniFi sync is disabled for tenants",
-      syncedAt,
-      siteResults: [],
-    };
+    const now = new Date();
+    if (!resident.leaseExpiresAt) {
+      const syncedAt = new Date();
+      await db
+        .update(residentsTable)
+        .set({ syncStatus: "error", syncError: "Tenant lease not approved — approve the tenant registration first", syncedAt })
+        .where(eq(residentsTable.id, residentId));
+      return {
+        success: false,
+        residentId,
+        unifiUserId: null,
+        message: "Tenant lease not approved — approve the tenant registration first",
+        syncedAt,
+        siteResults: [],
+      };
+    }
+    if (resident.leaseExpiresAt <= now) {
+      const syncedAt = new Date();
+      const expiredMsg = `Tenant lease expired on ${resident.leaseExpiresAt.toISOString().slice(0, 10)}`;
+      await db
+        .update(residentsTable)
+        .set({ syncStatus: "error", syncError: expiredMsg, syncedAt })
+        .where(eq(residentsTable.id, residentId));
+      return {
+        success: false,
+        residentId,
+        unifiUserId: null,
+        message: expiredMsg,
+        syncedAt,
+        siteResults: [],
+      };
+    }
   }
 
   const allActiveSites = await db

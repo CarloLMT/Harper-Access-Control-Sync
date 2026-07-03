@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { and, eq, ilike, sql } from "drizzle-orm";
+import multer from "multer";
 import { toTitleCase, toLowerEmail } from "../lib/format";
+import { uploadLeaseDocument, isAllowedMimeType } from "../lib/lease-storage";
 import {
   RunSetupBody,
   LoginBody,
@@ -30,6 +32,18 @@ import {
 import { requireAuth, requireStaff } from "../middleware/auth";
 
 const router: IRouter = Router();
+
+const leaseUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (isAllowedMimeType(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only PDF and image files are accepted"));
+    }
+  },
+});
 
 function cookieOpts(maxAge: number) {
   return {
@@ -398,8 +412,19 @@ router.delete("/auth/pool-registrations/:id", requireStaff, async (req, res): Pr
   res.status(204).send();
 });
 
-// POST /auth/tenants/register — public tenant self-registration
-router.post("/auth/tenants/register", async (req, res): Promise<void> => {
+// POST /auth/tenants/register — public tenant self-registration (multipart/form-data)
+router.post(
+  "/auth/tenants/register",
+  (req, res, next) => {
+    leaseUpload.single("leaseDocument")(req, res, (err) => {
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "File upload error" });
+        return;
+      }
+      next();
+    });
+  },
+  async (req, res): Promise<void> => {
   const body = req.body as Record<string, unknown>;
 
   const str = (key: string) =>
@@ -431,6 +456,23 @@ router.post("/auth/tenants/register", async (req, res): Promise<void> => {
     return;
   }
 
+  let leaseDocumentPath: string | null = null;
+  let leaseDocumentOriginalName: string | null = null;
+
+  if (req.file) {
+    try {
+      const result = await uploadLeaseDocument(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname,
+      );
+      leaseDocumentPath = result.storagePath;
+      leaseDocumentOriginalName = result.originalName;
+    } catch (uploadErr) {
+      req.log.warn({ err: uploadErr }, "Lease document upload failed (non-fatal) — registration will continue without document");
+    }
+  }
+
   try {
     await db.transaction(async (tx) => {
       const [resident] = await tx
@@ -459,6 +501,9 @@ router.post("/auth/tenants/register", async (req, res): Promise<void> => {
         leaseStart: str("leaseStart") || null,
         leaseEnd: str("leaseEnd") || null,
         notes: str("notes") || null,
+        status: "pending_review",
+        leaseDocumentPath,
+        leaseDocumentOriginalName,
       });
 
       req.log.info({ residentId: resident!.id }, "Tenant self-registration submitted");

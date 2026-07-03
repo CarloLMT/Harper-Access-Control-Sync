@@ -236,11 +236,11 @@ paths:
     post:
       operationId: registerTenant
       tags: [tenants]
-      summary: Public tenant self-registration (no auth required)
+      summary: Public tenant self-registration with optional lease document upload (no auth required)
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: "#/components/schemas/RegisterTenantBody"
       responses:
@@ -301,6 +301,106 @@ paths:
                 $ref: "#/components/schemas/TenantRegistration"
         "404":
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tenants/{id}/approve:
+    post:
+      operationId: approveTenantRegistration
+      tags: [tenants]
+      summary: Approve a tenant registration (staff only) — sets status to approved and stamps leaseExpiresAt on the resident
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveTenantBody"
+      responses:
+        "200":
+          description: Registration approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tenants/{id}/reject:
+    post:
+      operationId: rejectTenantRegistration
+      tags: [tenants]
+      summary: Reject a tenant registration (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectTenantBody"
+      responses:
+        "200":
+          description: Registration rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tenants/{id}/lease-document:
+    get:
+      operationId: getTenantLeaseDocument
+      tags: [tenants]
+      summary: Download the lease document for a tenant registration (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lease document binary stream
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found or no document uploaded
           content:
             application/json:
               schema:
@@ -3453,6 +3553,26 @@ components:
         - email
         - phone
 
+    ApproveTenantBody:
+      type: object
+      properties:
+        leaseStart:
+          type: string
+          description: Confirmed lease start date (YYYY-MM-DD)
+        leaseEnd:
+          type: string
+          description: Confirmed lease end date (YYYY-MM-DD) — used to set leaseExpiresAt on the resident
+      required:
+        - leaseStart
+        - leaseEnd
+
+    RejectTenantBody:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Optional reason for rejection
+
     TenantRegistration:
       type: object
       properties:
@@ -3486,6 +3606,26 @@ components:
           type: ["string", "null"]
         notes:
           type: ["string", "null"]
+        status:
+          type: string
+          enum: [pending_review, approved, rejected]
+          description: Approval status of the tenant registration
+        leaseDocumentPath:
+          type: ["string", "null"]
+          description: GCS storage path of the uploaded lease document
+        leaseDocumentOriginalName:
+          type: ["string", "null"]
+        approvedAt:
+          type: ["string", "null"]
+          format: date-time
+        approvedBy:
+          type: ["string", "null"]
+          description: Username of the staff member who approved
+        rejectedAt:
+          type: ["string", "null"]
+          format: date-time
+        rejectedReason:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
@@ -3497,4 +3637,5 @@ components:
         - address
         - email
         - phone
+        - status
         - createdAt

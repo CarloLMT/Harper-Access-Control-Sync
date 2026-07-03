@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -12,10 +14,15 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from "@/components/ui/sheet";
 import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import {
   Home, Search,
   Mail, Phone, MapPin, User, Calendar, Building2,
+  CheckCircle2, XCircle, FileText, ExternalLink,
+  Clock,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 interface TenantRegistration {
   id: number;
@@ -32,10 +39,41 @@ interface TenantRegistration {
   leaseStart: string | null;
   leaseEnd: string | null;
   notes: string | null;
+  status: "pending_review" | "approved" | "rejected";
+  leaseDocumentPath: string | null;
+  leaseDocumentOriginalName: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  rejectedAt: string | null;
+  rejectedReason: string | null;
   createdAt: string;
 }
 
 const QUERY_KEY = ["tenant-registrations"];
+
+const STATUS_CONFIG = {
+  pending_review: {
+    label: "Pending Review",
+    className: "bg-amber-100 text-amber-700 border-amber-200",
+  },
+  approved: {
+    label: "Approved",
+    className: "bg-green-100 text-green-700 border-green-200",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-red-100 text-red-700 border-red-200",
+  },
+} as const;
+
+function StatusBadge({ status }: { status: TenantRegistration["status"] }) {
+  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending_review;
+  return (
+    <Badge variant="outline" className={cfg.className}>
+      {cfg.label}
+    </Badge>
+  );
+}
 
 function useTenantRegistrations(search: string) {
   return useQuery<TenantRegistration[]>({
@@ -78,6 +116,9 @@ function TenantRow({
           ? `${reg.leaseStart} – ${reg.leaseEnd}`
           : reg.leaseStart || reg.leaseEnd || <span className="text-muted-foreground/50">—</span>}
       </TableCell>
+      <TableCell>
+        <StatusBadge status={reg.status} />
+      </TableCell>
       <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
         {new Date(reg.createdAt).toLocaleDateString(undefined, {
           year: "numeric", month: "short", day: "numeric",
@@ -87,14 +128,183 @@ function TenantRow({
   );
 }
 
-function TenantDetail({ reg }: { reg: TenantRegistration }) {
+function ApproveDialog({
+  reg,
+  onClose,
+}: {
+  reg: TenantRegistration;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [leaseStart, setLeaseStart] = useState(reg.leaseStart ?? "");
+  const [leaseEnd, setLeaseEnd] = useState(reg.leaseEnd ?? "");
+  const [err, setErr] = useState("");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/tenants/${reg.id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ leaseStart, leaseEnd }),
+      });
+      if (!res.ok) {
+        const data = await res.json() as { error?: string };
+        throw new Error(data.error ?? "Approval failed");
+      }
+      return res.json() as Promise<TenantRegistration>;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      onClose();
+    },
+    onError: (e: Error) => setErr(e.message),
+  });
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Approve Tenant Registration</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-sm text-muted-foreground">
+            Confirm the verified lease dates for{" "}
+            <span className="font-medium text-foreground">{reg.firstName} {reg.lastName}</span>.
+            The tenant will be granted access once the lease is active and a sync is triggered.
+          </p>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="approveLeaseStart">Lease Start Date <span className="text-destructive">*</span></Label>
+              <Input
+                id="approveLeaseStart"
+                type="date"
+                value={leaseStart}
+                onChange={(e) => setLeaseStart(e.target.value)}
+                className="h-9"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="approveLeaseEnd">Lease End Date <span className="text-destructive">*</span></Label>
+              <Input
+                id="approveLeaseEnd"
+                type="date"
+                value={leaseEnd}
+                onChange={(e) => setLeaseEnd(e.target.value)}
+                className="h-9"
+              />
+            </div>
+          </div>
+          {err && (
+            <p className="text-sm text-destructive">{err}</p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending || !leaseStart || !leaseEnd}
+            className="bg-green-600 hover:bg-green-700 text-white"
+          >
+            {mutation.isPending ? "Approving…" : "Approve"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RejectDialog({
+  reg,
+  onClose,
+}: {
+  reg: TenantRegistration;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState("");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/tenants/${reg.id}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ reason: reason.trim() || undefined }),
+      });
+      if (!res.ok) {
+        const data = await res.json() as { error?: string };
+        throw new Error(data.error ?? "Rejection failed");
+      }
+      return res.json() as Promise<TenantRegistration>;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      onClose();
+    },
+    onError: (e: Error) => setErr(e.message),
+  });
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reject Tenant Registration</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-sm text-muted-foreground">
+            Reject the registration for{" "}
+            <span className="font-medium text-foreground">{reg.firstName} {reg.lastName}</span>.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="rejectReason">Reason <span className="text-muted-foreground font-normal text-xs">(optional)</span></Label>
+            <textarea
+              id="rejectReason"
+              placeholder="e.g. Unable to verify lease document…"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
+            />
+          </div>
+          {err && (
+            <p className="text-sm text-destructive">{err}</p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? "Rejecting…" : "Reject"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TenantDetail({
+  reg,
+  onApprove,
+  onReject,
+}: {
+  reg: TenantRegistration;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
         <div className="flex items-center justify-between">
-          <Badge variant="outline" className="bg-amber-100 text-amber-700 border-amber-200">
-            Tenant
-          </Badge>
+          <StatusBadge status={reg.status} />
           <span className="text-xs text-muted-foreground flex items-center gap-1">
             <Calendar className="h-3.5 w-3.5" />
             Submitted {new Date(reg.createdAt).toLocaleDateString(undefined, {
@@ -102,6 +312,85 @@ function TenantDetail({ reg }: { reg: TenantRegistration }) {
             })}
           </span>
         </div>
+
+        {reg.status === "pending_review" && (
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              onClick={onApprove}
+              className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+            >
+              <CheckCircle2 className="h-4 w-4 mr-1.5" />
+              Approve
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={onReject}
+              className="flex-1"
+            >
+              <XCircle className="h-4 w-4 mr-1.5" />
+              Reject
+            </Button>
+          </div>
+        )}
+
+        {reg.status === "approved" && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-700 space-y-1">
+            <p className="font-medium flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4" />
+              Approved
+            </p>
+            {reg.approvedBy && (
+              <p className="text-xs">By {reg.approvedBy}{reg.approvedAt ? ` on ${new Date(reg.approvedAt).toLocaleDateString()}` : ""}</p>
+            )}
+            <div className="flex gap-2 mt-2">
+              <Button size="sm" variant="outline" onClick={onApprove} className="flex-1 text-xs h-7">
+                Change Dates
+              </Button>
+              <Button size="sm" variant="outline" onClick={onReject} className="flex-1 text-xs h-7 text-destructive border-destructive/30 hover:bg-destructive/5">
+                Revoke
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {reg.status === "rejected" && (
+          <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 space-y-1">
+            <p className="font-medium flex items-center gap-1.5">
+              <XCircle className="h-4 w-4" />
+              Rejected
+            </p>
+            {reg.rejectedAt && (
+              <p className="text-xs">On {new Date(reg.rejectedAt).toLocaleDateString()}</p>
+            )}
+            {reg.rejectedReason && (
+              <p className="text-xs mt-1 text-red-600">{reg.rejectedReason}</p>
+            )}
+            <Button size="sm" variant="outline" onClick={onApprove} className="mt-2 text-xs h-7 w-full text-green-700 border-green-300 hover:bg-green-50">
+              <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+              Approve Instead
+            </Button>
+          </div>
+        )}
+
+        {reg.leaseDocumentPath && (
+          <div>
+            <a
+              href={`/api/tenants/${reg.id}/lease-document`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            >
+              <FileText className="h-4 w-4" />
+              View Lease Document
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            {reg.leaseDocumentOriginalName && (
+              <p className="text-xs text-muted-foreground mt-0.5">{reg.leaseDocumentOriginalName}</p>
+            )}
+          </div>
+        )}
 
         <Separator />
 
@@ -204,6 +493,8 @@ export default function TenantsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selected, setSelected] = useState<TenantRegistration | null>(null);
+  const [approveTarget, setApproveTarget] = useState<TenantRegistration | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<TenantRegistration | null>(null);
 
   const { data, isLoading } = useTenantRegistrations(debouncedSearch);
 
@@ -217,6 +508,19 @@ export default function TenantsPage() {
   }
 
   const total = data?.length ?? 0;
+  const pendingCount = data?.filter((r) => r.status === "pending_review").length ?? 0;
+  const approvedCount = data?.filter((r) => r.status === "approved").length ?? 0;
+  const rejectedCount = data?.filter((r) => r.status === "rejected").length ?? 0;
+
+  function openApprove(reg: TenantRegistration) {
+    setApproveTarget(reg);
+    setSelected(null);
+  }
+
+  function openReject(reg: TenantRegistration) {
+    setRejectTarget(reg);
+    setSelected(null);
+  }
 
   return (
     <Layout>
@@ -233,14 +537,44 @@ export default function TenantsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total Tenants</CardDescription>
+              <CardDescription>Total</CardDescription>
               <CardTitle className="text-3xl">{isLoading ? "—" : total}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-muted-foreground">All submitted tenant registrations</p>
+              <p className="text-xs text-muted-foreground">All registrations</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Pending Review</CardDescription>
+              <CardTitle className="text-3xl text-amber-600">{isLoading ? "—" : pendingCount}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Clock className="h-3 w-3" />
+                Awaiting approval
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Approved</CardDescription>
+              <CardTitle className="text-3xl text-green-600">{isLoading ? "—" : approvedCount}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground">Active tenants</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Rejected</CardDescription>
+              <CardTitle className="text-3xl text-red-600">{isLoading ? "—" : rejectedCount}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground">Denied registrations</p>
             </CardContent>
           </Card>
         </div>
@@ -268,6 +602,7 @@ export default function TenantsPage() {
                   <TableHead>Property Address</TableHead>
                   <TableHead>Landlord</TableHead>
                   <TableHead>Lease</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead>Submitted</TableHead>
                 </TableRow>
               </TableHeader>
@@ -275,14 +610,14 @@ export default function TenantsPage() {
                 {isLoading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}>
-                      {Array.from({ length: 6 }).map((__, j) => (
+                      {Array.from({ length: 7 }).map((__, j) => (
                         <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                       ))}
                     </TableRow>
                   ))
                 ) : !data || data.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
+                    <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
                       {debouncedSearch ? "No registrations match your search." : "No tenant registrations yet."}
                     </TableCell>
                   </TableRow>
@@ -308,9 +643,29 @@ export default function TenantsPage() {
               {selected ? `${selected.firstName} ${selected.lastName}` : "Tenant Detail"}
             </SheetTitle>
           </SheetHeader>
-          {selected && <TenantDetail reg={selected} />}
+          {selected && (
+            <TenantDetail
+              reg={selected}
+              onApprove={() => openApprove(selected)}
+              onReject={() => openReject(selected)}
+            />
+          )}
         </SheetContent>
       </Sheet>
+
+      {approveTarget && (
+        <ApproveDialog
+          reg={approveTarget}
+          onClose={() => setApproveTarget(null)}
+        />
+      )}
+
+      {rejectTarget && (
+        <RejectDialog
+          reg={rejectTarget}
+          onClose={() => setRejectTarget(null)}
+        />
+      )}
     </Layout>
   );
 }

@@ -15,6 +15,13 @@ export const tenantRegistrationsTable = pgTable("tenant_registrations", {
   leaseStart: text("lease_start"),
   leaseEnd: text("lease_end"),
   notes: text("notes"),
+  status: text("status").notNull().default("pending_review"),
+  leaseDocumentPath: text("lease_document_path"),
+  leaseDocumentOriginalName: text("lease_document_original_name"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: text("approved_by"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedReason: text("rejected_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

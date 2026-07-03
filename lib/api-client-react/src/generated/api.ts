@@ -21,6 +21,7 @@ import type {
   AccessPolicy,
   ActivityLog,
   AnomalyReport,
+  ApproveTenantBody,
   AssignAccessPolicyBody,
   AuditLogPage,
   AuthUser,
@@ -62,6 +63,7 @@ import type {
   PullFromUnifiResult,
   RegisterTenant201,
   RegisterTenantBody,
+  RejectTenantBody,
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
@@ -899,7 +901,7 @@ export const useDeletePortalUser = <
 };
 
 /**
- * @summary Public tenant self-registration (no auth required)
+ * @summary Public tenant self-registration with optional lease document upload (no auth required)
  */
 export const getRegisterTenantUrl = () => {
   return `/api/auth/tenants/register`;
@@ -909,11 +911,38 @@ export const registerTenant = async (
   registerTenantBody: RegisterTenantBody,
   options?: RequestInit,
 ): Promise<RegisterTenant201> => {
+  const formData = new FormData();
+  formData.append(`firstName`, registerTenantBody.firstName);
+  formData.append(`lastName`, registerTenantBody.lastName);
+  formData.append(`address`, registerTenantBody.address);
+  if (registerTenantBody.propertyAddress !== undefined) {
+    formData.append(`propertyAddress`, registerTenantBody.propertyAddress);
+  }
+  formData.append(`email`, registerTenantBody.email);
+  formData.append(`phone`, registerTenantBody.phone);
+  if (registerTenantBody.landlordName !== undefined) {
+    formData.append(`landlordName`, registerTenantBody.landlordName);
+  }
+  if (registerTenantBody.landlordPhone !== undefined) {
+    formData.append(`landlordPhone`, registerTenantBody.landlordPhone);
+  }
+  if (registerTenantBody.landlordEmail !== undefined) {
+    formData.append(`landlordEmail`, registerTenantBody.landlordEmail);
+  }
+  if (registerTenantBody.leaseStart !== undefined) {
+    formData.append(`leaseStart`, registerTenantBody.leaseStart);
+  }
+  if (registerTenantBody.leaseEnd !== undefined) {
+    formData.append(`leaseEnd`, registerTenantBody.leaseEnd);
+  }
+  if (registerTenantBody.notes !== undefined) {
+    formData.append(`notes`, registerTenantBody.notes);
+  }
+
   return customFetch<RegisterTenant201>(getRegisterTenantUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(registerTenantBody),
+    body: formData,
   });
 };
 
@@ -962,7 +991,7 @@ export type RegisterTenantMutationBody = BodyType<RegisterTenantBody>;
 export type RegisterTenantMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Public tenant self-registration (no auth required)
+ * @summary Public tenant self-registration with optional lease document upload (no auth required)
  */
 export const useRegisterTenant = <
   TError = ErrorType<ErrorResponse>,
@@ -1167,6 +1196,268 @@ export function useGetTenantRegistration<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetTenantRegistrationQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Approve a tenant registration (staff only) — sets status to approved and stamps leaseExpiresAt on the resident
+ */
+export const getApproveTenantRegistrationUrl = (id: number) => {
+  return `/api/tenants/${id}/approve`;
+};
+
+export const approveTenantRegistration = async (
+  id: number,
+  approveTenantBody: ApproveTenantBody,
+  options?: RequestInit,
+): Promise<TenantRegistration> => {
+  return customFetch<TenantRegistration>(getApproveTenantRegistrationUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(approveTenantBody),
+  });
+};
+
+export const getApproveTenantRegistrationMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveTenantRegistration>>,
+    TError,
+    { id: number; data: BodyType<ApproveTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveTenantRegistration>>,
+  TError,
+  { id: number; data: BodyType<ApproveTenantBody> },
+  TContext
+> => {
+  const mutationKey = ["approveTenantRegistration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveTenantRegistration>>,
+    { id: number; data: BodyType<ApproveTenantBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return approveTenantRegistration(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveTenantRegistrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof approveTenantRegistration>>
+>;
+export type ApproveTenantRegistrationMutationBody = BodyType<ApproveTenantBody>;
+export type ApproveTenantRegistrationMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Approve a tenant registration (staff only) — sets status to approved and stamps leaseExpiresAt on the resident
+ */
+export const useApproveTenantRegistration = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveTenantRegistration>>,
+    TError,
+    { id: number; data: BodyType<ApproveTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof approveTenantRegistration>>,
+  TError,
+  { id: number; data: BodyType<ApproveTenantBody> },
+  TContext
+> => {
+  return useMutation(getApproveTenantRegistrationMutationOptions(options));
+};
+
+/**
+ * @summary Reject a tenant registration (staff only)
+ */
+export const getRejectTenantRegistrationUrl = (id: number) => {
+  return `/api/tenants/${id}/reject`;
+};
+
+export const rejectTenantRegistration = async (
+  id: number,
+  rejectTenantBody: RejectTenantBody,
+  options?: RequestInit,
+): Promise<TenantRegistration> => {
+  return customFetch<TenantRegistration>(getRejectTenantRegistrationUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(rejectTenantBody),
+  });
+};
+
+export const getRejectTenantRegistrationMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof rejectTenantRegistration>>,
+    TError,
+    { id: number; data: BodyType<RejectTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof rejectTenantRegistration>>,
+  TError,
+  { id: number; data: BodyType<RejectTenantBody> },
+  TContext
+> => {
+  const mutationKey = ["rejectTenantRegistration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof rejectTenantRegistration>>,
+    { id: number; data: BodyType<RejectTenantBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return rejectTenantRegistration(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RejectTenantRegistrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof rejectTenantRegistration>>
+>;
+export type RejectTenantRegistrationMutationBody = BodyType<RejectTenantBody>;
+export type RejectTenantRegistrationMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Reject a tenant registration (staff only)
+ */
+export const useRejectTenantRegistration = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof rejectTenantRegistration>>,
+    TError,
+    { id: number; data: BodyType<RejectTenantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof rejectTenantRegistration>>,
+  TError,
+  { id: number; data: BodyType<RejectTenantBody> },
+  TContext
+> => {
+  return useMutation(getRejectTenantRegistrationMutationOptions(options));
+};
+
+/**
+ * @summary Download the lease document for a tenant registration (staff only)
+ */
+export const getGetTenantLeaseDocumentUrl = (id: number) => {
+  return `/api/tenants/${id}/lease-document`;
+};
+
+export const getTenantLeaseDocument = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getGetTenantLeaseDocumentUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTenantLeaseDocumentQueryKey = (id: number) => {
+  return [`/api/tenants/${id}/lease-document`] as const;
+};
+
+export const getGetTenantLeaseDocumentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTenantLeaseDocument>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTenantLeaseDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTenantLeaseDocumentQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTenantLeaseDocument>>
+  > = ({ signal }) => getTenantLeaseDocument(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTenantLeaseDocument>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTenantLeaseDocumentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTenantLeaseDocument>>
+>;
+export type GetTenantLeaseDocumentQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Download the lease document for a tenant registration (staff only)
+ */
+
+export function useGetTenantLeaseDocument<
+  TData = Awaited<ReturnType<typeof getTenantLeaseDocument>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTenantLeaseDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTenantLeaseDocumentQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

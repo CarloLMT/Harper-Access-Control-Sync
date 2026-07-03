@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { eq, ilike, sql } from "drizzle-orm";
 import { db, tenantRegistrationsTable, residentsTable } from "@workspace/db";
+import { requireStaff } from "../middleware/auth";
+import { downloadLeaseDocument } from "../lib/lease-storage";
 
 const router: IRouter = Router();
 
@@ -19,11 +21,18 @@ const tenantSelectCols = {
   leaseStart: tenantRegistrationsTable.leaseStart,
   leaseEnd: tenantRegistrationsTable.leaseEnd,
   notes: tenantRegistrationsTable.notes,
+  status: tenantRegistrationsTable.status,
+  leaseDocumentPath: tenantRegistrationsTable.leaseDocumentPath,
+  leaseDocumentOriginalName: tenantRegistrationsTable.leaseDocumentOriginalName,
+  approvedAt: tenantRegistrationsTable.approvedAt,
+  approvedBy: tenantRegistrationsTable.approvedBy,
+  rejectedAt: tenantRegistrationsTable.rejectedAt,
+  rejectedReason: tenantRegistrationsTable.rejectedReason,
   createdAt: tenantRegistrationsTable.createdAt,
 } as const;
 
 // GET /tenants — list all tenant registrations
-router.get("/tenants", async (req, res): Promise<void> => {
+router.get("/tenants", requireStaff, async (req, res): Promise<void> => {
   const search = typeof req.query["search"] === "string" ? req.query["search"].trim() : "";
 
   const rows = await db
@@ -44,7 +53,7 @@ router.get("/tenants", async (req, res): Promise<void> => {
 });
 
 // GET /tenants/:id — get a single tenant registration
-router.get("/tenants/:id", async (req, res): Promise<void> => {
+router.get("/tenants/:id", requireStaff, async (req, res): Promise<void> => {
   const id = Number(req.params["id"]);
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid registration ID" });
@@ -63,6 +72,165 @@ router.get("/tenants/:id", async (req, res): Promise<void> => {
   }
 
   res.json(row);
+});
+
+// POST /tenants/:id/approve — staff: approve a tenant registration
+router.post("/tenants/:id/approve", requireStaff, async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid registration ID" });
+    return;
+  }
+
+  const body = req.body as Record<string, unknown>;
+  const leaseStart = typeof body["leaseStart"] === "string" ? body["leaseStart"].trim() : "";
+  const leaseEnd = typeof body["leaseEnd"] === "string" ? body["leaseEnd"].trim() : "";
+
+  if (!leaseStart || !leaseEnd) {
+    res.status(400).json({ error: "leaseStart and leaseEnd are required" });
+    return;
+  }
+
+  const leaseEndDate = new Date(leaseEnd);
+  if (isNaN(leaseEndDate.getTime())) {
+    res.status(400).json({ error: "leaseEnd is not a valid date" });
+    return;
+  }
+
+  const [reg] = await db
+    .select({ id: tenantRegistrationsTable.id, residentId: tenantRegistrationsTable.residentId })
+    .from(tenantRegistrationsTable)
+    .where(eq(tenantRegistrationsTable.id, id));
+
+  if (!reg) {
+    res.status(404).json({ error: "Registration not found" });
+    return;
+  }
+
+  const approvedBy = req.authUser?.username ?? "staff";
+  const approvedAt = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(tenantRegistrationsTable)
+      .set({
+        status: "approved",
+        leaseStart,
+        leaseEnd,
+        approvedAt,
+        approvedBy,
+        rejectedAt: null,
+        rejectedReason: null,
+      })
+      .where(eq(tenantRegistrationsTable.id, id));
+
+    await tx
+      .update(residentsTable)
+      .set({
+        leaseExpiresAt: leaseEndDate,
+        syncStatus: "not_synced",
+        syncError: null,
+      })
+      .where(eq(residentsTable.id, reg.residentId));
+  });
+
+  req.log.info({ registrationId: id, residentId: reg.residentId, leaseEnd }, "Tenant registration approved");
+
+  const [updated] = await db
+    .select(tenantSelectCols)
+    .from(tenantRegistrationsTable)
+    .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
+    .where(eq(tenantRegistrationsTable.id, id));
+
+  res.json(updated);
+});
+
+// POST /tenants/:id/reject — staff: reject a tenant registration
+router.post("/tenants/:id/reject", requireStaff, async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid registration ID" });
+    return;
+  }
+
+  const [reg] = await db
+    .select({ id: tenantRegistrationsTable.id, residentId: tenantRegistrationsTable.residentId })
+    .from(tenantRegistrationsTable)
+    .where(eq(tenantRegistrationsTable.id, id));
+
+  if (!reg) {
+    res.status(404).json({ error: "Registration not found" });
+    return;
+  }
+
+  const body = req.body as Record<string, unknown>;
+  const reason = typeof body["reason"] === "string" ? body["reason"].trim() : null;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(tenantRegistrationsTable)
+      .set({
+        status: "rejected",
+        rejectedAt: new Date(),
+        rejectedReason: reason || null,
+        approvedAt: null,
+        approvedBy: null,
+      })
+      .where(eq(tenantRegistrationsTable.id, id));
+
+    await tx
+      .update(residentsTable)
+      .set({ leaseExpiresAt: null, syncStatus: "not_synced", syncError: null })
+      .where(eq(residentsTable.id, reg.residentId));
+  });
+
+  req.log.info({ registrationId: id, residentId: reg.residentId, reason }, "Tenant registration rejected");
+
+  const [updated] = await db
+    .select(tenantSelectCols)
+    .from(tenantRegistrationsTable)
+    .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
+    .where(eq(tenantRegistrationsTable.id, id));
+
+  res.json(updated);
+});
+
+// GET /tenants/:id/lease-document — staff: stream the uploaded lease document
+router.get("/tenants/:id/lease-document", requireStaff, async (req, res): Promise<void> => {
+  const id = Number(req.params["id"]);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid registration ID" });
+    return;
+  }
+
+  const [reg] = await db
+    .select({
+      leaseDocumentPath: tenantRegistrationsTable.leaseDocumentPath,
+      leaseDocumentOriginalName: tenantRegistrationsTable.leaseDocumentOriginalName,
+    })
+    .from(tenantRegistrationsTable)
+    .where(eq(tenantRegistrationsTable.id, id));
+
+  if (!reg) {
+    res.status(404).json({ error: "Registration not found" });
+    return;
+  }
+
+  if (!reg.leaseDocumentPath) {
+    res.status(404).json({ error: "No lease document uploaded for this registration" });
+    return;
+  }
+
+  try {
+    const { stream, contentType, originalName } = await downloadLeaseDocument(reg.leaseDocumentPath);
+    const displayName = reg.leaseDocumentOriginalName ?? originalName;
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Disposition", `inline; filename="${displayName}"`);
+    stream.pipe(res);
+  } catch (err) {
+    req.log.error({ err, registrationId: id }, "Failed to stream lease document");
+    res.status(404).json({ error: "Lease document not found or unavailable" });
+  }
 });
 
 export default router;

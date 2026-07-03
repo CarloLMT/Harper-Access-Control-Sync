@@ -1013,6 +1013,30 @@ export interface RegisterTenantBody {
   notes?: string;
 }
 
+export interface ApproveTenantBody {
+  /** Confirmed lease start date (YYYY-MM-DD) */
+  leaseStart: string;
+  /** Confirmed lease end date (YYYY-MM-DD) — used to set leaseExpiresAt on the resident */
+  leaseEnd: string;
+}
+
+export interface RejectTenantBody {
+  /** Optional reason for rejection */
+  reason?: string;
+}
+
+/**
+ * Approval status of the tenant registration
+ */
+export type TenantRegistrationStatus =
+  (typeof TenantRegistrationStatus)[keyof typeof TenantRegistrationStatus];
+
+export const TenantRegistrationStatus = {
+  pending_review: "pending_review",
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
 export interface TenantRegistration {
   id: number;
   residentId: number;
@@ -1039,6 +1063,26 @@ export interface TenantRegistration {
   leaseEnd?: string | null;
   /** @nullable */
   notes?: string | null;
+  /** Approval status of the tenant registration */
+  status: TenantRegistrationStatus;
+  /**
+   * GCS storage path of the uploaded lease document
+   * @nullable
+   */
+  leaseDocumentPath?: string | null;
+  /** @nullable */
+  leaseDocumentOriginalName?: string | null;
+  /** @nullable */
+  approvedAt?: string | null;
+  /**
+   * Username of the staff member who approved
+   * @nullable
+   */
+  approvedBy?: string | null;
+  /** @nullable */
+  rejectedAt?: string | null;
+  /** @nullable */
+  rejectedReason?: string | null;
   createdAt: string;
 }
 
