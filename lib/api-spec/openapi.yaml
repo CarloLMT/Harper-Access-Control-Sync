@@ -236,7 +236,7 @@ paths:
     post:
       operationId: registerTenant
       tags: [tenants]
-      summary: Public tenant self-registration with optional lease document upload (no auth required)
+      summary: Public tenant self-registration with required lease document upload (no auth required)
       requestBody:
         required: true
         content:
@@ -401,6 +401,47 @@ paths:
                 format: binary
         "404":
           description: Not found or no document uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: uploadTenantLeaseDocument
+      tags: [tenants]
+      summary: Upload or replace the lease document for a tenant registration (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                leaseDocument:
+                  type: string
+                  description: Lease agreement document (PDF or image, max 10 MB) — multipart file part
+              required:
+                - leaseDocument
+      responses:
+        "200":
+          description: Document uploaded; returns updated registration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantRegistration"
+        "400":
+          description: Validation error or missing file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Registration not found
           content:
             application/json:
               schema:
@@ -3519,6 +3560,9 @@ components:
 
     RegisterTenantBody:
       type: object
+      description: >
+        Submitted as multipart/form-data. All text fields are plain string parts.
+        leaseDocument is a required file part (PDF or image ≤ 10 MB).
       properties:
         firstName:
           type: string
@@ -3546,12 +3590,16 @@ components:
           type: string
         notes:
           type: string
+        leaseDocument:
+          type: string
+          description: Required lease agreement document (PDF or image, max 10 MB) — multipart file part
       required:
         - firstName
         - lastName
         - address
         - email
         - phone
+        - leaseDocument
 
     ApproveTenantBody:
       type: object

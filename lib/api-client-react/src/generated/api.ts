@@ -92,6 +92,7 @@ import type {
   UpdateTicketBody,
   UpdateUnifiSiteBody,
   UpdateVehicleBody,
+  UploadTenantLeaseDocumentBody,
   Vehicle,
 } from "./api.schemas";
 
@@ -901,7 +902,7 @@ export const useDeletePortalUser = <
 };
 
 /**
- * @summary Public tenant self-registration with optional lease document upload (no auth required)
+ * @summary Public tenant self-registration with required lease document upload (no auth required)
  */
 export const getRegisterTenantUrl = () => {
   return `/api/auth/tenants/register`;
@@ -938,6 +939,7 @@ export const registerTenant = async (
   if (registerTenantBody.notes !== undefined) {
     formData.append(`notes`, registerTenantBody.notes);
   }
+  formData.append(`leaseDocument`, registerTenantBody.leaseDocument);
 
   return customFetch<RegisterTenant201>(getRegisterTenantUrl(), {
     ...options,
@@ -991,7 +993,7 @@ export type RegisterTenantMutationBody = BodyType<RegisterTenantBody>;
 export type RegisterTenantMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Public tenant self-registration with optional lease document upload (no auth required)
+ * @summary Public tenant self-registration with required lease document upload (no auth required)
  */
 export const useRegisterTenant = <
   TError = ErrorType<ErrorResponse>,
@@ -1465,6 +1467,96 @@ export function useGetTenantLeaseDocument<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Upload or replace the lease document for a tenant registration (staff only)
+ */
+export const getUploadTenantLeaseDocumentUrl = (id: number) => {
+  return `/api/tenants/${id}/lease-document`;
+};
+
+export const uploadTenantLeaseDocument = async (
+  id: number,
+  uploadTenantLeaseDocumentBody: UploadTenantLeaseDocumentBody,
+  options?: RequestInit,
+): Promise<TenantRegistration> => {
+  const formData = new FormData();
+  formData.append(`leaseDocument`, uploadTenantLeaseDocumentBody.leaseDocument);
+
+  return customFetch<TenantRegistration>(getUploadTenantLeaseDocumentUrl(id), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getUploadTenantLeaseDocumentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadTenantLeaseDocument>>,
+    TError,
+    { id: number; data: BodyType<UploadTenantLeaseDocumentBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadTenantLeaseDocument>>,
+  TError,
+  { id: number; data: BodyType<UploadTenantLeaseDocumentBody> },
+  TContext
+> => {
+  const mutationKey = ["uploadTenantLeaseDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadTenantLeaseDocument>>,
+    { id: number; data: BodyType<UploadTenantLeaseDocumentBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return uploadTenantLeaseDocument(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadTenantLeaseDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadTenantLeaseDocument>>
+>;
+export type UploadTenantLeaseDocumentMutationBody =
+  BodyType<UploadTenantLeaseDocumentBody>;
+export type UploadTenantLeaseDocumentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Upload or replace the lease document for a tenant registration (staff only)
+ */
+export const useUploadTenantLeaseDocument = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadTenantLeaseDocument>>,
+    TError,
+    { id: number; data: BodyType<UploadTenantLeaseDocumentBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof uploadTenantLeaseDocument>>,
+  TError,
+  { id: number; data: BodyType<UploadTenantLeaseDocumentBody> },
+  TContext
+> => {
+  return useMutation(getUploadTenantLeaseDocumentMutationOptions(options));
+};
 
 /**
  * @summary List all residents with optional search/filter

@@ -113,6 +113,10 @@ export default function TenantRegistration() {
       setError("Please enter a valid email address.");
       return;
     }
+    if (!leaseFile) {
+      setError("Please attach your lease agreement before submitting.");
+      return;
+    }
 
     const fd = new FormData();
     fd.append("firstName", firstName.trim());

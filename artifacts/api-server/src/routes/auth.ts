@@ -456,21 +456,26 @@ router.post(
     return;
   }
 
-  let leaseDocumentPath: string | null = null;
-  let leaseDocumentOriginalName: string | null = null;
+  if (!req.file) {
+    res.status(400).json({ error: "Lease document is required — please attach a PDF or image of your lease agreement" });
+    return;
+  }
 
-  if (req.file) {
-    try {
-      const result = await uploadLeaseDocument(
-        req.file.buffer,
-        req.file.mimetype,
-        req.file.originalname,
-      );
-      leaseDocumentPath = result.storagePath;
-      leaseDocumentOriginalName = result.originalName;
-    } catch (uploadErr) {
-      req.log.warn({ err: uploadErr }, "Lease document upload failed (non-fatal) — registration will continue without document");
-    }
+  let leaseDocumentPath: string;
+  let leaseDocumentOriginalName: string;
+
+  try {
+    const result = await uploadLeaseDocument(
+      req.file.buffer,
+      req.file.mimetype,
+      req.file.originalname,
+    );
+    leaseDocumentPath = result.storagePath;
+    leaseDocumentOriginalName = result.originalName;
+  } catch (uploadErr) {
+    req.log.error({ err: uploadErr }, "Lease document upload failed");
+    res.status(500).json({ error: "Failed to upload lease document. Please try again." });
+    return;
   }
 
   try {

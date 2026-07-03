@@ -1,8 +1,22 @@
 import { Router, type IRouter } from "express";
+import multer from "multer";
 import { eq, ilike, sql } from "drizzle-orm";
 import { db, tenantRegistrationsTable, residentsTable } from "@workspace/db";
 import { requireStaff } from "../middleware/auth";
-import { downloadLeaseDocument } from "../lib/lease-storage";
+import { uploadLeaseDocument, downloadLeaseDocument } from "../lib/lease-storage";
+
+const leaseUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only PDF and image files are accepted"));
+    }
+  },
+});
 
 const router: IRouter = Router();
 
@@ -194,6 +208,73 @@ router.post("/tenants/:id/reject", requireStaff, async (req, res): Promise<void>
 
   res.json(updated);
 });
+
+// POST /tenants/:id/lease-document — staff: upload or replace lease document
+router.post(
+  "/tenants/:id/lease-document",
+  requireStaff,
+  (req, res, next) => {
+    leaseUpload.single("leaseDocument")(req, res, (err) => {
+      if (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "File upload error" });
+        return;
+      }
+      next();
+    });
+  },
+  async (req, res): Promise<void> => {
+    const id = Number(req.params["id"]);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid registration ID" });
+      return;
+    }
+
+    if (!req.file) {
+      res.status(400).json({ error: "leaseDocument file is required" });
+      return;
+    }
+
+    const [existing] = await db
+      .select({ id: tenantRegistrationsTable.id })
+      .from(tenantRegistrationsTable)
+      .where(eq(tenantRegistrationsTable.id, id));
+
+    if (!existing) {
+      res.status(404).json({ error: "Registration not found" });
+      return;
+    }
+
+    try {
+      const result = await uploadLeaseDocument(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname,
+      );
+
+      const [updated] = await db
+        .update(tenantRegistrationsTable)
+        .set({
+          leaseDocumentPath: result.storagePath,
+          leaseDocumentOriginalName: result.originalName,
+        })
+        .where(eq(tenantRegistrationsTable.id, id))
+        .returning({ id: tenantRegistrationsTable.id });
+
+      req.log.info({ registrationId: updated!.id, fileName: result.originalName }, "Lease document uploaded by staff");
+
+      const [reg] = await db
+        .select(tenantSelectCols)
+        .from(tenantRegistrationsTable)
+        .innerJoin(residentsTable, eq(tenantRegistrationsTable.residentId, residentsTable.id))
+        .where(eq(tenantRegistrationsTable.id, id));
+
+      res.json(reg);
+    } catch (err) {
+      req.log.error({ err, registrationId: id }, "Failed to upload lease document");
+      res.status(500).json({ error: "Failed to upload lease document. Please try again." });
+    }
+  },
+);
 
 // GET /tenants/:id/lease-document — staff: stream the uploaded lease document
 router.get("/tenants/:id/lease-document", requireStaff, async (req, res): Promise<void> => {

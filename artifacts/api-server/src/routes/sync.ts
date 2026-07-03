@@ -225,15 +225,14 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   const activeSiteIds = filteredSites.map((s) => s.id);
 
-  // Only operate on non-archived, non-tenant residents
+  // Operate on all non-archived residents (including approved tenants — the sync engine
+  // enforces the leaseExpiresAt gate and will return a descriptive error for tenants
+  // without an approved or non-expired lease).
   let allResidentIds = (
     await db
       .select({ id: residentsTable.id })
       .from(residentsTable)
-      .where(and(
-        isNull(residentsTable.archivedAt),
-        or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")),
-      ))
+      .where(isNull(residentsTable.archivedAt))
   ).map((r) => r.id);
 
   // If specific resident IDs were requested, restrict to those non-archived residents

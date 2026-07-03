@@ -996,6 +996,10 @@ export interface UpdatePortalUserBody {
   isActive?: boolean;
 }
 
+/**
+ * Submitted as multipart/form-data. All text fields are plain string parts. leaseDocument is a required file part (PDF or image ≤ 10 MB).
+
+ */
 export interface RegisterTenantBody {
   firstName: string;
   lastName: string;
@@ -1011,6 +1015,8 @@ export interface RegisterTenantBody {
   leaseStart?: string;
   leaseEnd?: string;
   notes?: string;
+  /** Required lease agreement document (PDF or image, max 10 MB) — multipart file part */
+  leaseDocument: string;
 }
 
 export interface ApproveTenantBody {
@@ -1092,6 +1098,11 @@ export type RegisterTenant201 = {
 
 export type ListTenantRegistrationsParams = {
   search?: string;
+};
+
+export type UploadTenantLeaseDocumentBody = {
+  /** Lease agreement document (PDF or image, max 10 MB) — multipart file part */
+  leaseDocument: string;
 };
 
 export type ListResidentsParams = {

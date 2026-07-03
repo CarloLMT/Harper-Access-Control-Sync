@@ -110,25 +110,34 @@ export const DeletePortalUserParams = zod.object({
 });
 
 /**
- * @summary Public tenant self-registration with optional lease document upload (no auth required)
+ * @summary Public tenant self-registration with required lease document upload (no auth required)
  */
-export const RegisterTenantBody = zod.object({
-  firstName: zod.string(),
-  lastName: zod.string(),
-  address: zod.string().describe("Tenant contact\/mailing address"),
-  propertyAddress: zod
-    .string()
-    .optional()
-    .describe("Rented property address (if different from contact address)"),
-  email: zod.string(),
-  phone: zod.string(),
-  landlordName: zod.string().optional(),
-  landlordPhone: zod.string().optional(),
-  landlordEmail: zod.string().optional(),
-  leaseStart: zod.string().optional(),
-  leaseEnd: zod.string().optional(),
-  notes: zod.string().optional(),
-});
+export const RegisterTenantBody = zod
+  .object({
+    firstName: zod.string(),
+    lastName: zod.string(),
+    address: zod.string().describe("Tenant contact\/mailing address"),
+    propertyAddress: zod
+      .string()
+      .optional()
+      .describe("Rented property address (if different from contact address)"),
+    email: zod.string(),
+    phone: zod.string(),
+    landlordName: zod.string().optional(),
+    landlordPhone: zod.string().optional(),
+    landlordEmail: zod.string().optional(),
+    leaseStart: zod.string().optional(),
+    leaseEnd: zod.string().optional(),
+    notes: zod.string().optional(),
+    leaseDocument: zod
+      .string()
+      .describe(
+        "Required lease agreement document (PDF or image, max 10 MB) — multipart file part",
+      ),
+  })
+  .describe(
+    "Submitted as multipart\/form-data. All text fields are plain string parts. leaseDocument is a required file part (PDF or image ≤ 10 MB).\n",
+  );
 
 /**
  * @summary List all tenant registrations (staff only)
@@ -323,6 +332,57 @@ export const RejectTenantRegistrationResponse = zod.object({
  */
 export const GetTenantLeaseDocumentParams = zod.object({
   id: zod.coerce.number(),
+});
+
+/**
+ * @summary Upload or replace the lease document for a tenant registration (staff only)
+ */
+export const UploadTenantLeaseDocumentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UploadTenantLeaseDocumentBody = zod.object({
+  leaseDocument: zod
+    .string()
+    .describe(
+      "Lease agreement document (PDF or image, max 10 MB) — multipart file part",
+    ),
+});
+
+export const UploadTenantLeaseDocumentResponse = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  address: zod.string().describe("Tenant contact\/mailing address"),
+  propertyAddress: zod
+    .string()
+    .nullish()
+    .describe("Rented property address stored on the registration"),
+  email: zod.string(),
+  phone: zod.string(),
+  landlordName: zod.string().nullish(),
+  landlordPhone: zod.string().nullish(),
+  landlordEmail: zod.string().nullish(),
+  leaseStart: zod.string().nullish(),
+  leaseEnd: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  status: zod
+    .enum(["pending_review", "approved", "rejected"])
+    .describe("Approval status of the tenant registration"),
+  leaseDocumentPath: zod
+    .string()
+    .nullish()
+    .describe("GCS storage path of the uploaded lease document"),
+  leaseDocumentOriginalName: zod.string().nullish(),
+  approvedAt: zod.coerce.date().nullish(),
+  approvedBy: zod
+    .string()
+    .nullish()
+    .describe("Username of the staff member who approved"),
+  rejectedAt: zod.coerce.date().nullish(),
+  rejectedReason: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
 });
 
 /**
