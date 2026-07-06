@@ -6,3 +6,9 @@ id = "XwCsc6N6TMWyXnTcPShwB"
 uri = "file://scripts/ldap-server/start.txt"
 type = "text"
 title = "start.js — LDAP Server (download, then rename to start.js on your PC)"
+
+[[outputs]]
+id = "-THgSQXv9cuxWjPbEUx59"
+uri = "file://scripts/startup/east-gate-nvr-scripts.tar.gz"
+type = "unspecified"
+title = "East Gate NVR — ngrok startup scripts"
