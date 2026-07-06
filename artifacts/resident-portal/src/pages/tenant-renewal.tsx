@@ -1,9 +1,10 @@
 import { useState, useRef } from "react";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Home, FileText, CheckCircle2, Upload, AlertCircle } from "lucide-react";
+import { Home, FileText, CheckCircle2, Upload, AlertCircle, ArrowLeft } from "lucide-react";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -11,6 +12,7 @@ const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp
 type Step = "form" | "submitting" | "success" | "error";
 
 export default function TenantRenewal() {
+  const [, navigate] = useLocation();
   const [step, setStep] = useState<Step>("form");
   const [email, setEmail] = useState("");
   const [unitNumber, setUnitNumber] = useState("");
@@ -101,6 +103,16 @@ export default function TenantRenewal() {
 
       <main className="flex-1 flex items-start justify-center px-4 py-10">
         <div className="w-full max-w-lg space-y-6">
+          <div>
+            <button
+              type="button"
+              onClick={() => navigate("/tenant-portal")}
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Tenant Services
+            </button>
+          </div>
           {step === "success" ? (
             <Card>
               <CardContent className="pt-10 pb-8 flex flex-col items-center text-center gap-4">
