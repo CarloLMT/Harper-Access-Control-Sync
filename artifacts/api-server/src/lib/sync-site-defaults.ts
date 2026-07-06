@@ -20,6 +20,15 @@ const SITE_DEFAULTS: Array<{
     bridgeHost: "replit.ngrok-free.dev",
     isActive: true,
   },
+  {
+    slug: "east-gate-nvr",
+    name: "East Gate NVR",
+    host: "192.168.1.130",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_EAST_GATE_NVR",
+    bridgeHost: "replit.ngrok-free.dev",
+    isActive: true,
+  },
 ];
 
 export async function syncSiteDefaults(): Promise<void> {
