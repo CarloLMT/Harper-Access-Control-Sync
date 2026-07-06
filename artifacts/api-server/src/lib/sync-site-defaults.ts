@@ -26,7 +26,7 @@ const SITE_DEFAULTS: Array<{
     host: "192.168.1.130",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_EAST_GATE_NVR",
-    bridgeHost: "replit.ngrok-free.dev",
+    bridgeHost: "eastgatereplit.ngrok.app",
     isActive: true,
   },
 ];
