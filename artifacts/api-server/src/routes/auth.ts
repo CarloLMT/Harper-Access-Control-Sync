@@ -479,6 +479,36 @@ router.post(
     return;
   }
 
+  // Parse secondary contact from FormData fields
+  const secFirstName = str("secFirstName") ? toTitleCase(str("secFirstName")) : null;
+  const secLastName = str("secLastName") ? toTitleCase(str("secLastName")) : null;
+  const secAddress = str("secAddress") || null;
+  const secEmail = str("secEmail") ? toLowerEmail(str("secEmail")) : null;
+  const secPhone = str("secPhone") || null;
+
+  // Reject duplicate secondary email if provided
+  if (secEmail) {
+    const [secExisting] = await db
+      .select({ id: residentsTable.id })
+      .from(residentsTable)
+      .where(eq(residentsTable.email, secEmail))
+      .limit(1);
+    if (secExisting) {
+      res.status(409).json({ error: "An account with the secondary contact email already exists" });
+      return;
+    }
+  }
+
+  // Parse vehicles from JSON string in FormData
+  let vehiclesInput: VehicleInput[] = [];
+  const vehiclesJson = str("vehicles");
+  if (vehiclesJson) {
+    try {
+      const parsed: unknown = JSON.parse(vehiclesJson);
+      if (Array.isArray(parsed)) vehiclesInput = parsed as VehicleInput[];
+    } catch { /* ignore malformed JSON */ }
+  }
+
   try {
     await db.transaction(async (tx) => {
       const [resident] = await tx
@@ -495,6 +525,11 @@ router.post(
           source: "resisync",
           syncStatus: "not_synced",
           selfRegistered: true,
+          secFirstName,
+          secLastName,
+          secAddress,
+          secEmail,
+          secPhone,
         })
         .returning({ id: residentsTable.id });
 
@@ -512,7 +547,25 @@ router.post(
         leaseDocumentOriginalName,
       });
 
-      req.log.info({ residentId: resident!.id }, "Tenant self-registration submitted");
+      // Insert vehicles if provided
+      const validVehicles = vehiclesInput.filter((v) => v.licensePlate?.trim());
+      if (validVehicles.length > 0) {
+        await tx.insert(vehiclesTable).values(
+          validVehicles.map((v, i) => ({
+            residentId: resident!.id,
+            licensePlate: (v.licensePlate ?? "").trim(),
+            make: v.make?.trim() ?? null,
+            model: v.model?.trim() ?? null,
+            color: v.color?.trim() ?? null,
+            year: v.year?.trim() ?? null,
+            rfidTag: v.rfidTag?.trim() ?? null,
+            nfcCard: v.nfcCard?.trim() ?? null,
+            isPrimary: i === 0,
+          })),
+        );
+      }
+
+      req.log.info({ residentId: resident!.id, vehicleCount: validVehicles.length }, "Tenant self-registration submitted");
     });
 
     res.status(201).json({ ok: true });

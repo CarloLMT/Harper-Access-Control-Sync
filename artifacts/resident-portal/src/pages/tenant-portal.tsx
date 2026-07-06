@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import { Shield, ClipboardList, Waves, FileText, ArrowRight, Car } from "lucide-react";
+import { Shield, ClipboardList, FileText, ArrowRight } from "lucide-react";
 
 interface ActionCard {
   icon: React.ReactNode;
@@ -15,34 +15,14 @@ interface ActionCard {
 const actions: ActionCard[] = [
   {
     icon: <ClipboardList className="h-7 w-7 text-amber-700" />,
-    title: "New Tenant Registration",
+    title: "Tenant Registration",
     description:
-      "First time registering with Harpers Preserve HOA? Submit your personal information, landlord details, and lease agreement. Staff will review and activate your access.",
+      "Register with Harpers Preserve HOA as a tenant. Submit your personal information, secondary contact, vehicles, landlord details, lease agreement, and pool registration — all in one form.",
     cta: "Start Registration",
     href: "/tenant-registration",
     border: "border-amber-200 hover:border-amber-400",
     iconBg: "bg-amber-50",
-    badge: "New residents",
-  },
-  {
-    icon: <Car className="h-7 w-7 text-blue-600" />,
-    title: "Amenities Registration",
-    description:
-      "Register your vehicles, license plates, EZ tags, toll tags, and NFC access cards so gate staff can link them to your community profile.",
-    cta: "Register Vehicles & Tags",
-    href: "/amenities-registration",
-    border: "border-blue-200 hover:border-blue-400",
-    iconBg: "bg-blue-50",
-  },
-  {
-    icon: <Waves className="h-7 w-7 text-cyan-600" />,
-    title: "Pool Registration & Waiver",
-    description:
-      "Add your household members for pool access and sign the required pool rules waiver. Included inside the same amenities form — select the pool section when prompted.",
-    cta: "Register for Pool Access",
-    href: "/amenities-registration",
-    border: "border-cyan-200 hover:border-cyan-400",
-    iconBg: "bg-cyan-50",
+    badge: "New tenants",
   },
   {
     icon: <FileText className="h-7 w-7 text-green-700" />,
@@ -86,7 +66,7 @@ export default function TenantPortal() {
           <div className="grid gap-4">
             {actions.map((action) => (
               <button
-                key={`${action.href}-${action.title}`}
+                key={action.href}
                 type="button"
                 onClick={() => navigate(action.href)}
                 className={`w-full text-left rounded-xl border-2 bg-white p-5 transition-all shadow-sm hover:shadow-md ${action.border} group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500`}
