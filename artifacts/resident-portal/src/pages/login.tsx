@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Shield, Eye, EyeOff, Waves } from "lucide-react";
+import { Shield, Eye, EyeOff, Waves, Home } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,13 +108,18 @@ export default function Login() {
         {!isSetup && (
           <div className="flex rounded-lg border bg-muted/50 p-1 gap-1">
             <button type="button"
-              className="flex-1 rounded-md py-1.5 text-sm font-medium transition-colors bg-background shadow-sm text-foreground">
+              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors bg-background shadow-sm text-foreground">
               Staff Sign In
             </button>
+            <button type="button" onClick={() => navigate("/tenant-portal")}
+              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <Home className="h-3 w-3" />
+              Tenant Services
+            </button>
             <button type="button" onClick={() => navigate("/amenities-registration")}
-              className="flex-1 rounded-md py-1.5 text-sm font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5">
-              <Waves className="h-3.5 w-3.5" />
-              Amenities Registration
+              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <Waves className="h-3 w-3" />
+              Amenities
             </button>
           </div>
         )}
