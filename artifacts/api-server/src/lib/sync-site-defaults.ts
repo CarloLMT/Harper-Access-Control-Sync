@@ -23,7 +23,7 @@ const SITE_DEFAULTS: Array<{
   {
     slug: "east-gate-nvr",
     name: "East Gate NVR",
-    host: "192.168.1.130",
+    host: "192.168.1.131",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_EAST_GATE_NVR",
     bridgeHost: "eastgatereplit.ngrok.app",
