@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -70,6 +70,8 @@ export default function Residents() {
   const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [pageSize, setPageSize] = useState<string>("25");
+  const [currentPage, setCurrentPage] = useState(1);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -97,6 +99,11 @@ export default function Residents() {
     }
     window.history.replaceState(null, "", url.toString());
   }, [selfRegisteredOnly]);
+
+  // Reset to page 1 whenever filters or the page size change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, showArchived, selfRegisteredOnly, pageSize]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -153,6 +160,14 @@ export default function Residents() {
   const allIds = residents?.map((r) => r.id) ?? [];
   const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
   const someChecked = allIds.some((id) => checkedIds.has(id)) && !allChecked;
+
+  const totalResidents = residents?.length ?? 0;
+  const pageSizeNum = pageSize === "all" ? Math.max(totalResidents, 1) : parseInt(pageSize, 10);
+  const totalPages = Math.max(1, Math.ceil(totalResidents / pageSizeNum));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const pageStart = totalResidents === 0 ? 0 : (safeCurrentPage - 1) * pageSizeNum + 1;
+  const pageEnd = Math.min(safeCurrentPage * pageSizeNum, totalResidents);
+  const paginatedResidents = residents?.slice((safeCurrentPage - 1) * pageSizeNum, safeCurrentPage * pageSizeNum);
 
   const toggleAll = () => {
     if (allChecked) {
@@ -619,7 +634,7 @@ export default function Residents() {
                   </TableCell>
                 </TableRow>
               ) : (
-                residents?.map((resident) => (
+                paginatedResidents?.map((resident) => (
                   <TableRow
                     key={resident.id}
                     data-testid={`resident-row-${resident.id}`}
@@ -759,6 +774,53 @@ export default function Residents() {
               )}
             </TableBody>
           </Table>
+
+          {!isLoading && totalResidents > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t px-4 py-3">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span>
+                  Showing {pageStart}-{pageEnd} of {totalResidents}
+                </span>
+                <Select value={pageSize} onValueChange={setPageSize}>
+                  <SelectTrigger className="w-[110px] h-8" data-testid="select-page-size">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="25">25 / page</SelectItem>
+                    <SelectItem value="50">50 / page</SelectItem>
+                    <SelectItem value="100">100 / page</SelectItem>
+                    <SelectItem value="1000">1000 / page</SelectItem>
+                    <SelectItem value="all">Show All</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {pageSize !== "all" && totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={safeCurrentPage <= 1}
+                    data-testid="btn-prev-page"
+                  >
+                    <ChevronLeft className="h-4 w-4 mr-1" /> Prev
+                  </Button>
+                  <span className="text-sm text-muted-foreground">
+                    Page {safeCurrentPage} of {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safeCurrentPage >= totalPages}
+                    data-testid="btn-next-page"
+                  >
+                    Next <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
