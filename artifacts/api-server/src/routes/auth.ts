@@ -647,7 +647,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   const [user] = await db
     .select()
     .from(usersTable)
-    .where(eq(usersTable.username, username));
+    .where(sql`lower(${usersTable.username}) = lower(${username})`);
 
   if (!user || !user.isActive) {
     res.status(401).json({ error: "Invalid credentials" });
@@ -735,7 +735,7 @@ router.post("/auth/users", requireStaff, async (req, res): Promise<void> => {
   const [existing] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(eq(usersTable.username, username));
+    .where(sql`lower(${usersTable.username}) = lower(${username})`);
   if (existing) {
     res.status(409).json({ error: "Username already exists" });
     return;
