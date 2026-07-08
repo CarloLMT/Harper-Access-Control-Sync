@@ -597,6 +597,29 @@ export default function Residents() {
           </div>
         )}
 
+        {!isLoading && totalResidents > 0 && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted-foreground">
+              Showing {pageStart}–{pageEnd} of {totalResidents}
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Show</span>
+              <Select value={pageSize} onValueChange={setPageSize}>
+                <SelectTrigger className="w-[110px] h-8" data-testid="select-page-size">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                  <SelectItem value="1000">1000</SelectItem>
+                  <SelectItem value="all">All</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
+
         <div className="bg-card border rounded-lg overflow-hidden">
           <Table>
             <TableHeader>
@@ -775,50 +798,29 @@ export default function Residents() {
             </TableBody>
           </Table>
 
-          {!isLoading && totalResidents > 0 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t px-4 py-3">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span>
-                  Showing {pageStart}-{pageEnd} of {totalResidents}
-                </span>
-                <Select value={pageSize} onValueChange={setPageSize}>
-                  <SelectTrigger className="w-[110px] h-8" data-testid="select-page-size">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="25">25 / page</SelectItem>
-                    <SelectItem value="50">50 / page</SelectItem>
-                    <SelectItem value="100">100 / page</SelectItem>
-                    <SelectItem value="1000">1000 / page</SelectItem>
-                    <SelectItem value="all">Show All</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {pageSize !== "all" && totalPages > 1 && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={safeCurrentPage <= 1}
-                    data-testid="btn-prev-page"
-                  >
-                    <ChevronLeft className="h-4 w-4 mr-1" /> Prev
-                  </Button>
-                  <span className="text-sm text-muted-foreground">
-                    Page {safeCurrentPage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={safeCurrentPage >= totalPages}
-                    data-testid="btn-next-page"
-                  >
-                    Next <ChevronRight className="h-4 w-4 ml-1" />
-                  </Button>
-                </div>
-              )}
+          {!isLoading && pageSize !== "all" && totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 border-t px-4 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safeCurrentPage <= 1}
+                data-testid="btn-prev-page"
+              >
+                <ChevronLeft className="h-4 w-4 mr-1" /> Prev
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Page {safeCurrentPage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safeCurrentPage >= totalPages}
+                data-testid="btn-next-page"
+              >
+                Next <ChevronRight className="h-4 w-4 ml-1" />
+              </Button>
             </div>
           )}
         </div>
