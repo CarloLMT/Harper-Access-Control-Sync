@@ -534,6 +534,23 @@ export default function Residents() {
               <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
+          <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
+            <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>
+            {(["25", "50", "100", "1000", "all"] as const).map((size) => (
+              <button
+                key={size}
+                onClick={() => setPageSize(size)}
+                data-testid={`btn-page-size-${size}`}
+                className={`px-2.5 py-1 text-sm rounded border font-medium transition-colors ${
+                  pageSize === size
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border hover:bg-muted"
+                }`}
+              >
+                {size === "all" ? "All" : size}
+              </button>
+            ))}
+          </div>
         </div>
 
         {selfRegisteredOnly && (
@@ -598,25 +615,8 @@ export default function Residents() {
         )}
 
         {!isLoading && totalResidents > 0 && (
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-muted-foreground">
-              Showing {pageStart}–{pageEnd} of {totalResidents}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Show</span>
-              <Select value={pageSize} onValueChange={setPageSize}>
-                <SelectTrigger className="w-[110px] h-8" data-testid="select-page-size">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="25">25</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                  <SelectItem value="100">100</SelectItem>
-                  <SelectItem value="1000">1000</SelectItem>
-                  <SelectItem value="all">All</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="text-sm text-muted-foreground">
+            Showing {pageStart}–{pageEnd} of {totalResidents}
           </div>
         )}
 
