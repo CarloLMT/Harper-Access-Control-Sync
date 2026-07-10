@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Ticket,
   Home,
+  ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -30,6 +31,7 @@ export function Layout({ children }: LayoutProps) {
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/residents", label: "Residents", icon: Users },
+    { href: "/pending-registrations", label: "Pending Registrations", icon: ClipboardCheck },
     { href: "/access-policies", label: "Groups & Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/reports", label: "Reports", icon: BarChart3 },

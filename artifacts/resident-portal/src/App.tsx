@@ -29,6 +29,7 @@ import TenantRegistration from "@/pages/tenant-registration";
 import TenantRenewal from "@/pages/tenant-renewal";
 import TenantPortal from "@/pages/tenant-portal";
 import TenantsPage from "@/pages/tenants";
+import PendingRegistrations from "@/pages/pending-registrations";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -125,6 +126,9 @@ function Router() {
       </Route>
       <Route path="/tenants">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <TenantsPage />}
+      </Route>
+      <Route path="/pending-registrations">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PendingRegistrations />}
       </Route>
 
       <Route component={NotFound} />

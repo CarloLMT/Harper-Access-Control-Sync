@@ -144,7 +144,7 @@ export default function Dashboard() {
                   : `${stats!.pendingRegistrations} residents filled out the access registration form and are waiting for your approval.`}
               </p>
             </div>
-            <Link href="/residents?selfRegistered=true" className="flex-shrink-0">
+            <Link href="/pending-registrations" className="flex-shrink-0">
               <Button variant="outline" className="border-amber-400 text-amber-800 hover:bg-amber-100 gap-1.5">
                 Review <ArrowRight className="h-3.5 w-3.5" />
               </Button>
