@@ -225,20 +225,32 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   const activeSiteIds = filteredSites.map((s) => s.id);
 
-  // Operate on all non-archived residents (including approved tenants — the sync engine
-  // enforces the leaseExpiresAt gate and will return a descriptive error for tenants
-  // without an approved or non-expired lease).
-  let allResidentIds = (
-    await db
-      .select({ id: residentsTable.id })
-      .from(residentsTable)
-      .where(isNull(residentsTable.archivedAt))
-  ).map((r) => r.id);
-
-  // If specific resident IDs were requested, restrict to those non-archived residents
+  // Build the pool of residents to operate on.
+  //
+  // Bulk sync (no explicit IDs) excludes self-registered residents (awaiting staff
+  // review) to prevent accidental UniFi sync before approval.  Explicit per-resident
+  // or "sync selected" operations are unaffected — staff have intentionally chosen
+  // those residents and can sync them regardless of self-registered status.
+  //
+  // Tenants are included here; the sync engine enforces the leaseExpiresAt gate
+  // and returns a descriptive error for tenants without an approved / non-expired lease.
+  let allResidentIds: number[];
   if (residentIdFilter !== null && residentIdFilter.length > 0) {
-    const filteredSet = new Set(residentIdFilter);
-    allResidentIds = allResidentIds.filter((id) => filteredSet.has(id));
+    // Explicit selection — allow any non-archived resident the staff chose
+    allResidentIds = (
+      await db
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(and(isNull(residentsTable.archivedAt), inArray(residentsTable.id, residentIdFilter)))
+    ).map((r) => r.id);
+  } else {
+    // Bulk mode — exclude self-registered (pending staff review) residents
+    allResidentIds = (
+      await db
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(and(isNull(residentsTable.archivedAt), ne(residentsTable.selfRegistered, true)))
+    ).map((r) => r.id);
   }
 
   let needsSyncIds: number[];
