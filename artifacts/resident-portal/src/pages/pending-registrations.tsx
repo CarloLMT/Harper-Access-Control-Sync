@@ -94,13 +94,14 @@ export default function PendingRegistrations() {
     }
   };
 
-  const total = residents?.length ?? 0;
+  const pendingResidents = residents?.filter(r => r.syncStatus !== "synced") ?? [];
+  const total = pendingResidents.length;
   const pageSizeNum = pageSize === "all" ? Math.max(total, 1) : parseInt(pageSize, 10);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeNum));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = total === 0 ? 0 : (safePage - 1) * pageSizeNum + 1;
   const pageEnd = Math.min(safePage * pageSizeNum, total);
-  const paginatedResidents = residents?.slice((safePage - 1) * pageSizeNum, safePage * pageSizeNum);
+  const paginatedResidents = pendingResidents.slice((safePage - 1) * pageSizeNum, safePage * pageSizeNum);
 
   return (
     <Layout>
