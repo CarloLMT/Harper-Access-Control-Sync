@@ -26,6 +26,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
@@ -70,6 +71,7 @@ export default function ResidentDetail() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState<any>({});
+  const [showSyncConfirm, setShowSyncConfirm] = useState(false);
   
   // Dialog states
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
@@ -376,7 +378,12 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
               <Printer className="w-4 h-4 mr-2" />
               Print
             </Button>
-            <Button onClick={handleSync} disabled={syncMutation.isPending} variant="outline" data-testid="btn-sync">
+            <Button
+              onClick={resident.selfRegistered ? () => setShowSyncConfirm(true) : handleSync}
+              disabled={syncMutation.isPending}
+              variant="outline"
+              data-testid="btn-sync"
+            >
               <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
               Sync to UniFi
             </Button>
@@ -399,6 +406,24 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
               <p className="font-semibold">Partial Sync — Some Sites Not Connected</p>
               <p className="line-clamp-3 break-all text-xs mt-0.5 opacity-80" title={resident.syncError}>{resident.syncError}</p>
             </div>
+          </div>
+        )}
+
+        {resident.selfRegistered && (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3.5">
+            <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0 text-amber-600" />
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-amber-900 text-sm">Pending Staff Review</p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                This resident submitted a self-registration and has not been reviewed yet.
+                Verify their details, assign credentials and access policies, then sync when ready.
+              </p>
+            </div>
+            <Link href="/pending-registrations">
+              <Button variant="outline" size="sm" className="border-amber-400 text-amber-800 hover:bg-amber-100 shrink-0">
+                Back to queue
+              </Button>
+            </Link>
           </div>
         )}
 
@@ -1036,6 +1061,24 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
           </TabsContent>
         </Tabs>
       </div>
+
+      <AlertDialog open={showSyncConfirm} onOpenChange={setShowSyncConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Sync pending-review resident?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {resident.firstName} {resident.lastName} submitted a self-registration and is still pending staff review.
+              Have you verified their details and confirmed they should have gate access?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setShowSyncConfirm(false); void handleSync(); }}>
+              Yes, sync to UniFi
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Layout>
   );
 }
