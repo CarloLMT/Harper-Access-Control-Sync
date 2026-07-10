@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, useLocation } from "wouter";
+import { useParams, useLocation, useSearch } from "wouter";
 import { 
   useGetResident, getGetResidentQueryKey,
   useUpdateResident,
@@ -35,6 +35,10 @@ export default function ResidentDetail() {
   const { id: idStr } = useParams();
   const id = parseInt(idStr || "0", 10);
   const [, setLocation] = useLocation();
+  const search = useSearch();
+  const backHref = new URLSearchParams(search).get("from") === "pending-registrations"
+    ? "/pending-registrations"
+    : "/residents";
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -306,7 +310,7 @@ export default function ResidentDetail() {
       <div className="space-y-6 max-w-5xl mx-auto">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex items-center gap-4">
-            <Link href="/residents">
+            <Link href={backHref}>
               <Button variant="ghost" size="icon" data-testid="btn-back">
                 <ChevronLeft className="h-4 w-4" />
               </Button>

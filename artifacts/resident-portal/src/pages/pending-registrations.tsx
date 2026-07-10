@@ -211,7 +211,7 @@ export default function PendingRegistrations() {
                   <TableRow
                     key={r.id}
                     className="hover:bg-muted/40 cursor-pointer"
-                    onClick={() => navigate(`/residents/${r.id}`)}
+                    onClick={() => navigate(`/residents/${r.id}?from=pending-registrations`)}
                   >
                     <TableCell>
                       <span className="font-medium">{r.firstName} {r.lastName}</span>
