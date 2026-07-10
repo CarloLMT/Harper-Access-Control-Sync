@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   useListResidents,
   useDeleteResident,
@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
-import { Search, ClipboardCheck, MoreHorizontal, Trash2, ExternalLink, ChevronLeft, ChevronRight, Info } from "lucide-react";
+import { Search, ClipboardCheck, MoreHorizontal, Trash2, ChevronLeft, ChevronRight, Info } from "lucide-react";
 
 const PAGE_SIZES = ["25", "50", "100", "all"] as const;
 
@@ -65,6 +65,7 @@ function roleBadge(role: string) {
 export default function PendingRegistrations() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
 
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("all");
@@ -206,11 +207,13 @@ export default function PendingRegistrations() {
                 </TableRow>
               ) : (
                 paginatedResidents?.map((r) => (
-                  <TableRow key={r.id} className="hover:bg-muted/40">
+                  <TableRow
+                    key={r.id}
+                    className="hover:bg-muted/40 cursor-pointer"
+                    onClick={() => navigate(`/residents/${r.id}`)}
+                  >
                     <TableCell>
-                      <Link href={`/residents/${r.id}`} className="font-medium hover:underline">
-                        {r.firstName} {r.lastName}
-                      </Link>
+                      <span className="font-medium">{r.firstName} {r.lastName}</span>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {r.unitNumber || <span className="italic text-muted-foreground/60">—</span>}
@@ -226,7 +229,7 @@ export default function PendingRegistrations() {
                         ? new Date(r.createdAt).toLocaleDateString()
                         : "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -234,13 +237,6 @@ export default function PendingRegistrations() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem asChild>
-                            <Link href={`/residents/${r.id}`} className="flex items-center gap-2 cursor-pointer">
-                              <ExternalLink className="h-4 w-4" />
-                              Review &amp; Sync
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive gap-2"
                             onClick={() => setDeleteId(r.id)}
