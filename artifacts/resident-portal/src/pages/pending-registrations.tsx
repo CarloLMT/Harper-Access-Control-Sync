@@ -214,7 +214,14 @@ export default function PendingRegistrations() {
                     onClick={() => navigate(`/residents/${r.id}?from=pending-registrations`)}
                   >
                     <TableCell>
-                      <span className="font-medium">{r.firstName} {r.lastName}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{r.firstName} {r.lastName}</span>
+                        {r.residentType === "tenant" && (
+                          <Badge variant="outline" className="text-xs border-blue-300 text-blue-700 bg-blue-50">
+                            Tenant
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {r.unitNumber || <span className="italic text-muted-foreground/60">—</span>}
