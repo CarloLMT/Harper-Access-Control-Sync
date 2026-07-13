@@ -47,7 +47,7 @@ router.get("/residents", async (req, res): Promise<void> => {
   )`.as("synced_site_count");
 
   const syncedSiteNames = sql<string[]>`(
-    select coalesce(array_agg(us.name order by us.name), '{}')
+    select coalesce(array_agg(us.name), array[]::text[])
     from resident_unifi_accounts rua
     inner join unifi_sites us on us.id = rua.site_id
     where rua.resident_id = ${residentsTable.id}
