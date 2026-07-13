@@ -1149,6 +1149,19 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                                   <Input id="leaseEnd" name="leaseEnd" type="date" defaultValue={tenantReg.leaseEnd ?? ""} required />
                                 </div>
                               </div>
+                              <div className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
+                                <input
+                                  id="physicalDoc"
+                                  name="physicalDoc"
+                                  type="checkbox"
+                                  className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-blue-600"
+                                />
+                                <Label htmlFor="physicalDoc" className="text-sm text-blue-900 cursor-pointer font-normal leading-snug">
+                                  <span className="font-semibold">Physical document received</span>
+                                  <br />
+                                  Tenant submitted their lease agreement in person — no digital upload required.
+                                </Label>
+                              </div>
                             </form>
                             <DialogFooter>
                               <Button form="approve-form" type="submit" disabled={approveTenant.isPending} className="bg-green-600 hover:bg-green-700 text-white">
