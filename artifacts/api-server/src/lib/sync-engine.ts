@@ -367,9 +367,6 @@ export async function syncResidentFull(
       .where(eq(residentAccessPoliciesTable.residentId, residentId)),
   ]);
 
-  // Mark resident as pending before sequential site sync
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, residentId));
-
   // ── Sequential site sync — one site at a time to avoid flooding the UniFi
   // console with parallel API calls across multiple bridges simultaneously.
   const siteResults: SiteSyncOutcome[] = [];

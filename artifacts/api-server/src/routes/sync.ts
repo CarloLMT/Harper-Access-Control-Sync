@@ -265,11 +265,6 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
     if (allResidentIds.length > 0) {
       await db
-        .update(residentsTable)
-        .set({ syncStatus: "pending", syncError: null })
-        .where(inArray(residentsTable.id, allResidentIds));
-
-      await db
         .update(residentUnifiAccountsTable)
         .set({ syncStatus: "pending", unifiUserId: null })
         .where(inArray(residentUnifiAccountsTable.residentId, allResidentIds));
