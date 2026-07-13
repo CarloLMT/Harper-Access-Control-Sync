@@ -52,11 +52,20 @@ router.get("/tenants", requireStaff, async (req, res): Promise<void> => {
   const search = typeof req.query["search"] === "string" ? req.query["search"].trim() : "";
   const expiryFilter =
     typeof req.query["expiryFilter"] === "string" ? req.query["expiryFilter"].trim() : "";
+  const residentIdRaw = req.query["residentId"];
+  const residentId =
+    typeof residentIdRaw === "string" && /^\d+$/.test(residentIdRaw)
+      ? parseInt(residentIdRaw, 10)
+      : null;
 
   const now = new Date();
   const thirtyDaysOut = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
   const conditions: ReturnType<typeof and>[] = [];
+
+  if (residentId) {
+    conditions.push(eq(tenantRegistrationsTable.residentId, residentId));
+  }
 
   if (search) {
     conditions.push(

@@ -1127,6 +1127,10 @@ export type RenewTenantLease201 = {
 
 export type ListTenantRegistrationsParams = {
   search?: string;
+  /**
+   * Filter to registrations for a specific resident
+   */
+  residentId?: number;
 };
 
 export type UploadTenantLeaseDocumentBody = {

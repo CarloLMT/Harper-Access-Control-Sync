@@ -167,6 +167,10 @@ export const RenewTenantLeaseBody = zod
  */
 export const ListTenantRegistrationsQueryParams = zod.object({
   search: zod.coerce.string().optional(),
+  residentId: zod.coerce
+    .number()
+    .optional()
+    .describe("Filter to registrations for a specific resident"),
 });
 
 export const ListTenantRegistrationsResponseItem = zod.object({

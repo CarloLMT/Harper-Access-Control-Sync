@@ -306,6 +306,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: residentId
+          in: query
+          schema:
+            type: integer
+          description: Filter to registrations for a specific resident
       responses:
         "200":
           description: List of tenant registrations

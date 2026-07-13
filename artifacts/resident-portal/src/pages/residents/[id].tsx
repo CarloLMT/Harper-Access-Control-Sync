@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useParams, useLocation, useSearch } from "wouter";
 import { 
   useGetResident, getGetResidentQueryKey,
@@ -13,6 +13,10 @@ import {
   useAssignAccessPolicy,
   useListResidentSiteAccess, getListResidentSiteAccessQueryKey,
   getListResidentsQueryKey,
+  useListTenantRegistrations,
+  useUploadTenantLeaseDocument,
+  useApproveTenantRegistration,
+  useRejectTenantRegistration,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -24,7 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer, FileText, Upload, Download } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
@@ -72,10 +76,22 @@ export default function ResidentDetail() {
   const createCredential = useCreateCredential();
   const deleteCredential = useDeleteCredential();
   const assignPolicy = useAssignAccessPolicy();
+  const uploadLease = useUploadTenantLeaseDocument();
+  const approveTenant = useApproveTenantRegistration();
+  const rejectTenant = useRejectTenantRegistration();
+
+  const { data: tenantRegs, refetch: refetchTenantRegs } = useListTenantRegistrations(
+    { residentId: id },
+    { query: { enabled: !!id } }
+  );
+  const tenantReg = tenantRegs?.[0];
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState<any>({});
   const [showSyncConfirm, setShowSyncConfirm] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const leaseFileRef = useRef<HTMLInputElement>(null);
   
   // Dialog states
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
@@ -432,7 +448,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
         )}
 
         <Tabs defaultValue="profile" className="w-full">
-          <TabsList className="grid w-full grid-cols-5 mb-8">
+          <TabsList className={`grid w-full mb-8 ${resident.residentType === "tenant" ? "grid-cols-6" : "grid-cols-5"}`}>
             <TabsTrigger value="profile">Profile</TabsTrigger>
             <TabsTrigger value="sites">
               Sites ({siteAccess?.filter(s => s.syncStatus === "synced").length || 0}/{siteAccess?.length || 0})
@@ -440,6 +456,9 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
             <TabsTrigger value="vehicles">Vehicles ({vehicles?.length || 0})</TabsTrigger>
             <TabsTrigger value="credentials">Credentials ({credentials?.length || 0})</TabsTrigger>
             <TabsTrigger value="policies">Policies ({assignedPolicies?.length || 0})</TabsTrigger>
+            {resident.residentType === "tenant" && (
+              <TabsTrigger value="lease">Lease</TabsTrigger>
+            )}
           </TabsList>
           
           <TabsContent value="profile" className="space-y-4">
@@ -1063,8 +1082,237 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
               </CardContent>
             </Card>
           </TabsContent>
+
+          {resident.residentType === "tenant" && (
+            <TabsContent value="lease" className="space-y-4">
+              {!tenantReg ? (
+                <Card>
+                  <CardContent className="py-12 text-center text-muted-foreground">
+                    <FileText className="w-8 h-8 mx-auto mb-3 opacity-40" />
+                    <p className="font-medium">No lease registration found</p>
+                    <p className="text-sm mt-1">This tenant has not submitted a registration yet.</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <>
+                  {/* Status + actions */}
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between pb-3">
+                      <div>
+                        <CardTitle className="text-base">Registration Status</CardTitle>
+                        <CardDescription>Submitted {new Date(tenantReg.createdAt).toLocaleDateString()}</CardDescription>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {tenantReg.status === "pending_review" && (
+                          <Badge className="bg-amber-100 text-amber-800 border border-amber-300">Pending Review</Badge>
+                        )}
+                        {tenantReg.status === "approved" && (
+                          <Badge className="bg-green-100 text-green-800 border border-green-300">Approved</Badge>
+                        )}
+                        {tenantReg.status === "rejected" && (
+                          <Badge className="bg-red-100 text-red-800 border border-red-300">Rejected</Badge>
+                        )}
+                      </div>
+                    </CardHeader>
+                    {tenantReg.status === "pending_review" && (
+                      <CardContent className="flex gap-2 pt-0">
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white gap-1.5">
+                              <CheckCircle2 className="w-4 h-4" /> Approve
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                            <DialogHeader>
+                              <DialogTitle>Approve Tenant Registration</DialogTitle>
+                              <DialogDescription>Enter the confirmed lease dates to approve this registration.</DialogDescription>
+                            </DialogHeader>
+                            <form id="approve-form" onSubmit={async (e) => {
+                              e.preventDefault();
+                              const fd = new FormData(e.currentTarget);
+                              try {
+                                await approveTenant.mutateAsync({ id: tenantReg.id, data: { leaseStart: fd.get("leaseStart") as string, leaseEnd: fd.get("leaseEnd") as string } });
+                                void refetchTenantRegs();
+                                queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+                                toast({ title: "Tenant registration approved" });
+                              } catch {
+                                toast({ title: "Failed to approve registration", variant: "destructive" });
+                              }
+                            }} className="space-y-4">
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="leaseStart">Lease Start</Label>
+                                  <Input id="leaseStart" name="leaseStart" type="date" defaultValue={tenantReg.leaseStart ?? ""} required />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="leaseEnd">Lease End</Label>
+                                  <Input id="leaseEnd" name="leaseEnd" type="date" defaultValue={tenantReg.leaseEnd ?? ""} required />
+                                </div>
+                              </div>
+                            </form>
+                            <DialogFooter>
+                              <Button form="approve-form" type="submit" disabled={approveTenant.isPending} className="bg-green-600 hover:bg-green-700 text-white">
+                                {approveTenant.isPending ? "Approving…" : "Approve"}
+                              </Button>
+                            </DialogFooter>
+                          </DialogContent>
+                        </Dialog>
+                        <Button size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 gap-1.5" onClick={() => setShowRejectDialog(true)}>
+                          <XCircle className="w-4 h-4" /> Reject
+                        </Button>
+                      </CardContent>
+                    )}
+                    {tenantReg.status === "approved" && tenantReg.approvedAt && (
+                      <CardContent className="pt-0 text-sm text-muted-foreground">
+                        Approved {new Date(tenantReg.approvedAt).toLocaleDateString()} by {tenantReg.approvedBy ?? "staff"}
+                        {tenantReg.leaseExpiresAt && (
+                          <span className="ml-2">· Expires {new Date(tenantReg.leaseExpiresAt).toLocaleDateString()}</span>
+                        )}
+                      </CardContent>
+                    )}
+                    {tenantReg.status === "rejected" && tenantReg.rejectedAt && (
+                      <CardContent className="pt-0 text-sm text-muted-foreground">
+                        Rejected {new Date(tenantReg.rejectedAt).toLocaleDateString()}
+                        {tenantReg.rejectedReason && <span className="ml-2">· {tenantReg.rejectedReason}</span>}
+                      </CardContent>
+                    )}
+                  </Card>
+
+                  {/* Landlord + Lease info */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Lease Details</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
+                      <div>
+                        <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Landlord</p>
+                        <p className="font-medium">{tenantReg.landlordName || "—"}</p>
+                        {tenantReg.landlordPhone && <p className="text-muted-foreground">{tenantReg.landlordPhone}</p>}
+                        {tenantReg.landlordEmail && <p className="text-muted-foreground">{tenantReg.landlordEmail}</p>}
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Property Address</p>
+                        <p className="font-medium">{tenantReg.propertyAddress || tenantReg.address || "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Lease Start</p>
+                        <p className="font-medium">{tenantReg.leaseStart ? new Date(tenantReg.leaseStart).toLocaleDateString() : "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Lease End</p>
+                        <p className="font-medium">{tenantReg.leaseEnd ? new Date(tenantReg.leaseEnd).toLocaleDateString() : "—"}</p>
+                      </div>
+                      {tenantReg.notes && (
+                        <div className="col-span-2">
+                          <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Notes</p>
+                          <p>{tenantReg.notes}</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Lease document */}
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between pb-3">
+                      <div>
+                        <CardTitle className="text-base">Lease Document</CardTitle>
+                        <CardDescription>PDF or image uploaded with the registration</CardDescription>
+                      </div>
+                      <div className="flex gap-2">
+                        {tenantReg.leaseDocumentPath && (
+                          <a href={`/api/tenants/${tenantReg.id}/lease-document`} target="_blank" rel="noreferrer">
+                            <Button variant="outline" size="sm" className="gap-1.5">
+                              <Download className="w-4 h-4" /> Download
+                            </Button>
+                          </a>
+                        )}
+                        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => leaseFileRef.current?.click()}>
+                          <Upload className="w-4 h-4" /> {tenantReg.leaseDocumentPath ? "Replace" : "Upload"}
+                        </Button>
+                        <input
+                          ref={leaseFileRef}
+                          type="file"
+                          accept="application/pdf,image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const formData = new FormData();
+                            formData.append("leaseDocument", file);
+                            try {
+                              await uploadLease.mutateAsync({ id: tenantReg.id, data: formData as any });
+                              void refetchTenantRegs();
+                              toast({ title: "Lease document uploaded" });
+                            } catch {
+                              toast({ title: "Upload failed", variant: "destructive" });
+                            } finally {
+                              e.target.value = "";
+                            }
+                          }}
+                        />
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      {tenantReg.leaseDocumentPath ? (
+                        <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-4 py-3">
+                          <FileText className="w-5 h-5 text-muted-foreground shrink-0" />
+                          <span className="text-sm font-medium truncate">{tenantReg.leaseDocumentOriginalName ?? "Lease document"}</span>
+                          {uploadLease.isPending && <span className="ml-auto text-xs text-muted-foreground">Uploading…</span>}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground border border-dashed rounded-lg">
+                          <FileText className="w-8 h-8 mb-2 opacity-40" />
+                          <p className="text-sm">No lease document on file</p>
+                          <p className="text-xs mt-1">Click Upload to add one (PDF or image, max 10 MB)</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </>
+              )}
+            </TabsContent>
+          )}
         </Tabs>
       </div>
+
+      <AlertDialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject tenant registration?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Please provide a reason so the tenant knows what to correct.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="px-6 pb-2">
+            <Input
+              placeholder="Reason for rejection…"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRejectReason("")}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={async () => {
+                if (!tenantReg) return;
+                try {
+                  await rejectTenant.mutateAsync({ id: tenantReg.id, data: { reason: rejectReason } });
+                  void refetchTenantRegs();
+                  toast({ title: "Registration rejected" });
+                } catch {
+                  toast({ title: "Failed to reject registration", variant: "destructive" });
+                } finally {
+                  setRejectReason("");
+                  setShowRejectDialog(false);
+                }
+              }}
+            >
+              Reject
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={showSyncConfirm} onOpenChange={setShowSyncConfirm}>
         <AlertDialogContent>
