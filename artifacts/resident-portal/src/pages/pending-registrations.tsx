@@ -111,7 +111,7 @@ export default function PendingRegistrations() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <ClipboardCheck className="h-6 w-6 text-amber-600" />
-              Pending Registrations
+              Tenant & Resident Pending Registrations
             </h1>
             <p className="text-muted-foreground mt-1">
               Residents who self-registered via the access form and are awaiting staff review.
