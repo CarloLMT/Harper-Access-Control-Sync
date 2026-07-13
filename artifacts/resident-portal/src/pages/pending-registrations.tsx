@@ -94,7 +94,7 @@ export default function PendingRegistrations() {
     }
   };
 
-  const pendingResidents = residents?.filter(r => r.syncStatus !== "synced") ?? [];
+  const pendingResidents = residents?.filter(r => r.syncStatus === "not_synced" || r.syncStatus === "error") ?? [];
   const total = pendingResidents.length;
   const pageSizeNum = pageSize === "all" ? Math.max(total, 1) : parseInt(pageSize, 10);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeNum));
