@@ -536,6 +536,9 @@ export const ListResidentsResponseItem = zod.object({
     .describe(
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
+  syncedSiteNames: zod
+    .array(zod.string())
+    .describe("Names of UniFi sites where this resident is currently synced."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -617,6 +620,11 @@ export const GetResidentResponse = zod
       .number()
       .describe(
         "Number of UniFi sites where this resident is currently marked as synced.",
+      ),
+    syncedSiteNames: zod
+      .array(zod.string())
+      .describe(
+        "Names of UniFi sites where this resident is currently synced.",
       ),
     archivedAt: zod.coerce.date().nullish(),
     residentType: zod
@@ -750,6 +758,9 @@ export const UpdateResidentResponse = zod.object({
     .describe(
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
+  syncedSiteNames: zod
+    .array(zod.string())
+    .describe("Names of UniFi sites where this resident is currently synced."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -821,6 +832,9 @@ export const ArchiveResidentResponse = zod.object({
     .describe(
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
+  syncedSiteNames: zod
+    .array(zod.string())
+    .describe("Names of UniFi sites where this resident is currently synced."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -870,6 +884,9 @@ export const UnarchiveResidentResponse = zod.object({
     .describe(
       "Number of UniFi sites where this resident is currently marked as synced.",
     ),
+  syncedSiteNames: zod
+    .array(zod.string())
+    .describe("Names of UniFi sites where this resident is currently synced."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])

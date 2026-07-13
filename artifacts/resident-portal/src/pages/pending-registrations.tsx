@@ -35,10 +35,20 @@ import { Search, ClipboardCheck, MoreHorizontal, Trash2, ChevronLeft, ChevronRig
 
 const PAGE_SIZES = ["25", "50", "100", "all"] as const;
 
-function syncStatusBadge(status: string) {
+function syncStatusBadge(status: string, siteNames?: string[]) {
   switch (status) {
     case "synced":
-      return <Badge className="bg-green-100 text-green-800 border-green-300">Synced</Badge>;
+      return (
+        <div className="flex flex-wrap gap-1">
+          {siteNames && siteNames.length > 0 ? (
+            siteNames.map((site) => (
+              <Badge key={site} className="bg-green-100 text-green-800 border-green-300 text-xs">{site}</Badge>
+            ))
+          ) : (
+            <Badge className="bg-green-100 text-green-800 border-green-300">Synced</Badge>
+          )}
+        </div>
+      );
     case "pending":
       return <Badge className="bg-yellow-100 text-yellow-800 border-yellow-300">Pending</Badge>;
     case "error":
@@ -231,7 +241,7 @@ export default function PendingRegistrations() {
                       <div>{r.email || "—"}</div>
                       {r.phone && <div className="text-xs">{r.phone}</div>}
                     </TableCell>
-                    <TableCell>{syncStatusBadge(r.syncStatus)}</TableCell>
+                    <TableCell>{syncStatusBadge(r.syncStatus, r.syncedSiteNames)}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {r.createdAt
                         ? new Date(r.createdAt).toLocaleDateString()

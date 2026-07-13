@@ -2344,6 +2344,11 @@ components:
         syncedSiteCount:
           type: integer
           description: Number of UniFi sites where this resident is currently marked as synced.
+        syncedSiteNames:
+          type: array
+          items:
+            type: string
+          description: Names of UniFi sites where this resident is currently synced.
         archivedAt:
           type: ["string", "null"]
           format: date-time
@@ -2374,6 +2379,7 @@ components:
         - role
         - syncStatus
         - syncedSiteCount
+        - syncedSiteNames
         - createdAt
         - updatedAt
 

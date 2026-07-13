@@ -46,8 +46,16 @@ router.get("/residents", async (req, res): Promise<void> => {
       and resident_unifi_accounts.sync_status = 'synced'
   )`.as("synced_site_count");
 
+  const syncedSiteNames = sql<string[]>`(
+    select coalesce(array_agg(us.name order by us.name), '{}')
+    from resident_unifi_accounts rua
+    inner join unifi_sites us on us.id = rua.site_id
+    where rua.resident_id = ${residentsTable.id}
+      and rua.sync_status = 'synced'
+  )`.as("synced_site_names");
+
   let query = db
-    .select({ ...getTableColumns(residentsTable), syncedSiteCount })
+    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames })
     .from(residentsTable)
     .$dynamic();
 

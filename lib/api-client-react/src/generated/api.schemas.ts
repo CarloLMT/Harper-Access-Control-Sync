@@ -207,6 +207,8 @@ export interface Resident {
   syncedAt?: string | null;
   /** Number of UniFi sites where this resident is currently marked as synced. */
   syncedSiteCount: number;
+  /** Names of UniFi sites where this resident is currently synced. */
+  syncedSiteNames: string[];
   /** @nullable */
   archivedAt?: string | null;
   /**
