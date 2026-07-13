@@ -1,5 +1,5 @@
-import { useLocation } from "wouter";
-import { Shield, ClipboardList, FileText, ArrowRight } from "lucide-react";
+import { useLocation, Link } from "wouter";
+import { Shield, ClipboardList, FileText, ArrowRight, ChevronLeft } from "lucide-react";
 
 interface ActionCard {
   icon: React.ReactNode;
@@ -47,10 +47,14 @@ export default function TenantPortal() {
           <div className="p-2 bg-amber-100 rounded-lg">
             <Shield className="h-5 w-5 text-amber-700" />
           </div>
-          <div>
+          <div className="flex-1">
             <h1 className="font-semibold text-base leading-tight">Harpers Preserve HOA</h1>
             <p className="text-xs text-muted-foreground">Tenant Services</p>
           </div>
+          <Link href="/login" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Staff login
+          </Link>
         </div>
       </header>
 
