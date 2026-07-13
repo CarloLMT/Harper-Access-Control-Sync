@@ -25,14 +25,14 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
   const [{ count: vehicleCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(vehiclesTable);
   const [{ count: credCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(credentialsTable);
 
-  // Pending self-registrations awaiting staff review (not yet synced, not archived)
+  // Pending self-registrations awaiting staff review: self-registered, not yet synced or errored, not archived
   const [{ count: pendingRegistrations }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(residentsTable)
     .where(
       and(
         eq(residentsTable.selfRegistered, true),
-        eq(residentsTable.syncStatus, "pending"),
+        eq(residentsTable.syncStatus, "not_synced"),
         isNull(residentsTable.archivedAt),
       ),
     );
