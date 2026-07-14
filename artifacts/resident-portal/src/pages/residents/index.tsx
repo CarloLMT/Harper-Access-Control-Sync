@@ -544,8 +544,8 @@ export default function Residents() {
               <SelectContent>
                 <SelectItem value="all">All Sites</SelectItem>
                 {activeSites.map((site) => (
-                  <SelectItem key={site.slug} value={site.slug}>
-                    {site.name}
+                  <SelectItem key={site.siteSlug} value={site.siteSlug}>
+                    {site.siteName}
                   </SelectItem>
                 ))}
               </SelectContent>
