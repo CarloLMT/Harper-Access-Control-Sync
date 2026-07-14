@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { db, groupsTable, residentGroupsTable, residentsTable, unifiSitesTable } from "@workspace/db";
 import {
   CreateGroupBody,
@@ -10,6 +10,7 @@ import {
   AddResidentToGroupParams,
   AddResidentToGroupBody,
   RemoveResidentFromGroupParams,
+  BulkAssignGroupsBody,
 } from "@workspace/api-zod";
 import { createSiteClient } from "../lib/unifi";
 
@@ -140,6 +141,25 @@ router.get("/residents/:id/groups", async (req, res): Promise<void> => {
     .orderBy(groupsTable.name);
 
   res.json(rows.map(r => r.group));
+});
+
+router.post("/residents/bulk-assign-groups", async (req, res): Promise<void> => {
+  const parsed = BulkAssignGroupsBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const { residentIds, groupIds } = parsed.data;
+
+  const values = residentIds.flatMap((rId) =>
+    groupIds.map((gId) => ({ residentId: rId, groupId: gId }))
+  );
+
+  const inserted = await db
+    .insert(residentGroupsTable)
+    .values(values)
+    .onConflictDoNothing()
+    .returning({ residentId: residentGroupsTable.residentId });
+
+  res.json({ assigned: inserted.length, skipped: values.length - inserted.length });
 });
 
 router.post("/residents/:id/groups", async (req, res): Promise<void> => {

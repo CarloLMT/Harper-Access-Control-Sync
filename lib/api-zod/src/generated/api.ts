@@ -608,6 +608,34 @@ export const BulkDeleteResidentsResponse = zod.object({
 });
 
 /**
+ * @summary Assign access policies to multiple residents
+ */
+
+export const BulkAssignPoliciesBody = zod.object({
+  residentIds: zod.array(zod.number()).min(1),
+  policyIds: zod.array(zod.number()).min(1),
+});
+
+export const BulkAssignPoliciesResponse = zod.object({
+  assigned: zod.number(),
+  skipped: zod.number(),
+});
+
+/**
+ * @summary Assign groups to multiple residents
+ */
+
+export const BulkAssignGroupsBody = zod.object({
+  residentIds: zod.array(zod.number()).min(1),
+  groupIds: zod.array(zod.number()).min(1),
+});
+
+export const BulkAssignGroupsResponse = zod.object({
+  assigned: zod.number(),
+  skipped: zod.number(),
+});
+
+/**
  * @summary Get a resident by ID
  */
 export const GetResidentParams = zod.object({

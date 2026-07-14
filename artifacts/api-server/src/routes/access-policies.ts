@@ -10,6 +10,7 @@ import {
   UpdateAccessPolicyParams,
   UpdateAccessPolicyBody,
   DeleteAccessPolicyParams,
+  BulkAssignPoliciesBody,
 } from "@workspace/api-zod";
 import { logActivity } from "../lib/activity";
 import { createSiteClient } from "../lib/unifi";
@@ -257,6 +258,30 @@ router.get("/residents/:id/access-policies", async (req, res): Promise<void> => 
     policy: r.policy,
     assignedAt: r.rap.assignedAt,
   })));
+});
+
+router.post("/residents/bulk-assign-policies", async (req, res): Promise<void> => {
+  const parsed = BulkAssignPoliciesBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const { residentIds, policyIds } = parsed.data;
+
+  const values = residentIds.flatMap((rId) =>
+    policyIds.map((pId) => ({ residentId: rId, policyId: pId }))
+  );
+
+  const inserted = await db
+    .insert(residentAccessPoliciesTable)
+    .values(values)
+    .onConflictDoNothing()
+    .returning({ id: residentAccessPoliciesTable.id });
+
+  await db
+    .update(residentsTable)
+    .set({ syncStatus: "pending" })
+    .where(inArray(residentsTable.id, residentIds));
+
+  res.json({ assigned: inserted.length, skipped: values.length - inserted.length });
 });
 
 router.post("/residents/:id/access-policies", async (req, res): Promise<void> => {

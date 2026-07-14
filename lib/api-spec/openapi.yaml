@@ -608,6 +608,56 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /residents/bulk-assign-policies:
+    post:
+      operationId: bulkAssignPolicies
+      tags: [residents, access-policies]
+      summary: Assign access policies to multiple residents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkAssignPoliciesBody"
+      responses:
+        "200":
+          description: Assignment result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkAssignResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/bulk-assign-groups:
+    post:
+      operationId: bulkAssignGroups
+      tags: [residents, groups]
+      summary: Assign groups to multiple residents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkAssignGroupsBody"
+      responses:
+        "200":
+          description: Assignment result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkAssignResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /residents/{id}:
     get:
       operationId: getResident
@@ -2320,6 +2370,51 @@ components:
       required:
         - deleted
         - failed
+
+    BulkAssignPoliciesBody:
+      type: object
+      properties:
+        residentIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+        policyIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+      required:
+        - residentIds
+        - policyIds
+
+    BulkAssignGroupsBody:
+      type: object
+      properties:
+        residentIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+        groupIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+      required:
+        - residentIds
+        - groupIds
+
+    BulkAssignResult:
+      type: object
+      properties:
+        assigned:
+          type: integer
+        skipped:
+          type: integer
+      required:
+        - assigned
+        - skipped
 
     # ─── Resident ──────────────────────────────────────────────────────────────
     Resident:

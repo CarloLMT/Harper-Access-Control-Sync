@@ -146,6 +146,25 @@ export interface BulkDeleteResidentsResult {
   failed: number;
 }
 
+export interface BulkAssignPoliciesBody {
+  /** @minItems 1 */
+  residentIds: number[];
+  /** @minItems 1 */
+  policyIds: number[];
+}
+
+export interface BulkAssignGroupsBody {
+  /** @minItems 1 */
+  residentIds: number[];
+  /** @minItems 1 */
+  groupIds: number[];
+}
+
+export interface BulkAssignResult {
+  assigned: number;
+  skipped: number;
+}
+
 export type ResidentRole = (typeof ResidentRole)[keyof typeof ResidentRole];
 
 export const ResidentRole = {

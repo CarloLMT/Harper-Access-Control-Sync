@@ -25,6 +25,9 @@ import type {
   AssignAccessPolicyBody,
   AuditLogPage,
   AuthUser,
+  BulkAssignGroupsBody,
+  BulkAssignPoliciesBody,
+  BulkAssignResult,
   BulkDeleteResidentsBody,
   BulkDeleteResidentsResult,
   BulkSyncResult,
@@ -1915,6 +1918,178 @@ export const useBulkDeleteResidents = <
   TContext
 > => {
   return useMutation(getBulkDeleteResidentsMutationOptions(options));
+};
+
+/**
+ * @summary Assign access policies to multiple residents
+ */
+export const getBulkAssignPoliciesUrl = () => {
+  return `/api/residents/bulk-assign-policies`;
+};
+
+export const bulkAssignPolicies = async (
+  bulkAssignPoliciesBody: BulkAssignPoliciesBody,
+  options?: RequestInit,
+): Promise<BulkAssignResult> => {
+  return customFetch<BulkAssignResult>(getBulkAssignPoliciesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkAssignPoliciesBody),
+  });
+};
+
+export const getBulkAssignPoliciesMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkAssignPolicies>>,
+    TError,
+    { data: BodyType<BulkAssignPoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkAssignPolicies>>,
+  TError,
+  { data: BodyType<BulkAssignPoliciesBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkAssignPolicies"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkAssignPolicies>>,
+    { data: BodyType<BulkAssignPoliciesBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkAssignPolicies(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkAssignPoliciesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkAssignPolicies>>
+>;
+export type BulkAssignPoliciesMutationBody = BodyType<BulkAssignPoliciesBody>;
+export type BulkAssignPoliciesMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Assign access policies to multiple residents
+ */
+export const useBulkAssignPolicies = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkAssignPolicies>>,
+    TError,
+    { data: BodyType<BulkAssignPoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkAssignPolicies>>,
+  TError,
+  { data: BodyType<BulkAssignPoliciesBody> },
+  TContext
+> => {
+  return useMutation(getBulkAssignPoliciesMutationOptions(options));
+};
+
+/**
+ * @summary Assign groups to multiple residents
+ */
+export const getBulkAssignGroupsUrl = () => {
+  return `/api/residents/bulk-assign-groups`;
+};
+
+export const bulkAssignGroups = async (
+  bulkAssignGroupsBody: BulkAssignGroupsBody,
+  options?: RequestInit,
+): Promise<BulkAssignResult> => {
+  return customFetch<BulkAssignResult>(getBulkAssignGroupsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkAssignGroupsBody),
+  });
+};
+
+export const getBulkAssignGroupsMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkAssignGroups>>,
+    TError,
+    { data: BodyType<BulkAssignGroupsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkAssignGroups>>,
+  TError,
+  { data: BodyType<BulkAssignGroupsBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkAssignGroups"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkAssignGroups>>,
+    { data: BodyType<BulkAssignGroupsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkAssignGroups(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkAssignGroupsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkAssignGroups>>
+>;
+export type BulkAssignGroupsMutationBody = BodyType<BulkAssignGroupsBody>;
+export type BulkAssignGroupsMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Assign groups to multiple residents
+ */
+export const useBulkAssignGroups = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkAssignGroups>>,
+    TError,
+    { data: BodyType<BulkAssignGroupsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkAssignGroups>>,
+  TError,
+  { data: BodyType<BulkAssignGroupsBody> },
+  TContext
+> => {
+  return useMutation(getBulkAssignGroupsMutationOptions(options));
 };
 
 /**

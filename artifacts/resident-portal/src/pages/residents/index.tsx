@@ -10,6 +10,9 @@ import {
   getListResidentsQueryKey,
   useGetSyncStatus,
   useListAccessPolicies,
+  useListGroups,
+  useBulkAssignPolicies,
+  useBulkAssignGroups,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -20,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -74,6 +77,10 @@ export default function Residents() {
   const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [showBulkAssignPolicies, setShowBulkAssignPolicies] = useState(false);
+  const [showBulkAssignGroups, setShowBulkAssignGroups] = useState(false);
+  const [bulkPolicyIds, setBulkPolicyIds] = useState<Set<number>>(new Set());
+  const [bulkGroupIds, setBulkGroupIds] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState<string>("25");
   const [currentPage, setCurrentPage] = useState(1);
   const { toast } = useToast();
@@ -92,6 +99,7 @@ export default function Residents() {
   });
 
   const { data: allPolicies } = useListAccessPolicies();
+  const { data: allGroups } = useListGroups();
 
   // Count archived residents for badge (always fetch without filters)
   const { data: archivedResidents } = useListResidents({ archived: "true" });
@@ -115,6 +123,8 @@ export default function Residents() {
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
+  const bulkAssignPoliciesMutation = useBulkAssignPolicies();
+  const bulkAssignGroupsMutation = useBulkAssignGroups();
   const archiveMutation = useArchiveResident();
   const unarchiveMutation = useUnarchiveResident();
   const updateMutation = useUpdateResident();
@@ -257,6 +267,39 @@ export default function Residents() {
       toast({ title: "Bulk delete failed", variant: "destructive" });
     } finally {
       setShowBulkDeleteConfirm(false);
+    }
+  };
+
+  const handleBulkAssignPolicies = async () => {
+    if (bulkPolicyIds.size === 0) return;
+    try {
+      const result = await bulkAssignPoliciesMutation.mutateAsync({
+        data: { residentIds: Array.from(checkedIds), policyIds: Array.from(bulkPolicyIds) },
+      });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      const skippedMsg = result.skipped > 0 ? `, ${result.skipped} already assigned` : "";
+      toast({ title: "Policies assigned", description: `${result.assigned} new assignment${result.assigned !== 1 ? "s" : ""}${skippedMsg}` });
+    } catch {
+      toast({ title: "Failed to assign policies", variant: "destructive" });
+    } finally {
+      setShowBulkAssignPolicies(false);
+      setBulkPolicyIds(new Set());
+    }
+  };
+
+  const handleBulkAssignGroups = async () => {
+    if (bulkGroupIds.size === 0) return;
+    try {
+      const result = await bulkAssignGroupsMutation.mutateAsync({
+        data: { residentIds: Array.from(checkedIds), groupIds: Array.from(bulkGroupIds) },
+      });
+      const skippedMsg = result.skipped > 0 ? `, ${result.skipped} already assigned` : "";
+      toast({ title: "Groups assigned", description: `${result.assigned} new assignment${result.assigned !== 1 ? "s" : ""}${skippedMsg}` });
+    } catch {
+      toast({ title: "Failed to assign groups", variant: "destructive" });
+    } finally {
+      setShowBulkAssignGroups(false);
+      setBulkGroupIds(new Set());
     }
   };
 
@@ -656,23 +699,47 @@ export default function Residents() {
         )}
 
         {checkedCount > 0 && (
-          <div className="flex items-center justify-between bg-destructive/5 border border-destructive/20 rounded-lg px-4 py-3">
-            <span className="text-sm font-medium text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
+            <span className="text-sm font-semibold">
               {checkedCount} resident{checkedCount !== 1 ? "s" : ""} selected
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => setCheckedIds(new Set())}>
-                Clear selection
+                Clear
               </Button>
               {!showArchived && (
                 <Button
-                  variant="default"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowBulkAssignPolicies(true)}
+                  disabled={bulkAssignPoliciesMutation.isPending}
+                  data-testid="btn-bulk-assign-policies"
+                >
+                  <Shield className="w-4 h-4 mr-2" />
+                  Assign Policies
+                </Button>
+              )}
+              {!showArchived && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowBulkAssignGroups(true)}
+                  disabled={bulkAssignGroupsMutation.isPending}
+                  data-testid="btn-bulk-assign-groups"
+                >
+                  <Users className="w-4 h-4 mr-2" />
+                  Assign Groups
+                </Button>
+              )}
+              {!showArchived && (
+                <Button
+                  variant="outline"
                   size="sm"
                   onClick={openSyncSelectedPicker}
                   disabled={isSyncingAll}
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  Sync {checkedCount} selected
+                  Sync
                 </Button>
               )}
               <Button
@@ -683,7 +750,7 @@ export default function Residents() {
                 data-testid="btn-bulk-delete"
               >
                 <Trash2 className="w-4 h-4 mr-2" />
-                Delete {checkedCount} selected
+                Delete
               </Button>
             </div>
           </div>
@@ -985,6 +1052,117 @@ export default function Residents() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Bulk assign policies dialog ─────────────────────────────────── */}
+      <Dialog
+        open={showBulkAssignPolicies}
+        onOpenChange={(open) => { if (!open) { setShowBulkAssignPolicies(false); setBulkPolicyIds(new Set()); } }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Assign Policies to {checkedCount} Resident{checkedCount !== 1 ? "s" : ""}</DialogTitle>
+            <DialogDescription>
+              Select which access policies to add. Residents who already have a policy keep it — nothing is removed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 overflow-y-auto space-y-0.5 py-1">
+            {allPolicies && allPolicies.length > 0 ? allPolicies.map((policy) => (
+              <label
+                key={policy.id}
+                className="flex items-center gap-2.5 px-2 py-1.5 rounded hover:bg-muted cursor-pointer text-sm"
+              >
+                <Checkbox
+                  checked={bulkPolicyIds.has(policy.id)}
+                  onCheckedChange={(checked) => {
+                    setBulkPolicyIds((prev) => {
+                      const next = new Set(prev);
+                      if (checked) next.add(policy.id);
+                      else next.delete(policy.id);
+                      return next;
+                    });
+                  }}
+                />
+                <span>{policy.name}</span>
+              </label>
+            )) : (
+              <p className="text-sm text-muted-foreground text-center py-6">No access policies found.</p>
+            )}
+          </div>
+          {bulkPolicyIds.size > 0 && (
+            <p className="text-xs text-muted-foreground">{bulkPolicyIds.size} polic{bulkPolicyIds.size !== 1 ? "ies" : "y"} selected</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowBulkAssignPolicies(false); setBulkPolicyIds(new Set()); }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleBulkAssignPolicies()}
+              disabled={bulkPolicyIds.size === 0 || bulkAssignPoliciesMutation.isPending}
+            >
+              {bulkAssignPoliciesMutation.isPending ? "Assigning…" : `Assign to ${checkedCount} resident${checkedCount !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk assign groups dialog ────────────────────────────────────── */}
+      <Dialog
+        open={showBulkAssignGroups}
+        onOpenChange={(open) => { if (!open) { setShowBulkAssignGroups(false); setBulkGroupIds(new Set()); } }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Assign Groups to {checkedCount} Resident{checkedCount !== 1 ? "s" : ""}</DialogTitle>
+            <DialogDescription>
+              Select which groups to add. Residents already in a group keep their membership — nothing is removed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 overflow-y-auto space-y-0.5 py-1">
+            {allGroups && allGroups.length > 0 ? allGroups.map((group) => (
+              <label
+                key={group.id}
+                className="flex items-center gap-2.5 px-2 py-1.5 rounded hover:bg-muted cursor-pointer text-sm"
+              >
+                <Checkbox
+                  checked={bulkGroupIds.has(group.id)}
+                  onCheckedChange={(checked) => {
+                    setBulkGroupIds((prev) => {
+                      const next = new Set(prev);
+                      if (checked) next.add(group.id);
+                      else next.delete(group.id);
+                      return next;
+                    });
+                  }}
+                />
+                <div>
+                  <span>{group.name}</span>
+                  {group.description && (
+                    <span className="ml-1.5 text-xs text-muted-foreground">— {group.description}</span>
+                  )}
+                </div>
+              </label>
+            )) : (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                No groups found. Sync groups from UniFi on the Access Policies page first.
+              </p>
+            )}
+          </div>
+          {bulkGroupIds.size > 0 && (
+            <p className="text-xs text-muted-foreground">{bulkGroupIds.size} group{bulkGroupIds.size !== 1 ? "s" : ""} selected</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowBulkAssignGroups(false); setBulkGroupIds(new Set()); }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleBulkAssignGroups()}
+              disabled={bulkGroupIds.size === 0 || bulkAssignGroupsMutation.isPending}
+            >
+              {bulkAssignGroupsMutation.isPending ? "Assigning…" : `Assign to ${checkedCount} resident${checkedCount !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Site picker modal ──────────────────────────────────────────── */}
       <Dialog open={showSyncPicker} onOpenChange={setShowSyncPicker}>
