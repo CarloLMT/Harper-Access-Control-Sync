@@ -139,24 +139,19 @@ router.get("/residents", async (req, res): Promise<void> => {
     conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
   }
   if (syncedSite) {
-    conditions.push(eq(residentsTable.syncStatus, "synced"));
-    conditions.push(
-      sql`exists (
-        select 1 from resident_unifi_accounts rua
-        inner join unifi_sites us on us.id = rua.site_id
-        where rua.resident_id = residents.id
-          and rua.sync_status = 'synced'
-          and us.slug = ${syncedSite}
-      )`,
-    );
-    if (syncedSiteExclusive === "true") {
-      conditions.push(
-        sql`(
-          select count(*)::int from resident_unifi_accounts rua
+    const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);
+    if (slugs.length > 0) {
+      conditions.push(eq(residentsTable.syncStatus, "synced"));
+      const siteConditions = slugs.map((slug) =>
+        sql`exists (
+          select 1 from resident_unifi_accounts rua
+          inner join unifi_sites us on us.id = rua.site_id
           where rua.resident_id = residents.id
             and rua.sync_status = 'synced'
-        ) = 1`,
+            and us.slug = ${slug}
+        )`,
       );
+      conditions.push(or(...siteConditions)!);
     }
   }
 

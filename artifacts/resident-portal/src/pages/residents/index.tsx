@@ -58,7 +58,7 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
-  const [syncedSiteFilter, setSyncedSiteFilter] = useState<string>("all");
+  const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -84,8 +84,7 @@ export default function Residents() {
     archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
-    syncedSite: syncedSiteFilter !== "all" ? syncedSiteFilter : undefined,
-    syncedSiteExclusive: syncedSiteFilter !== "all" ? "true" : undefined,
+    syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
   });
 
   // Count archived residents for badge (always fetch without filters)
@@ -106,7 +105,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncedSiteFilter, showArchived, selfRegisteredOnly, pageSize]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -562,9 +561,13 @@ export default function Residents() {
             {activeSites.map((site) => (
               <label key={site.siteSlug} className="flex items-center gap-2 cursor-pointer select-none">
                 <Checkbox
-                  checked={syncedSiteFilter === site.siteSlug}
+                  checked={syncedSiteFilter.has(site.siteSlug)}
                   onCheckedChange={(checked) =>
-                    setSyncedSiteFilter(checked ? site.siteSlug : "all")
+                    setSyncedSiteFilter((prev) => {
+                      const next = new Set(prev);
+                      checked ? next.add(site.siteSlug) : next.delete(site.siteSlug);
+                      return next;
+                    })
                   }
                   data-testid={`checkbox-site-${site.siteSlug}`}
                 />
