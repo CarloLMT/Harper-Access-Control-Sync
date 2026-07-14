@@ -139,6 +139,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
   }
   if (syncedSite) {
+    conditions.push(eq(residentsTable.syncStatus, "synced"));
     conditions.push(
       sql`exists (
         select 1 from resident_unifi_accounts rua
