@@ -539,34 +539,34 @@ export default function Residents() {
             </SelectContent>
           </Select>
           {!showArchived && activeSites.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <Select value={syncedSiteFilter} onValueChange={(v) => { setSyncedSiteFilter(v); if (v === "all") setSyncedSiteExclusive(false); }}>
-                <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-synced-site-filter">
-                  <SelectValue placeholder="All Sites" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Sites</SelectItem>
-                  {activeSites.map((site) => (
-                    <SelectItem key={site.siteSlug} value={site.siteSlug}>
-                      {site.siteName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {syncedSiteFilter !== "all" && (
-                <button
-                  onClick={() => setSyncedSiteExclusive((v) => !v)}
-                  className={`px-2.5 py-1.5 text-xs rounded border font-medium transition-colors whitespace-nowrap ${
-                    syncedSiteExclusive
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-input hover:border-primary hover:text-primary"
-                  }`}
-                  title="Only show residents synced exclusively to this site"
-                >
-                  Only
-                </button>
-              )}
-            </div>
+            <Select
+              value={syncedSiteExclusive ? `${syncedSiteFilter}__only` : syncedSiteFilter}
+              onValueChange={(v) => {
+                if (v === "all") {
+                  setSyncedSiteFilter("all");
+                  setSyncedSiteExclusive(false);
+                } else if (v.endsWith("__only")) {
+                  setSyncedSiteFilter(v.replace("__only", ""));
+                  setSyncedSiteExclusive(true);
+                } else {
+                  setSyncedSiteFilter(v);
+                  setSyncedSiteExclusive(false);
+                }
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-synced-site-filter">
+                <SelectValue placeholder="All Sites" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Sites</SelectItem>
+                {activeSites.flatMap((site) => [
+                  <SelectItem key={site.siteSlug} value={site.siteSlug}>{site.siteName}</SelectItem>,
+                  <SelectItem key={`${site.siteSlug}__only`} value={`${site.siteSlug}__only`} className="pl-6 text-muted-foreground">
+                    {site.siteName} — Only
+                  </SelectItem>,
+                ])}
+              </SelectContent>
+            </Select>
           )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>

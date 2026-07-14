@@ -13,7 +13,7 @@ import {
   useAssignAccessPolicy,
   useListResidentSiteAccess, getListResidentSiteAccessQueryKey,
   getListResidentsQueryKey,
-  useListTenantRegistrations,
+  useListTenantRegistrations, getListTenantRegistrationsQueryKey,
   useUploadTenantLeaseDocument,
   useApproveTenantRegistration,
   useRejectTenantRegistration,
@@ -82,7 +82,7 @@ export default function ResidentDetail() {
 
   const { data: tenantRegs, refetch: refetchTenantRegs } = useListTenantRegistrations(
     { residentId: id },
-    { query: { enabled: !!id } }
+    { query: { enabled: !!id, queryKey: getListTenantRegistrationsQueryKey({ residentId: id }) } }
   );
   const tenantReg = tenantRegs?.[0];
 
