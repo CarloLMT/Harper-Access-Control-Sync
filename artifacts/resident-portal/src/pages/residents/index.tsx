@@ -58,6 +58,7 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
+  const [syncedSiteFilter, setSyncedSiteFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -83,6 +84,7 @@ export default function Residents() {
     archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
+    syncedSite: syncedSiteFilter !== "all" ? syncedSiteFilter : undefined,
   });
 
   // Count archived residents for badge (always fetch without filters)
@@ -103,7 +105,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, showArchived, selfRegisteredOnly, pageSize]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncedSiteFilter, showArchived, selfRegisteredOnly, pageSize]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -534,6 +536,21 @@ export default function Residents() {
               <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
+          {!showArchived && activeSites.length > 0 && (
+            <Select value={syncedSiteFilter} onValueChange={setSyncedSiteFilter}>
+              <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-synced-site-filter">
+                <SelectValue placeholder="All Sites" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Sites</SelectItem>
+                {activeSites.map((site) => (
+                  <SelectItem key={site.slug} value={site.slug}>
+                    {site.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>
             {(["25", "50", "100", "1000", "all"] as const).map((size) => (

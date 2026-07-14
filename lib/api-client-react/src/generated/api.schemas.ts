@@ -1163,6 +1163,10 @@ export type ListResidentsParams = {
    * If 'tenant', return only tenants; if 'non_tenant', exclude tenants.
    */
   residentType?: ListResidentsResidentType;
+  /**
+   * Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').
+   */
+  syncedSite?: string;
 };
 
 export type ListResidentsRole =
