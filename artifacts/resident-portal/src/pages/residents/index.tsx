@@ -749,11 +749,18 @@ export default function Residents() {
                         </span>
                       ) : (
                         <>
-                          {resident.syncStatus === "synced" && resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {resident.syncedSiteNames.map((site) => (
-                                <Badge key={site} variant="outline" className="bg-green-100 text-green-800 border-green-300 text-xs">{site}</Badge>
-                              ))}
+                          {resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
+                            <div className="flex flex-col gap-1">
+                              {resident.syncStatus !== "synced" && (
+                                <Badge variant="outline" className={`${getStatusColor(resident.syncStatus)} border-none w-fit`}>
+                                  {resident.syncStatus.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
+                                </Badge>
+                              )}
+                              <div className="flex flex-wrap gap-1">
+                                {resident.syncedSiteNames.map((site) => (
+                                  <Badge key={site} variant="outline" className="bg-green-100 text-green-800 border-green-300 text-xs">{site}</Badge>
+                                ))}
+                              </div>
                             </div>
                           ) : (
                             <Badge variant="outline" className={`${getStatusColor(resident.syncStatus)} border-none`}>
