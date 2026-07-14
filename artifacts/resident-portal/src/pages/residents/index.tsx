@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -42,6 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResidentSheet } from "@/components/resident-sheet";
 
 interface BulkSyncProgress {
@@ -59,7 +60,7 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
-  const [policyFilter, setPolicyFilter] = useState<string>("all");
+  const [policyFilters, setPolicyFilters] = useState<Set<number>>(new Set());
   const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
@@ -86,7 +87,7 @@ export default function Residents() {
     archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
-    policyId: policyFilter !== "all" ? parseInt(policyFilter) : undefined,
+    policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
     syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
   });
 
@@ -110,7 +111,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, policyFilter, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -542,17 +543,59 @@ export default function Residents() {
             </SelectContent>
           </Select>
           {allPolicies && allPolicies.length > 0 && (
-            <Select value={policyFilter} onValueChange={setPolicyFilter}>
-              <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-policy-filter">
-                <SelectValue placeholder="All Policies" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Policies</SelectItem>
-                {allPolicies.map(p => (
-                  <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-auto justify-between gap-2 font-normal"
+                  data-testid="btn-policy-filter"
+                >
+                  <span className="truncate">
+                    {policyFilters.size === 0
+                      ? "All Policies"
+                      : policyFilters.size === 1
+                      ? (allPolicies.find((p) => policyFilters.has(p.id))?.name ?? "1 Policy")
+                      : `${policyFilters.size} Policies`}
+                  </span>
+                  <ChevronDown className="w-4 h-4 opacity-50 shrink-0" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 p-2" align="start">
+                <div className="max-h-64 overflow-y-auto space-y-0.5">
+                  {allPolicies.map((policy) => (
+                    <label
+                      key={policy.id}
+                      className="flex items-center gap-2.5 px-2 py-1.5 rounded hover:bg-muted cursor-pointer text-sm"
+                    >
+                      <Checkbox
+                        checked={policyFilters.has(policy.id)}
+                        onCheckedChange={(checked) => {
+                          setPolicyFilters((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(policy.id);
+                            else next.delete(policy.id);
+                            return next;
+                          });
+                        }}
+                      />
+                      <span>{policy.name}</span>
+                    </label>
+                  ))}
+                </div>
+                {policyFilters.size > 0 && (
+                  <div className="mt-2 pt-2 border-t">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-xs h-7"
+                      onClick={() => setPolicyFilters(new Set())}
+                    >
+                      Clear selection
+                    </Button>
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
           )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>

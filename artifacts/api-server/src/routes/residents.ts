@@ -38,7 +38,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyId, syncedSite, syncedSiteExclusive } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyIds, syncedSite, syncedSiteExclusive } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -138,14 +138,18 @@ router.get("/residents", async (req, res): Promise<void> => {
   } else if (residentType === "non_tenant") {
     conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
   }
-  if (policyId) {
-    conditions.push(
-      sql`exists (
-        select 1 from resident_access_policies rap
-        where rap.resident_id = ${residentsTable.id}
-          and rap.policy_id = ${policyId}
-      )`,
-    );
+  if (policyIds) {
+    const ids = policyIds.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isFinite(n));
+    if (ids.length > 0) {
+      const idsCsv = ids.join(",");
+      conditions.push(
+        sql`exists (
+          select 1 from resident_access_policies rap
+          where rap.resident_id = ${residentsTable.id}
+            and rap.policy_id = any(string_to_array(${idsCsv}, ',')::integer[])
+        )`,
+      );
+    }
   }
   if (syncedSite) {
     const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);

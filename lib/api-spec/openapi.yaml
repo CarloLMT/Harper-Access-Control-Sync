@@ -533,11 +533,11 @@ paths:
             type: string
             enum: ["tenant", "non_tenant"]
           description: "If 'tenant', return only tenants; if 'non_tenant', exclude tenants."
-        - name: policyId
+        - name: policyIds
           in: query
           schema:
-            type: integer
-          description: "Filter to residents who have this access policy assigned."
+            type: string
+          description: "Comma-separated list of access policy IDs. Returns residents assigned to any of the specified policies."
         - name: syncedSite
           in: query
           schema:
