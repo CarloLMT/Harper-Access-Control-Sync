@@ -1145,6 +1145,15 @@ export const DeleteCredentialParams = zod.object({
 /**
  * @summary List all local access policies
  */
+export const ListAccessPoliciesQueryParams = zod.object({
+  syncedSite: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Comma-separated site slugs. When set, only return policies assigned to residents whose complete synced-site set is within the given slugs.",
+    ),
+});
+
 export const ListAccessPoliciesResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),

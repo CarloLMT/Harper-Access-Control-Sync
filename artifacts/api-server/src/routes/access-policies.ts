@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, inArray, sql } from "drizzle-orm";
 import { db, accessPoliciesTable, residentAccessPoliciesTable, residentsTable, unifiSitesTable } from "@workspace/db";
 import {
   ListResidentAccessPoliciesParams,
@@ -93,7 +93,67 @@ router.post("/access-policies/sync-from-unifi", async (req, res): Promise<void> 
 
 // ─── Access Policies CRUD ─────────────────────────────────────────────────────
 
-router.get("/access-policies", async (_req, res): Promise<void> => {
+router.get("/access-policies", async (req, res): Promise<void> => {
+  const syncedSite = typeof req.query.syncedSite === "string" ? req.query.syncedSite : undefined;
+
+  if (syncedSite) {
+    const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);
+    if (slugs.length > 0) {
+      const slugsCsv = slugs.join(",");
+      // Find residents whose synced sites are entirely within the selected set
+      const qualifyingResidents = await db
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(
+          and(
+            // Must be synced to at least one of the selected sites
+            sql`exists (
+              select 1 from resident_unifi_accounts rua
+              inner join unifi_sites us on us.id = rua.site_id
+              where rua.resident_id = ${residentsTable.id}
+                and rua.sync_status = 'synced'
+                and us.slug = any(string_to_array(${slugsCsv}, ','))
+            )`,
+            // Must NOT be synced to any site outside the selected set
+            sql`not exists (
+              select 1 from resident_unifi_accounts rua_excl
+              inner join unifi_sites us_excl on us_excl.id = rua_excl.site_id
+              where rua_excl.resident_id = ${residentsTable.id}
+                and rua_excl.sync_status = 'synced'
+                and us_excl.slug != all(string_to_array(${slugsCsv}, ','))
+            )`,
+          ),
+        );
+
+      const residentIds = qualifyingResidents.map((r) => r.id);
+      if (residentIds.length === 0) {
+        res.json([]);
+        return;
+      }
+
+      // Find distinct policies assigned to those residents
+      const assigned = await db
+        .selectDistinct({ policyId: residentAccessPoliciesTable.policyId })
+        .from(residentAccessPoliciesTable)
+        .where(inArray(residentAccessPoliciesTable.residentId, residentIds));
+
+      const policyIds = assigned.map((r) => r.policyId);
+      if (policyIds.length === 0) {
+        res.json([]);
+        return;
+      }
+
+      const policies = await db
+        .select()
+        .from(accessPoliciesTable)
+        .where(inArray(accessPoliciesTable.id, policyIds))
+        .orderBy(accessPoliciesTable.name);
+
+      res.json(policies);
+      return;
+    }
+  }
+
   const policies = await db.select().from(accessPoliciesTable).orderBy(accessPoliciesTable.name);
   res.json(policies);
 });

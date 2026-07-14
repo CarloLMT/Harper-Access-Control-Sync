@@ -54,6 +54,7 @@ import type {
   ImportResidentsBody,
   ImportResidentsResult,
   ListAccessEventsParams,
+  ListAccessPoliciesParams,
   ListResidentsParams,
   ListTenantRegistrationsParams,
   ListTicketsParams,
@@ -3391,41 +3392,60 @@ export const useDeleteCredential = <
 /**
  * @summary List all local access policies
  */
-export const getListAccessPoliciesUrl = () => {
-  return `/api/access-policies`;
+export const getListAccessPoliciesUrl = (params?: ListAccessPoliciesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/access-policies?${stringifiedParams}`
+    : `/api/access-policies`;
 };
 
 export const listAccessPolicies = async (
+  params?: ListAccessPoliciesParams,
   options?: RequestInit,
 ): Promise<AccessPolicy[]> => {
-  return customFetch<AccessPolicy[]>(getListAccessPoliciesUrl(), {
+  return customFetch<AccessPolicy[]>(getListAccessPoliciesUrl(params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getListAccessPoliciesQueryKey = () => {
-  return [`/api/access-policies`] as const;
+export const getListAccessPoliciesQueryKey = (
+  params?: ListAccessPoliciesParams,
+) => {
+  return [`/api/access-policies`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAccessPoliciesQueryOptions = <
   TData = Awaited<ReturnType<typeof listAccessPolicies>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listAccessPolicies>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: ListAccessPoliciesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAccessPolicies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListAccessPoliciesQueryKey();
+  const queryKey =
+    queryOptions?.queryKey ?? getListAccessPoliciesQueryKey(params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof listAccessPolicies>>
-  > = ({ signal }) => listAccessPolicies({ signal, ...requestOptions });
+  > = ({ signal }) => listAccessPolicies(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listAccessPolicies>>,
@@ -3446,15 +3466,18 @@ export type ListAccessPoliciesQueryError = ErrorType<unknown>;
 export function useListAccessPolicies<
   TData = Awaited<ReturnType<typeof listAccessPolicies>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listAccessPolicies>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListAccessPoliciesQueryOptions(options);
+>(
+  params?: ListAccessPoliciesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAccessPolicies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAccessPoliciesQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

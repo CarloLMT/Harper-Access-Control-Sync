@@ -8,6 +8,7 @@ import {
   useSyncAccessPoliciesFromUnifi,
   useListGroups, getListGroupsQueryKey,
   useSyncGroupsFromUnifi,
+  useGetSyncStatus,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -20,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw, Users } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -29,12 +31,19 @@ export default function AccessPolicies() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // ── Site filter ──
+  const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
+  const { data: siteData } = useGetSyncStatus();
+  const activeSites = siteData?.sites ?? [];
+
   // ── Groups ──
   const { data: groups, isLoading: isGroupsLoading } = useListGroups();
   const syncGroupsMutation = useSyncGroupsFromUnifi();
 
   // ── Access Policies ──
-  const { data: policies, isLoading: isPoliciesLoading } = useListAccessPolicies();
+  const { data: policies, isLoading: isPoliciesLoading } = useListAccessPolicies(
+    syncedSiteFilter.size > 0 ? { syncedSite: Array.from(syncedSiteFilter).sort().join(",") } : undefined,
+  );
   const { data: unifiPolicies } = useFetchUnifiPolicies();
 
   const createMutation = useCreateAccessPolicy();
@@ -278,6 +287,28 @@ export default function AccessPolicies() {
               </Dialog>
             </div>
           </div>
+
+          {activeSites.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-1">
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Site</span>
+              {activeSites.map((site) => (
+                <label key={site.siteSlug} className="flex items-center gap-2 cursor-pointer select-none">
+                  <Checkbox
+                    checked={syncedSiteFilter.has(site.siteSlug)}
+                    onCheckedChange={(checked) =>
+                      setSyncedSiteFilter((prev) => {
+                        const next = new Set(prev);
+                        checked ? next.add(site.siteSlug) : next.delete(site.siteSlug);
+                        return next;
+                      })
+                    }
+                    data-testid={`checkbox-site-${site.siteSlug}`}
+                  />
+                  <span className="text-sm">{site.siteName}</span>
+                </label>
+              ))}
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {isPoliciesLoading ? (

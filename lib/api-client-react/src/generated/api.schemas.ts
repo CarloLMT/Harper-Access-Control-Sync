@@ -1236,6 +1236,13 @@ export const ListResidentsSyncedSiteExclusive = {
   true: "true",
 } as const;
 
+export type ListAccessPoliciesParams = {
+  /**
+   * Comma-separated site slugs. When set, only return policies assigned to residents whose complete synced-site set is within the given slugs.
+   */
+  syncedSite?: string;
+};
+
 export type SyncAllResidentsParams = {
   /**
  * When true, re-syncs ALL residents regardless of current sync status. Use this to recover from a situation where residents show "Synced" in the app but were never actually pushed to UniFi (e.g. after a fresh production deployment).
