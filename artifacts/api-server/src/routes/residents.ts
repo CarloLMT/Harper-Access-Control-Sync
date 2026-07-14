@@ -142,6 +142,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);
     if (slugs.length > 0) {
       conditions.push(eq(residentsTable.syncStatus, "synced"));
+      // Must be synced at least one of the selected sites
       const siteConditions = slugs.map((slug) =>
         sql`exists (
           select 1 from resident_unifi_accounts rua
@@ -152,6 +153,17 @@ router.get("/residents", async (req, res): Promise<void> => {
         )`,
       );
       conditions.push(or(...siteConditions)!);
+      // Must NOT be synced at any site outside the selected set
+      const slugsCsv = slugs.join(",");
+      conditions.push(
+        sql`not exists (
+          select 1 from resident_unifi_accounts rua_excl
+          inner join unifi_sites us_excl on us_excl.id = rua_excl.site_id
+          where rua_excl.resident_id = residents.id
+            and rua_excl.sync_status = 'synced'
+            and us_excl.slug != all(string_to_array(${slugsCsv}, ','))
+        )`,
+      );
     }
   }
 
