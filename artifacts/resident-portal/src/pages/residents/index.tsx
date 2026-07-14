@@ -85,6 +85,7 @@ export default function Residents() {
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
     syncedSite: syncedSiteFilter !== "all" ? syncedSiteFilter : undefined,
+    syncedSiteExclusive: syncedSiteFilter !== "all" ? "true" : undefined,
   });
 
   // Count archived residents for badge (always fetch without filters)
