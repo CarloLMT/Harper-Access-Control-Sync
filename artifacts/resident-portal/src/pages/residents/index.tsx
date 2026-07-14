@@ -477,7 +477,7 @@ export default function Residents() {
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4 bg-card p-4 border rounded-lg">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 bg-card p-4 border rounded-lg">
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
