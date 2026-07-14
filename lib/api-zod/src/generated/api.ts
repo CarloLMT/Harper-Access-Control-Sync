@@ -510,6 +510,10 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "If 'tenant', return only tenants; if 'non_tenant', exclude tenants.",
     ),
+  policyId: zod.coerce
+    .number()
+    .optional()
+    .describe("Filter to residents who have this access policy assigned."),
   syncedSite: zod.coerce
     .string()
     .optional()

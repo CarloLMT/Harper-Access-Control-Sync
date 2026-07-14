@@ -38,7 +38,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, syncedSite, syncedSiteExclusive } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyId, syncedSite, syncedSiteExclusive } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -137,6 +137,15 @@ router.get("/residents", async (req, res): Promise<void> => {
     conditions.push(eq(residentsTable.residentType, "tenant"));
   } else if (residentType === "non_tenant") {
     conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
+  }
+  if (policyId) {
+    conditions.push(
+      sql`exists (
+        select 1 from resident_access_policies rap
+        where rap.resident_id = ${residentsTable.id}
+          and rap.policy_id = ${policyId}
+      )`,
+    );
   }
   if (syncedSite) {
     const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);

@@ -9,6 +9,7 @@ import {
   useUpdateResident,
   getListResidentsQueryKey,
   useGetSyncStatus,
+  useListAccessPolicies,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -58,6 +59,7 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
+  const [policyFilter, setPolicyFilter] = useState<string>("all");
   const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
@@ -84,8 +86,11 @@ export default function Residents() {
     archived: showArchived ? "true" : undefined,
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
+    policyId: policyFilter !== "all" ? parseInt(policyFilter) : undefined,
     syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
   });
+
+  const { data: allPolicies } = useListAccessPolicies();
 
   // Count archived residents for badge (always fetch without filters)
   const { data: archivedResidents } = useListResidents({ archived: "true" });
@@ -105,7 +110,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, policyFilter, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -536,6 +541,19 @@ export default function Residents() {
               <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
+          {allPolicies && allPolicies.length > 0 && (
+            <Select value={policyFilter} onValueChange={setPolicyFilter}>
+              <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-policy-filter">
+                <SelectValue placeholder="All Policies" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Policies</SelectItem>
+                {allPolicies.map(p => (
+                  <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>
             {(["25", "50", "100", "1000", "all"] as const).map((size) => (

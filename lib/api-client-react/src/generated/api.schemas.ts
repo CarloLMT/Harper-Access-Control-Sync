@@ -1164,6 +1164,10 @@ export type ListResidentsParams = {
    */
   residentType?: ListResidentsResidentType;
   /**
+   * Filter to residents who have this access policy assigned.
+   */
+  policyId?: number;
+  /**
    * Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').
    */
   syncedSite?: string;
