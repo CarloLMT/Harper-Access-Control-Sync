@@ -516,6 +516,12 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').",
     ),
+  syncedSiteExclusive: zod
+    .enum(["true"])
+    .optional()
+    .describe(
+      "When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug.",
+    ),
 });
 
 export const ListResidentsResponseItem = zod.object({

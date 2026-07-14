@@ -1167,6 +1167,10 @@ export type ListResidentsParams = {
    * Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').
    */
   syncedSite?: string;
+  /**
+   * When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug.
+   */
+  syncedSiteExclusive?: ListResidentsSyncedSiteExclusive;
 };
 
 export type ListResidentsRole =
@@ -1223,6 +1227,13 @@ export type ListResidentsResidentType =
 export const ListResidentsResidentType = {
   tenant: "tenant",
   non_tenant: "non_tenant",
+} as const;
+
+export type ListResidentsSyncedSiteExclusive =
+  (typeof ListResidentsSyncedSiteExclusive)[keyof typeof ListResidentsSyncedSiteExclusive];
+
+export const ListResidentsSyncedSiteExclusive = {
+  true: "true",
 } as const;
 
 export type SyncAllResidentsParams = {

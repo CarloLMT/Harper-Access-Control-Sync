@@ -38,7 +38,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, syncedSite } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, syncedSite, syncedSiteExclusive } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -149,6 +149,15 @@ router.get("/residents", async (req, res): Promise<void> => {
           and us.slug = ${syncedSite}
       )`,
     );
+    if (syncedSiteExclusive === "true") {
+      conditions.push(
+        sql`(
+          select count(*)::int from resident_unifi_accounts rua
+          where rua.resident_id = residents.id
+            and rua.sync_status = 'synced'
+        ) = 1`,
+      );
+    }
   }
 
   if (conditions.length > 0) {

@@ -59,6 +59,7 @@ export default function Residents() {
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
   const [syncedSiteFilter, setSyncedSiteFilter] = useState<string>("all");
+  const [syncedSiteExclusive, setSyncedSiteExclusive] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -85,6 +86,7 @@ export default function Residents() {
     selfRegistered: selfRegisteredOnly ? "true" : undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
     syncedSite: syncedSiteFilter !== "all" ? syncedSiteFilter : undefined,
+    syncedSiteExclusive: syncedSiteFilter !== "all" && syncedSiteExclusive ? "true" : undefined,
   });
 
   // Count archived residents for badge (always fetch without filters)
@@ -105,7 +107,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncedSiteFilter, showArchived, selfRegisteredOnly, pageSize]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncedSiteFilter, syncedSiteExclusive, showArchived, selfRegisteredOnly, pageSize]);
 
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
@@ -537,19 +539,34 @@ export default function Residents() {
             </SelectContent>
           </Select>
           {!showArchived && activeSites.length > 0 && (
-            <Select value={syncedSiteFilter} onValueChange={setSyncedSiteFilter}>
-              <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-synced-site-filter">
-                <SelectValue placeholder="All Sites" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Sites</SelectItem>
-                {activeSites.map((site) => (
-                  <SelectItem key={site.siteSlug} value={site.siteSlug}>
-                    {site.siteName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-1.5">
+              <Select value={syncedSiteFilter} onValueChange={(v) => { setSyncedSiteFilter(v); if (v === "all") setSyncedSiteExclusive(false); }}>
+                <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-synced-site-filter">
+                  <SelectValue placeholder="All Sites" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Sites</SelectItem>
+                  {activeSites.map((site) => (
+                    <SelectItem key={site.siteSlug} value={site.siteSlug}>
+                      {site.siteName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {syncedSiteFilter !== "all" && (
+                <button
+                  onClick={() => setSyncedSiteExclusive((v) => !v)}
+                  className={`px-2.5 py-1.5 text-xs rounded border font-medium transition-colors whitespace-nowrap ${
+                    syncedSiteExclusive
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-input hover:border-primary hover:text-primary"
+                  }`}
+                  title="Only show residents synced exclusively to this site"
+                >
+                  Only
+                </button>
+              )}
+            </div>
           )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>

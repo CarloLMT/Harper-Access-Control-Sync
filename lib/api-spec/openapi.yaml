@@ -538,6 +538,12 @@ paths:
           schema:
             type: string
           description: "Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr')."
+        - name: syncedSiteExclusive
+          in: query
+          schema:
+            type: string
+            enum: ["true"]
+          description: "When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug."
       responses:
         "200":
           description: List of residents
