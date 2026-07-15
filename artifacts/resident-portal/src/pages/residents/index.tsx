@@ -200,6 +200,13 @@ export default function Residents() {
     }
   };
 
+  const selectN = (n: number | "all") => {
+    const ids = n === "all"
+      ? (residents ?? []).map((r) => r.id)
+      : (residents ?? []).slice(0, n).map((r) => r.id);
+    setCheckedIds(new Set(ids));
+  };
+
   const toggleOne = (id: number) => {
     setCheckedIds((prev) => {
       const next = new Set(prev);
@@ -782,14 +789,51 @@ export default function Residents() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[48px]">
-                  <Checkbox
-                    checked={allChecked}
-                    data-state={someChecked ? "indeterminate" : allChecked ? "checked" : "unchecked"}
-                    onCheckedChange={toggleAll}
-                    aria-label="Select all"
-                    disabled={isLoading || pageIds.length === 0}
-                  />
+                <TableHead className="w-[56px]">
+                  <div className="flex items-center gap-0.5">
+                    <Checkbox
+                      checked={allChecked}
+                      data-state={someChecked ? "indeterminate" : allChecked ? "checked" : "unchecked"}
+                      onCheckedChange={toggleAll}
+                      aria-label="Select this page"
+                      disabled={isLoading || pageIds.length === 0}
+                    />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          className="h-4 w-4 flex items-center justify-center rounded hover:bg-muted disabled:opacity-40"
+                          disabled={isLoading || totalResidents === 0}
+                          aria-label="Selection options"
+                        >
+                          <ChevronDown className="h-3 w-3" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-48">
+                        <DropdownMenuItem onSelect={toggleAll}>
+                          This page ({pageIds.length})
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {[25, 50, 100].map((n) => (
+                          totalResidents >= n && (
+                            <DropdownMenuItem key={n} onSelect={() => selectN(n)}>
+                              Select {n}
+                            </DropdownMenuItem>
+                          )
+                        ))}
+                        <DropdownMenuItem onSelect={() => selectN("all")}>
+                          Select all ({totalResidents})
+                        </DropdownMenuItem>
+                        {checkedIds.size > 0 && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => setCheckedIds(new Set())}>
+                              Deselect all
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
