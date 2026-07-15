@@ -154,7 +154,6 @@ router.get("/residents", async (req, res): Promise<void> => {
   if (syncedSite) {
     const slugs = syncedSite.split(",").map((s) => s.trim()).filter(Boolean);
     if (slugs.length > 0) {
-      conditions.push(eq(residentsTable.syncStatus, "synced"));
       // Must be synced at least one of the selected sites
       const siteConditions = slugs.map((slug) =>
         sql`exists (
