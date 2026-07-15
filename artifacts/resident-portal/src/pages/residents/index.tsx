@@ -293,6 +293,7 @@ export default function Residents() {
       const result = await bulkAssignGroupsMutation.mutateAsync({
         data: { residentIds: Array.from(checkedIds), groupIds: Array.from(bulkGroupIds) },
       });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
       const skippedMsg = result.skipped > 0 ? `, ${result.skipped} already assigned` : "";
       toast({ title: "Groups assigned", description: `${result.assigned} new assignment${result.assigned !== 1 ? "s" : ""}${skippedMsg}` });
     } catch {

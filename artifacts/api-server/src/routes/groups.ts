@@ -159,6 +159,13 @@ router.post("/residents/bulk-assign-groups", async (req, res): Promise<void> => 
     .onConflictDoNothing()
     .returning({ residentId: residentGroupsTable.residentId });
 
+  if (inserted.length > 0) {
+    await db
+      .update(residentsTable)
+      .set({ syncStatus: "pending" })
+      .where(inArray(residentsTable.id, residentIds));
+  }
+
   res.json({ assigned: inserted.length, skipped: values.length - inserted.length });
 });
 
