@@ -190,13 +190,9 @@ export default function Residents() {
 
   const toggleAll = () => {
     if (allChecked) {
-      setCheckedIds((prev) => {
-        const next = new Set(prev);
-        pageIds.forEach((id) => next.delete(id));
-        return next;
-      });
+      setCheckedIds(new Set());
     } else {
-      setCheckedIds((prev) => new Set([...prev, ...pageIds]));
+      setCheckedIds(new Set(pageIds));
     }
   };
 
