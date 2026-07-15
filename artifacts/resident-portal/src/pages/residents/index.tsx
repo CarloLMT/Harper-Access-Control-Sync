@@ -175,10 +175,6 @@ export default function Residents() {
     ? Math.round((jobProgress.completed / jobProgress.total) * 100)
     : 0;
 
-  const allIds = residents?.map((r) => r.id) ?? [];
-  const allChecked = allIds.length > 0 && allIds.every((id) => checkedIds.has(id));
-  const someChecked = allIds.some((id) => checkedIds.has(id)) && !allChecked;
-
   const totalResidents = residents?.length ?? 0;
   const pageSizeNum = pageSize === "all" ? Math.max(totalResidents, 1) : parseInt(pageSize, 10);
   const totalPages = Math.max(1, Math.ceil(totalResidents / pageSizeNum));
@@ -187,11 +183,20 @@ export default function Residents() {
   const pageEnd = Math.min(safeCurrentPage * pageSizeNum, totalResidents);
   const paginatedResidents = residents?.slice((safeCurrentPage - 1) * pageSizeNum, safeCurrentPage * pageSizeNum);
 
+  // "Select all" operates only on the current page — never the full DB list
+  const pageIds = paginatedResidents?.map((r) => r.id) ?? [];
+  const allChecked = pageIds.length > 0 && pageIds.every((id) => checkedIds.has(id));
+  const someChecked = pageIds.some((id) => checkedIds.has(id)) && !allChecked;
+
   const toggleAll = () => {
     if (allChecked) {
-      setCheckedIds(new Set());
+      setCheckedIds((prev) => {
+        const next = new Set(prev);
+        pageIds.forEach((id) => next.delete(id));
+        return next;
+      });
     } else {
-      setCheckedIds(new Set(allIds));
+      setCheckedIds((prev) => new Set([...prev, ...pageIds]));
     }
   };
 
@@ -783,7 +788,7 @@ export default function Residents() {
                     data-state={someChecked ? "indeterminate" : allChecked ? "checked" : "unchecked"}
                     onCheckedChange={toggleAll}
                     aria-label="Select all"
-                    disabled={isLoading || allIds.length === 0}
+                    disabled={isLoading || pageIds.length === 0}
                   />
                 </TableHead>
                 <TableHead>Name</TableHead>

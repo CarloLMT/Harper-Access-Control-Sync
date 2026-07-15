@@ -276,10 +276,12 @@ router.post("/residents/bulk-assign-policies", async (req, res): Promise<void> =
     .onConflictDoNothing()
     .returning({ id: residentAccessPoliciesTable.id });
 
-  await db
-    .update(residentsTable)
-    .set({ syncStatus: "pending" })
-    .where(inArray(residentsTable.id, residentIds));
+  if (inserted.length > 0) {
+    await db
+      .update(residentsTable)
+      .set({ syncStatus: "pending" })
+      .where(inArray(residentsTable.id, residentIds));
+  }
 
   res.json({ assigned: inserted.length, skipped: values.length - inserted.length });
 });
