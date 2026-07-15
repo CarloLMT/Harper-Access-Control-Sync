@@ -121,6 +121,22 @@ export default function Residents() {
     setCurrentPage(1);
   }, [search, role, syncStatus, hasFilter, residentTypeFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
+  // Clear selection when any filter changes (avoids stale selections from a different result set)
+  useEffect(() => {
+    setCheckedIds(new Set());
+  }, [role, syncStatus, hasFilter, residentTypeFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
+
+  // Prune selected IDs that no longer appear in the current result set
+  useEffect(() => {
+    if (!residents || residents.length === 0) return;
+    setCheckedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(residents.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => validIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [residents]);
+
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
   const bulkAssignPoliciesMutation = useBulkAssignPolicies();
