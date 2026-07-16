@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield, Download } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -467,6 +467,15 @@ export default function Residents() {
             )}
           </div>
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { window.location.href = "/api/residents/export"; }}
+              title="Download all resident data as CSV"
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Export CSV
+            </Button>
             {!showArchived && (
               <Button
                 variant="outline"

@@ -274,6 +274,112 @@ router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
   res.json({ deleted, failed });
 });
 
+// GET /residents/export — full CSV download (all residents + credentials + vehicles + policies)
+// Must be declared BEFORE /:id to prevent Express matching "export" as an ID.
+router.get("/residents/export", async (req, res): Promise<void> => {
+  const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
+
+  // 1. All residents (no pagination)
+  const residents = await db
+    .select()
+    .from(residentsTable)
+    .orderBy(residentsTable.lastName, residentsTable.firstName);
+
+  if (residents.length === 0) {
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send("No residents found.\n");
+    return;
+  }
+
+  const ids = residents.map((r) => r.id);
+
+  // 2. Credentials, vehicles, policies — one query each, keyed by residentId
+  const [creds, vehicles, rapRows] = await Promise.all([
+    db.select().from(credentialsTable).where(inArray(credentialsTable.residentId, ids)),
+    db.select().from(vehiclesTable).where(inArray(vehiclesTable.residentId, ids)),
+    db
+      .select({ residentId: residentAccessPoliciesTable.residentId, policyName: accessPoliciesTable.name })
+      .from(residentAccessPoliciesTable)
+      .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
+      .where(inArray(residentAccessPoliciesTable.residentId, ids)),
+  ]);
+
+  const credsByResident = new Map<number, typeof creds>();
+  for (const c of creds) {
+    if (!credsByResident.has(c.residentId)) credsByResident.set(c.residentId, []);
+    credsByResident.get(c.residentId)!.push(c);
+  }
+  const vehiclesByResident = new Map<number, typeof vehicles>();
+  for (const v of vehicles) {
+    if (!vehiclesByResident.has(v.residentId)) vehiclesByResident.set(v.residentId, []);
+    vehiclesByResident.get(v.residentId)!.push(v);
+  }
+  const policiesByResident = new Map<number, string[]>();
+  for (const r of rapRows) {
+    if (!policiesByResident.has(r.residentId)) policiesByResident.set(r.residentId, []);
+    policiesByResident.get(r.residentId)!.push(r.policyName);
+  }
+
+  // 3. Build CSV
+  const header = [
+    "id", "first_name", "last_name", "unit_number", "address",
+    "email", "phone", "role", "resident_type", "notes",
+    "sec_first_name", "sec_last_name", "sec_email", "sec_phone", "sec_address",
+    "sync_status", "synced_at", "lease_expires_at", "source", "self_registered", "created_at",
+    "pins", "nfc_tokens", "mobile_app",
+    "vehicles",
+    "access_policies",
+  ].join(",");
+
+  const rows = residents.map((r) => {
+    const resCreds = credsByResident.get(r.id) ?? [];
+    const pins     = resCreds.filter((c) => c.type === "pin").map((c) => c.pinValue ?? "").join("; ");
+    const nfcTokens = resCreds.filter((c) => c.type === "nfc").map((c) => c.nfcToken ?? c.label ?? "").join("; ");
+    const mobile   = resCreds.filter((c) => c.type === "mobile_app").map((c) => c.label ?? "mobile").join("; ");
+
+    const resVehicles = (vehiclesByResident.get(r.id) ?? []).map((v) => {
+      const parts = [v.licensePlate, v.state, v.make, v.model, v.color, v.year].filter(Boolean);
+      return parts.join(" ");
+    }).join("; ");
+
+    const policies = (policiesByResident.get(r.id) ?? []).join("; ");
+
+    return [
+      r.id,
+      esc(r.firstName),
+      esc(r.lastName),
+      esc(r.unitNumber),
+      esc(r.address),
+      esc(r.email),
+      esc(r.phone),
+      r.role,
+      esc(r.residentType),
+      esc(r.notes),
+      esc(r.secFirstName),
+      esc(r.secLastName),
+      esc(r.secEmail),
+      esc(r.secPhone),
+      esc(r.secAddress),
+      r.syncStatus,
+      r.syncedAt?.toISOString() ?? "",
+      r.leaseExpiresAt?.toISOString() ?? "",
+      r.source,
+      r.selfRegistered ? "yes" : "no",
+      r.createdAt.toISOString(),
+      esc(pins),
+      esc(nfcTokens),
+      esc(mobile),
+      esc(resVehicles),
+      esc(policies),
+    ].join(",");
+  });
+
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send(header + "\n" + rows.join("\n"));
+});
+
 router.get("/residents/:id", async (req, res): Promise<void> => {
   const params = GetResidentParams.safeParse(req.params);
   if (!params.success) {
