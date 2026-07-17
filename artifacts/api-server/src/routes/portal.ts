@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, and, isNull } from "drizzle-orm";
+import { eq, ilike, and, isNull, sql } from "drizzle-orm";
 import { db, residentsTable, vehiclesTable } from "@workspace/db";
 import { createPortalToken, verifyPortalToken } from "../lib/auth-utils";
 import { logActivity } from "../lib/activity";
@@ -88,9 +88,9 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     .from(residentsTable)
     .where(
       and(
-        ilike(residentsTable.email, email.trim()),
-        ilike(residentsTable.phone, phone.trim()),
-        ilike(residentsTable.lastName, lastName.trim()),
+        sql`TRIM(${residentsTable.email}) ILIKE ${email.trim()}`,
+        sql`TRIM(${residentsTable.phone}) ILIKE ${phone.trim()}`,
+        sql`TRIM(${residentsTable.lastName}) ILIKE ${lastName.trim()}`,
         isNull(residentsTable.archivedAt),
       ),
     )
