@@ -1,0 +1,456 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import { Shield, ChevronLeft, Search, Car, Plus, Trash2, CheckCircle2, Loader2, X, Edit2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+type Step = "lookup" | "edit";
+
+interface VehicleView {
+  id: number;
+  licensePlate: string;
+  state: string | null;
+  make: string | null;
+  model: string | null;
+  color: string | null;
+  year: string | null;
+  isPrimary: boolean;
+}
+
+interface ResidentView {
+  id: number;
+  firstName: string;
+  lastName: string;
+  unitNumber: string | null;
+  email: string | null;
+  phone: string | null;
+  secFirstName: string | null;
+  secLastName: string | null;
+  secEmail: string | null;
+  secPhone: string | null;
+  vehicles: VehicleView[];
+}
+
+function Field({
+  id, label, type = "text", placeholder, value, onChange, disabled,
+}: {
+  id: string; label: string; type?: string;
+  placeholder?: string; value: string; onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id} type={type} placeholder={placeholder} value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled} className="h-9"
+      />
+    </div>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h3 className="text-sm font-semibold text-foreground mt-6 mb-3 border-b pb-1.5">{children}</h3>;
+}
+
+export default function ResidentPortal() {
+  const [step, setStep] = useState<Step>("lookup");
+  const [token, setToken] = useState<string>("");
+  const [resident, setResident] = useState<ResidentView | null>(null);
+
+  // Lookup state
+  const [unitNumber, setUnitNumber] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [lookupError, setLookupError] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+
+  // Edit contact state
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [secFirstName, setSecFirstName] = useState("");
+  const [secLastName, setSecLastName] = useState("");
+  const [secEmail, setSecEmail] = useState("");
+  const [secPhone, setSecPhone] = useState("");
+  const [contactSaving, setContactSaving] = useState(false);
+  const [contactSaved, setContactSaved] = useState(false);
+  const [contactError, setContactError] = useState("");
+
+  // Vehicle add state
+  const [showAddVehicle, setShowAddVehicle] = useState(false);
+  const [vPlate, setVPlate] = useState("");
+  const [vState, setVState] = useState("");
+  const [vMake, setVMake] = useState("");
+  const [vModel, setVModel] = useState("");
+  const [vColor, setVColor] = useState("");
+  const [vYear, setVYear] = useState("");
+  const [vehicleSaving, setVehicleSaving] = useState(false);
+  const [vehicleError, setVehicleError] = useState("");
+  const [removingId, setRemovingId] = useState<number | null>(null);
+
+  function populateEdit(r: ResidentView) {
+    setEmail(r.email ?? "");
+    setPhone(r.phone ?? "");
+    setSecFirstName(r.secFirstName ?? "");
+    setSecLastName(r.secLastName ?? "");
+    setSecEmail(r.secEmail ?? "");
+    setSecPhone(r.secPhone ?? "");
+  }
+
+  async function handleLookup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!unitNumber.trim() || !lastName.trim()) return;
+    setLookupError("");
+    setLookupLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/portal/lookup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unitNumber: unitNumber.trim(), lastName: lastName.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLookupError(data.error ?? "Something went wrong. Please try again.");
+        return;
+      }
+      setToken(data.token);
+      setResident(data.resident);
+      populateEdit(data.resident);
+      setStep("edit");
+    } catch {
+      setLookupError("Network error. Please check your connection and try again.");
+    } finally {
+      setLookupLoading(false);
+    }
+  }
+
+  async function handleSaveContact(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resident) return;
+    setContactSaving(true);
+    setContactError("");
+    setContactSaved(false);
+    try {
+      const res = await fetch(`${BASE}/api/portal/${resident.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Portal-Token": token },
+        body: JSON.stringify({
+          email: email || null,
+          phone: phone || null,
+          secFirstName: secFirstName || null,
+          secLastName: secLastName || null,
+          secEmail: secEmail || null,
+          secPhone: secPhone || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setContactError(data.error ?? "Failed to save. Please try again.");
+        return;
+      }
+      setResident(data);
+      setContactSaved(true);
+      setTimeout(() => setContactSaved(false), 3000);
+    } catch {
+      setContactError("Network error. Please try again.");
+    } finally {
+      setContactSaving(false);
+    }
+  }
+
+  async function handleAddVehicle(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resident || !vPlate.trim()) return;
+    setVehicleSaving(true);
+    setVehicleError("");
+    try {
+      const res = await fetch(`${BASE}/api/portal/${resident.id}/vehicles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Portal-Token": token },
+        body: JSON.stringify({
+          licensePlate: vPlate.trim(),
+          state: vState || null,
+          make: vMake || null,
+          model: vModel || null,
+          color: vColor || null,
+          year: vYear || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVehicleError(data.error ?? "Failed to add vehicle. Please try again.");
+        return;
+      }
+      setResident((r) => r ? { ...r, vehicles: [...r.vehicles, data] } : r);
+      setVPlate(""); setVState(""); setVMake(""); setVModel(""); setVColor(""); setVYear("");
+      setShowAddVehicle(false);
+    } catch {
+      setVehicleError("Network error. Please try again.");
+    } finally {
+      setVehicleSaving(false);
+    }
+  }
+
+  async function handleRemoveVehicle(vehicleId: number) {
+    if (!resident) return;
+    setRemovingId(vehicleId);
+    try {
+      const res = await fetch(`${BASE}/api/portal/${resident.id}/vehicles/${vehicleId}`, {
+        method: "DELETE",
+        headers: { "X-Portal-Token": token },
+      });
+      if (res.ok) {
+        setResident((r) => r ? { ...r, vehicles: r.vehicles.filter((v) => v.id !== vehicleId) } : r);
+      }
+    } catch {
+      // silently ignore
+    } finally {
+      setRemovingId(null);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex flex-col">
+      <header className="bg-white border-b shadow-sm">
+        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
+          <div className="p-2 bg-blue-100 rounded-lg">
+            <Shield className="h-5 w-5 text-blue-700" />
+          </div>
+          <div className="flex-1">
+            <h1 className="font-semibold text-base leading-tight">Harpers Preserve HOA</h1>
+            <p className="text-xs text-muted-foreground">Resident Self-Service</p>
+          </div>
+          <Link href="/login" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Staff login
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1 flex items-start justify-center px-4 py-10">
+        <div className="w-full max-w-xl">
+
+          {/* ── Step 1: Lookup ── */}
+          {step === "lookup" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Update Your Information</h2>
+                <p className="text-muted-foreground text-sm mt-1">
+                  Enter your unit number and last name to find your record. You'll be able to update your contact info and manage your vehicles.
+                </p>
+              </div>
+
+              <form onSubmit={handleLookup} className="bg-white rounded-xl border shadow-sm p-6 space-y-4">
+                <Field
+                  id="unit" label="Unit Number" placeholder="e.g. 101"
+                  value={unitNumber} onChange={setUnitNumber}
+                  disabled={lookupLoading}
+                />
+                <Field
+                  id="lastName" label="Last Name" placeholder="e.g. Smith"
+                  value={lastName} onChange={setLastName}
+                  disabled={lookupLoading}
+                />
+
+                {lookupError && (
+                  <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
+                    <X className="h-4 w-4 shrink-0 mt-0.5" />
+                    {lookupError}
+                  </div>
+                )}
+
+                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !lastName.trim()}>
+                  {lookupLoading ? (
+                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Looking up…</>
+                  ) : (
+                    <><Search className="h-4 w-4 mr-2" />Find My Record</>
+                  )}
+                </Button>
+              </form>
+
+              <p className="text-center text-xs text-muted-foreground">
+                Can't find your record? Contact the HOA office for assistance.
+              </p>
+            </div>
+          )}
+
+          {/* ── Step 2: Edit ── */}
+          {step === "edit" && resident && (
+            <div className="space-y-4">
+              {/* Identity bar */}
+              <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 flex items-center gap-3">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <Edit2 className="h-4 w-4 text-blue-700" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-semibold text-sm">{resident.firstName} {resident.lastName}</p>
+                  <p className="text-xs text-muted-foreground">Unit {resident.unitNumber ?? "—"}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setStep("lookup"); setResident(null); setToken(""); }}
+                  className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2"
+                >
+                  Not you?
+                </button>
+              </div>
+
+              {/* Contact info */}
+              <div className="bg-white rounded-xl border shadow-sm p-6">
+                <h2 className="text-base font-semibold mb-1">Contact Information</h2>
+                <p className="text-xs text-muted-foreground mb-4">Updates apply immediately.</p>
+
+                <form onSubmit={handleSaveContact} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field id="email" label="Email" type="email" placeholder="email@example.com"
+                      value={email} onChange={setEmail} disabled={contactSaving} />
+                    <Field id="phone" label="Phone" placeholder="(555) 000-0000"
+                      value={phone} onChange={setPhone} disabled={contactSaving} />
+                  </div>
+
+                  <SectionTitle>Secondary Contact (optional)</SectionTitle>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field id="secFirstName" label="First Name"
+                      value={secFirstName} onChange={setSecFirstName} disabled={contactSaving} />
+                    <Field id="secLastName" label="Last Name"
+                      value={secLastName} onChange={setSecLastName} disabled={contactSaving} />
+                    <Field id="secEmail" label="Email" type="email"
+                      value={secEmail} onChange={setSecEmail} disabled={contactSaving} />
+                    <Field id="secPhone" label="Phone"
+                      value={secPhone} onChange={setSecPhone} disabled={contactSaving} />
+                  </div>
+
+                  {contactError && (
+                    <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
+                      <X className="h-4 w-4 shrink-0 mt-0.5" />
+                      {contactError}
+                    </div>
+                  )}
+
+                  {contactSaved && (
+                    <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-700 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Contact information saved.
+                    </div>
+                  )}
+
+                  <Button type="submit" disabled={contactSaving} className="w-full sm:w-auto">
+                    {contactSaving ? (
+                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving…</>
+                    ) : "Save Contact Info"}
+                  </Button>
+                </form>
+              </div>
+
+              {/* Vehicles */}
+              <div className="bg-white rounded-xl border shadow-sm p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-base font-semibold">Vehicles</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">Your registered vehicles on file.</p>
+                  </div>
+                  {!showAddVehicle && (
+                    <Button variant="outline" size="sm" onClick={() => setShowAddVehicle(true)}>
+                      <Plus className="h-4 w-4 mr-1.5" />Add Vehicle
+                    </Button>
+                  )}
+                </div>
+
+                {/* Vehicle list */}
+                <div className="space-y-2">
+                  {resident.vehicles.length === 0 && !showAddVehicle && (
+                    <p className="text-sm text-muted-foreground py-3 text-center border rounded-lg border-dashed">
+                      No vehicles on file. Add one below.
+                    </p>
+                  )}
+                  {resident.vehicles.map((v) => (
+                    <div
+                      key={v.id}
+                      className={cn(
+                        "flex items-center gap-3 px-4 py-3 rounded-lg border bg-slate-50",
+                        removingId === v.id && "opacity-50",
+                      )}
+                    >
+                      <Car className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium">{v.licensePlate}{v.state ? ` · ${v.state}` : ""}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {[v.year, v.make, v.model, v.color].filter(Boolean).join(" ") || "No details"}
+                        </p>
+                      </div>
+                      {v.isPrimary && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium shrink-0">Primary</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveVehicle(v.id)}
+                        disabled={removingId === v.id}
+                        className="p-1.5 rounded-md text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                        aria-label="Remove vehicle"
+                      >
+                        {removingId === v.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add vehicle form */}
+                {showAddVehicle && (
+                  <form onSubmit={handleAddVehicle} className="mt-4 pt-4 border-t space-y-3">
+                    <p className="text-sm font-medium">New Vehicle</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="col-span-2">
+                        <Field id="vPlate" label="License Plate *" placeholder="ABC-1234"
+                          value={vPlate} onChange={(v) => setVPlate(v.toUpperCase())} disabled={vehicleSaving} />
+                      </div>
+                      <Field id="vState" label="State" placeholder="TX"
+                        value={vState} onChange={setVState} disabled={vehicleSaving} />
+                      <Field id="vYear" label="Year" placeholder="2020"
+                        value={vYear} onChange={setVYear} disabled={vehicleSaving} />
+                      <Field id="vMake" label="Make" placeholder="Toyota"
+                        value={vMake} onChange={setVMake} disabled={vehicleSaving} />
+                      <Field id="vModel" label="Model" placeholder="Camry"
+                        value={vModel} onChange={setVModel} disabled={vehicleSaving} />
+                      <div className="col-span-2">
+                        <Field id="vColor" label="Color" placeholder="White"
+                          value={vColor} onChange={setVColor} disabled={vehicleSaving} />
+                      </div>
+                    </div>
+
+                    {vehicleError && (
+                      <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
+                        <X className="h-4 w-4 shrink-0 mt-0.5" />
+                        {vehicleError}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm" disabled={vehicleSaving || !vPlate.trim()}>
+                        {vehicleSaving ? <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Adding…</> : "Add Vehicle"}
+                      </Button>
+                      <Button
+                        type="button" variant="ghost" size="sm"
+                        onClick={() => { setShowAddVehicle(false); setVehicleError(""); }}
+                        disabled={vehicleSaving}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              <p className="text-center text-xs text-muted-foreground pb-6">
+                Session expires in 30 minutes. Questions? Contact the HOA office.
+              </p>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

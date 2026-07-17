@@ -60,6 +60,41 @@ export function createToken(user: {
   return `${data}.${sig}`;
 }
 
+// ─── Portal token (resident self-service, 30-min expiry) ─────────────────────
+
+export interface PortalTokenPayload {
+  residentId: number;
+  iat: number;
+}
+
+const PORTAL_TOKEN_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
+const PORTAL_PREFIX = "portal:";
+
+export function createPortalToken(residentId: number): string {
+  const payload: PortalTokenPayload = { residentId, iat: Date.now() };
+  const data = Buffer.from(PORTAL_PREFIX + JSON.stringify(payload)).toString("base64url");
+  const sig = createHmac("sha256", SECRET).update(data).digest("base64url");
+  return `${data}.${sig}`;
+}
+
+export function verifyPortalToken(token: string): PortalTokenPayload | null {
+  const dot = token.lastIndexOf(".");
+  if (dot === -1) return null;
+  const data = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = createHmac("sha256", SECRET).update(data).digest("base64url");
+  try {
+    if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    const raw = Buffer.from(data, "base64url").toString();
+    if (!raw.startsWith(PORTAL_PREFIX)) return null;
+    const payload = JSON.parse(raw.slice(PORTAL_PREFIX.length)) as PortalTokenPayload;
+    if (Date.now() > payload.iat + PORTAL_TOKEN_EXPIRY_MS) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
 export function verifyToken(token: string): TokenPayload | null {
   const dot = token.lastIndexOf(".");
   if (dot === -1) return null;

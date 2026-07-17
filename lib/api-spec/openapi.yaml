@@ -34,6 +34,8 @@ tags:
     description: Support ticket management
   - name: tenants
     description: Tenant registration and management
+  - name: portal
+    description: Resident self-service portal — public lookup and self-update (no staff login required)
 
 paths:
   /healthz:
@@ -2209,6 +2211,138 @@ paths:
         "404":
           description: Not found
 
+  # ─── Resident Self-Service Portal ────────────────────────────────────────────
+  /portal/lookup:
+    post:
+      operationId: portalLookup
+      tags: [portal]
+      summary: Look up a resident by unit number and last name (no auth required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalLookupBody"
+      responses:
+        "200":
+          description: Resident found — returns a short-lived portal token and resident view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalLookupResponse"
+        "404":
+          description: No resident matched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many lookup attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /portal/{id}:
+    patch:
+      operationId: portalUpdateResident
+      tags: [portal]
+      summary: Update own contact info (requires portal token from lookup)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalUpdateContactBody"
+      responses:
+        "200":
+          description: Updated resident view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResidentView"
+        "401":
+          description: Missing or invalid portal token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Resident not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /portal/{id}/vehicles:
+    post:
+      operationId: portalAddVehicle
+      tags: [portal]
+      summary: Add a vehicle to own record (requires portal token from lookup)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalAddVehicleBody"
+      responses:
+        "201":
+          description: Vehicle added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalVehicleView"
+        "401":
+          description: Missing or invalid portal token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /portal/{id}/vehicles/{vehicleId}:
+    delete:
+      operationId: portalRemoveVehicle
+      tags: [portal]
+      summary: Remove a vehicle from own record (requires portal token from lookup)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Vehicle removed
+        "401":
+          description: Missing or invalid portal token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Vehicle not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -3883,3 +4017,116 @@ components:
         - status
         - isLatest
         - createdAt
+
+    PortalLookupBody:
+      type: object
+      properties:
+        unitNumber:
+          type: string
+        lastName:
+          type: string
+      required:
+        - unitNumber
+        - lastName
+
+    PortalVehicleView:
+      type: object
+      properties:
+        id:
+          type: integer
+        licensePlate:
+          type: string
+        state:
+          type: ["string", "null"]
+        make:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        year:
+          type: ["string", "null"]
+        isPrimary:
+          type: boolean
+      required:
+        - id
+        - licensePlate
+        - isPrimary
+
+    PortalResidentView:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        unitNumber:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        secFirstName:
+          type: ["string", "null"]
+        secLastName:
+          type: ["string", "null"]
+        secEmail:
+          type: ["string", "null"]
+        secPhone:
+          type: ["string", "null"]
+        vehicles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalVehicleView"
+      required:
+        - id
+        - firstName
+        - lastName
+        - vehicles
+
+    PortalLookupResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        resident:
+          $ref: "#/components/schemas/PortalResidentView"
+      required:
+        - token
+        - resident
+
+    PortalUpdateContactBody:
+      type: object
+      properties:
+        email:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        secFirstName:
+          type: ["string", "null"]
+        secLastName:
+          type: ["string", "null"]
+        secEmail:
+          type: ["string", "null"]
+        secPhone:
+          type: ["string", "null"]
+
+    PortalAddVehicleBody:
+      type: object
+      properties:
+        licensePlate:
+          type: string
+        state:
+          type: ["string", "null"]
+        make:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        year:
+          type: ["string", "null"]
+      required:
+        - licensePlate

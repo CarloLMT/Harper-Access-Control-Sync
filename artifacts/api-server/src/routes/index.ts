@@ -18,12 +18,14 @@ import backupRouter from "./backup";
 import activityRouter from "./activity";
 import ticketsRouter from "./tickets";
 import tenantsRouter from "./tenants";
+import portalRouter from "./portal";
 
 const router: IRouter = Router();
 
 // ─── Public routes (no auth required) ────────────────────────────────────────
 router.use(healthRouter);
 router.use(authRouter);
+router.use(portalRouter);
 
 // ─── Dev-only routes (not available in production) ───────────────────────────
 if (process.env["NODE_ENV"] !== "production") {

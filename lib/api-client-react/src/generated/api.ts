@@ -63,7 +63,13 @@ import type {
   ListTicketsParams,
   LoginBody,
   PeakUsageReport,
+  PortalAddVehicleBody,
+  PortalLookupBody,
+  PortalLookupResponse,
+  PortalResidentView,
+  PortalUpdateContactBody,
   PortalUser,
+  PortalVehicleView,
   PullFromUnifiResult,
   RegisterTenant201,
   RegisterTenantBody,
@@ -7293,4 +7299,350 @@ export const useDeleteTicket = <
   TContext
 > => {
   return useMutation(getDeleteTicketMutationOptions(options));
+};
+
+/**
+ * @summary Look up a resident by unit number and last name (no auth required)
+ */
+export const getPortalLookupUrl = () => {
+  return `/api/portal/lookup`;
+};
+
+export const portalLookup = async (
+  portalLookupBody: PortalLookupBody,
+  options?: RequestInit,
+): Promise<PortalLookupResponse> => {
+  return customFetch<PortalLookupResponse>(getPortalLookupUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(portalLookupBody),
+  });
+};
+
+export const getPortalLookupMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalLookup>>,
+    TError,
+    { data: BodyType<PortalLookupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof portalLookup>>,
+  TError,
+  { data: BodyType<PortalLookupBody> },
+  TContext
+> => {
+  const mutationKey = ["portalLookup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof portalLookup>>,
+    { data: BodyType<PortalLookupBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return portalLookup(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PortalLookupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof portalLookup>>
+>;
+export type PortalLookupMutationBody = BodyType<PortalLookupBody>;
+export type PortalLookupMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Look up a resident by unit number and last name (no auth required)
+ */
+export const usePortalLookup = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalLookup>>,
+    TError,
+    { data: BodyType<PortalLookupBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof portalLookup>>,
+  TError,
+  { data: BodyType<PortalLookupBody> },
+  TContext
+> => {
+  return useMutation(getPortalLookupMutationOptions(options));
+};
+
+/**
+ * @summary Update own contact info (requires portal token from lookup)
+ */
+export const getPortalUpdateResidentUrl = (id: number) => {
+  return `/api/portal/${id}`;
+};
+
+export const portalUpdateResident = async (
+  id: number,
+  portalUpdateContactBody: PortalUpdateContactBody,
+  options?: RequestInit,
+): Promise<PortalResidentView> => {
+  return customFetch<PortalResidentView>(getPortalUpdateResidentUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(portalUpdateContactBody),
+  });
+};
+
+export const getPortalUpdateResidentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalUpdateResident>>,
+    TError,
+    { id: number; data: BodyType<PortalUpdateContactBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof portalUpdateResident>>,
+  TError,
+  { id: number; data: BodyType<PortalUpdateContactBody> },
+  TContext
+> => {
+  const mutationKey = ["portalUpdateResident"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof portalUpdateResident>>,
+    { id: number; data: BodyType<PortalUpdateContactBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return portalUpdateResident(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PortalUpdateResidentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof portalUpdateResident>>
+>;
+export type PortalUpdateResidentMutationBody =
+  BodyType<PortalUpdateContactBody>;
+export type PortalUpdateResidentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update own contact info (requires portal token from lookup)
+ */
+export const usePortalUpdateResident = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalUpdateResident>>,
+    TError,
+    { id: number; data: BodyType<PortalUpdateContactBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof portalUpdateResident>>,
+  TError,
+  { id: number; data: BodyType<PortalUpdateContactBody> },
+  TContext
+> => {
+  return useMutation(getPortalUpdateResidentMutationOptions(options));
+};
+
+/**
+ * @summary Add a vehicle to own record (requires portal token from lookup)
+ */
+export const getPortalAddVehicleUrl = (id: number) => {
+  return `/api/portal/${id}/vehicles`;
+};
+
+export const portalAddVehicle = async (
+  id: number,
+  portalAddVehicleBody: PortalAddVehicleBody,
+  options?: RequestInit,
+): Promise<PortalVehicleView> => {
+  return customFetch<PortalVehicleView>(getPortalAddVehicleUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(portalAddVehicleBody),
+  });
+};
+
+export const getPortalAddVehicleMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalAddVehicle>>,
+    TError,
+    { id: number; data: BodyType<PortalAddVehicleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof portalAddVehicle>>,
+  TError,
+  { id: number; data: BodyType<PortalAddVehicleBody> },
+  TContext
+> => {
+  const mutationKey = ["portalAddVehicle"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof portalAddVehicle>>,
+    { id: number; data: BodyType<PortalAddVehicleBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return portalAddVehicle(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PortalAddVehicleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof portalAddVehicle>>
+>;
+export type PortalAddVehicleMutationBody = BodyType<PortalAddVehicleBody>;
+export type PortalAddVehicleMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Add a vehicle to own record (requires portal token from lookup)
+ */
+export const usePortalAddVehicle = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalAddVehicle>>,
+    TError,
+    { id: number; data: BodyType<PortalAddVehicleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof portalAddVehicle>>,
+  TError,
+  { id: number; data: BodyType<PortalAddVehicleBody> },
+  TContext
+> => {
+  return useMutation(getPortalAddVehicleMutationOptions(options));
+};
+
+/**
+ * @summary Remove a vehicle from own record (requires portal token from lookup)
+ */
+export const getPortalRemoveVehicleUrl = (id: number, vehicleId: number) => {
+  return `/api/portal/${id}/vehicles/${vehicleId}`;
+};
+
+export const portalRemoveVehicle = async (
+  id: number,
+  vehicleId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getPortalRemoveVehicleUrl(id, vehicleId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getPortalRemoveVehicleMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalRemoveVehicle>>,
+    TError,
+    { id: number; vehicleId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof portalRemoveVehicle>>,
+  TError,
+  { id: number; vehicleId: number },
+  TContext
+> => {
+  const mutationKey = ["portalRemoveVehicle"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof portalRemoveVehicle>>,
+    { id: number; vehicleId: number }
+  > = (props) => {
+    const { id, vehicleId } = props ?? {};
+
+    return portalRemoveVehicle(id, vehicleId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PortalRemoveVehicleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof portalRemoveVehicle>>
+>;
+
+export type PortalRemoveVehicleMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Remove a vehicle from own record (requires portal token from lookup)
+ */
+export const usePortalRemoveVehicle = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof portalRemoveVehicle>>,
+    TError,
+    { id: number; vehicleId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof portalRemoveVehicle>>,
+  TError,
+  { id: number; vehicleId: number },
+  TContext
+> => {
+  return useMutation(getPortalRemoveVehicleMutationOptions(options));
 };

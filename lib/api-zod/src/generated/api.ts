@@ -2201,3 +2201,104 @@ export const UpdateTicketResponse = zod.object({
 export const DeleteTicketParams = zod.object({
   id: zod.coerce.number(),
 });
+
+/**
+ * @summary Look up a resident by unit number and last name (no auth required)
+ */
+export const PortalLookupBody = zod.object({
+  unitNumber: zod.string(),
+  lastName: zod.string(),
+});
+
+export const PortalLookupResponse = zod.object({
+  token: zod.string(),
+  resident: zod.object({
+    id: zod.number(),
+    firstName: zod.string(),
+    lastName: zod.string(),
+    unitNumber: zod.string().nullish(),
+    email: zod.string().nullish(),
+    phone: zod.string().nullish(),
+    secFirstName: zod.string().nullish(),
+    secLastName: zod.string().nullish(),
+    secEmail: zod.string().nullish(),
+    secPhone: zod.string().nullish(),
+    vehicles: zod.array(
+      zod.object({
+        id: zod.number(),
+        licensePlate: zod.string(),
+        state: zod.string().nullish(),
+        make: zod.string().nullish(),
+        model: zod.string().nullish(),
+        color: zod.string().nullish(),
+        year: zod.string().nullish(),
+        isPrimary: zod.boolean(),
+      }),
+    ),
+  }),
+});
+
+/**
+ * @summary Update own contact info (requires portal token from lookup)
+ */
+export const PortalUpdateResidentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PortalUpdateResidentBody = zod.object({
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  secFirstName: zod.string().nullish(),
+  secLastName: zod.string().nullish(),
+  secEmail: zod.string().nullish(),
+  secPhone: zod.string().nullish(),
+});
+
+export const PortalUpdateResidentResponse = zod.object({
+  id: zod.number(),
+  firstName: zod.string(),
+  lastName: zod.string(),
+  unitNumber: zod.string().nullish(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  secFirstName: zod.string().nullish(),
+  secLastName: zod.string().nullish(),
+  secEmail: zod.string().nullish(),
+  secPhone: zod.string().nullish(),
+  vehicles: zod.array(
+    zod.object({
+      id: zod.number(),
+      licensePlate: zod.string(),
+      state: zod.string().nullish(),
+      make: zod.string().nullish(),
+      model: zod.string().nullish(),
+      color: zod.string().nullish(),
+      year: zod.string().nullish(),
+      isPrimary: zod.boolean(),
+    }),
+  ),
+});
+
+/**
+ * @summary Add a vehicle to own record (requires portal token from lookup)
+ */
+export const PortalAddVehicleParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PortalAddVehicleBody = zod.object({
+  licensePlate: zod.string(),
+  state: zod.string().nullish(),
+  make: zod.string().nullish(),
+  model: zod.string().nullish(),
+  color: zod.string().nullish(),
+  year: zod.string().nullish(),
+});
+
+/**
+ * @summary Remove a vehicle from own record (requires portal token from lookup)
+ */
+export const PortalRemoveVehicleParams = zod.object({
+  id: zod.coerce.number(),
+  vehicleId: zod.coerce.number(),
+});

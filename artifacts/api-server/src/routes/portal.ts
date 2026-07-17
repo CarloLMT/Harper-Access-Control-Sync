@@ -1,0 +1,308 @@
+import { Router, type IRouter } from "express";
+import { eq, ilike, and, isNull } from "drizzle-orm";
+import { db, residentsTable, vehiclesTable } from "@workspace/db";
+import { createPortalToken, verifyPortalToken } from "../lib/auth-utils";
+import { logActivity } from "../lib/activity";
+import { logger } from "../lib/logger";
+import {
+  PortalLookupBody,
+  PortalUpdateResidentBody,
+  PortalAddVehicleBody,
+} from "@workspace/api-zod";
+
+const router: IRouter = Router();
+
+// ─── Simple in-memory rate limiter (per IP, resets every minute) ─────────────
+const lookupAttempts = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT = 10;
+const RATE_WINDOW_MS = 60_000;
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = lookupAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    lookupAttempts.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT) return false;
+  entry.count++;
+  return true;
+}
+
+// ─── Helper: extract + verify portal token from request header ────────────────
+function getPortalResident(req: { headers: Record<string, string | string[] | undefined> }, expectedId: number): boolean {
+  const header = req.headers["x-portal-token"];
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (!raw) return false;
+  const payload = verifyPortalToken(raw);
+  if (!payload) return false;
+  return payload.residentId === expectedId;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function toPortalResidentView(resident: typeof residentsTable.$inferSelect, vehicles: typeof vehiclesTable.$inferSelect[]) {
+  return {
+    id: resident.id,
+    firstName: resident.firstName,
+    lastName: resident.lastName,
+    unitNumber: resident.unitNumber ?? null,
+    email: resident.email ?? null,
+    phone: resident.phone ?? null,
+    secFirstName: resident.secFirstName ?? null,
+    secLastName: resident.secLastName ?? null,
+    secEmail: resident.secEmail ?? null,
+    secPhone: resident.secPhone ?? null,
+    vehicles: vehicles.map((v) => ({
+      id: v.id,
+      licensePlate: v.licensePlate,
+      state: v.state ?? null,
+      make: v.make ?? null,
+      model: v.model ?? null,
+      color: v.color ?? null,
+      year: v.year ?? null,
+      isPrimary: v.isPrimary,
+    })),
+  };
+}
+
+// ─── POST /portal/lookup ──────────────────────────────────────────────────────
+
+router.post("/portal/lookup", async (req, res): Promise<void> => {
+  const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
+  if (!checkRateLimit(ip)) {
+    res.status(429).json({ error: "Too many lookup attempts. Please wait a minute and try again." });
+    return;
+  }
+
+  const parsed = PortalLookupBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { unitNumber, lastName } = parsed.data;
+
+  const residents = await db
+    .select()
+    .from(residentsTable)
+    .where(
+      and(
+        ilike(residentsTable.unitNumber, unitNumber.trim()),
+        ilike(residentsTable.lastName, lastName.trim()),
+        isNull(residentsTable.archivedAt),
+      ),
+    )
+    .limit(5);
+
+  if (residents.length === 0) {
+    res.status(404).json({ error: "No resident found with that unit number and last name. Please check your information or contact the HOA office." });
+    return;
+  }
+
+  // If multiple matches (e.g. two residents in the same unit with same last name), use the first
+  const resident = residents[0]!;
+
+  const vehicles = await db
+    .select()
+    .from(vehiclesTable)
+    .where(eq(vehiclesTable.residentId, resident.id));
+
+  const token = createPortalToken(resident.id);
+
+  res.json({
+    token,
+    resident: toPortalResidentView(resident, vehicles),
+  });
+});
+
+// ─── PATCH /portal/:id ────────────────────────────────────────────────────────
+
+router.patch("/portal/:id", async (req, res): Promise<void> => {
+  const id = parseInt(req.params["id"] ?? "", 10);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid resident ID" });
+    return;
+  }
+
+  if (!getPortalResident(req, id)) {
+    res.status(401).json({ error: "Missing or invalid portal token. Please look up your record again." });
+    return;
+  }
+
+  const parsed = PortalUpdateResidentBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [resident] = await db
+    .select()
+    .from(residentsTable)
+    .where(and(eq(residentsTable.id, id), isNull(residentsTable.archivedAt)))
+    .limit(1);
+
+  if (!resident) {
+    res.status(404).json({ error: "Resident not found" });
+    return;
+  }
+
+  const updates: Partial<typeof residentsTable.$inferSelect> = {};
+  const d = parsed.data;
+  if (d.email !== undefined) updates.email = d.email ?? "";
+  if (d.phone !== undefined) updates.phone = d.phone ?? "";
+  if (d.secFirstName !== undefined) updates.secFirstName = d.secFirstName ?? null;
+  if (d.secLastName !== undefined) updates.secLastName = d.secLastName ?? null;
+  if (d.secEmail !== undefined) updates.secEmail = d.secEmail ?? null;
+  if (d.secPhone !== undefined) updates.secPhone = d.secPhone ?? null;
+
+  const [updated] = await db
+    .update(residentsTable)
+    .set({ ...updates, syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+    .where(eq(residentsTable.id, id))
+    .returning();
+
+  if (!updated) {
+    res.status(404).json({ error: "Resident not found" });
+    return;
+  }
+
+  const vehicles = await db.select().from(vehiclesTable).where(eq(vehiclesTable.residentId, id));
+
+  await logActivity(
+    "resident",
+    updated.id,
+    `${updated.firstName} ${updated.lastName}`,
+    "updated",
+    "success",
+    "Self-updated via resident portal",
+    "resident (self-service)",
+  ).catch((err) => logger.warn({ err }, "portal: logActivity failed"));
+
+  res.json(toPortalResidentView(updated, vehicles));
+});
+
+// ─── POST /portal/:id/vehicles ────────────────────────────────────────────────
+
+router.post("/portal/:id/vehicles", async (req, res): Promise<void> => {
+  const id = parseInt(req.params["id"] ?? "", 10);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid resident ID" });
+    return;
+  }
+
+  if (!getPortalResident(req, id)) {
+    res.status(401).json({ error: "Missing or invalid portal token. Please look up your record again." });
+    return;
+  }
+
+  const parsed = PortalAddVehicleBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [resident] = await db
+    .select()
+    .from(residentsTable)
+    .where(and(eq(residentsTable.id, id), isNull(residentsTable.archivedAt)))
+    .limit(1);
+
+  if (!resident) {
+    res.status(404).json({ error: "Resident not found" });
+    return;
+  }
+
+  const [vehicle] = await db
+    .insert(vehiclesTable)
+    .values({
+      residentId: id,
+      licensePlate: parsed.data.licensePlate.toUpperCase().trim(),
+      state: parsed.data.state ?? null,
+      make: parsed.data.make ?? null,
+      model: parsed.data.model ?? null,
+      color: parsed.data.color ?? null,
+      year: parsed.data.year ?? null,
+      isPrimary: false,
+    })
+    .returning();
+
+  // Mark resident as pending sync
+  await db
+    .update(residentsTable)
+    .set({ syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+    .where(eq(residentsTable.id, id));
+
+  await logActivity(
+    "vehicle",
+    vehicle!.id,
+    `${resident.firstName} ${resident.lastName} — ${vehicle!.licensePlate}`,
+    "created",
+    "success",
+    "Added via resident self-service portal",
+    "resident (self-service)",
+  ).catch((err) => logger.warn({ err }, "portal: logActivity failed"));
+
+  res.status(201).json({
+    id: vehicle!.id,
+    licensePlate: vehicle!.licensePlate,
+    state: vehicle!.state ?? null,
+    make: vehicle!.make ?? null,
+    model: vehicle!.model ?? null,
+    color: vehicle!.color ?? null,
+    year: vehicle!.year ?? null,
+    isPrimary: vehicle!.isPrimary,
+  });
+});
+
+// ─── DELETE /portal/:id/vehicles/:vehicleId ───────────────────────────────────
+
+router.delete("/portal/:id/vehicles/:vehicleId", async (req, res): Promise<void> => {
+  const id = parseInt(req.params["id"] ?? "", 10);
+  const vehicleId = parseInt(req.params["vehicleId"] ?? "", 10);
+
+  if (!Number.isFinite(id) || !Number.isFinite(vehicleId)) {
+    res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+
+  if (!getPortalResident(req, id)) {
+    res.status(401).json({ error: "Missing or invalid portal token. Please look up your record again." });
+    return;
+  }
+
+  const [vehicle] = await db
+    .select()
+    .from(vehiclesTable)
+    .where(and(eq(vehiclesTable.id, vehicleId), eq(vehiclesTable.residentId, id)))
+    .limit(1);
+
+  if (!vehicle) {
+    res.status(404).json({ error: "Vehicle not found" });
+    return;
+  }
+
+  await db.delete(vehiclesTable).where(eq(vehiclesTable.id, vehicleId));
+
+  const [resident] = await db.select().from(residentsTable).where(eq(residentsTable.id, id)).limit(1);
+  if (resident) {
+    await db
+      .update(residentsTable)
+      .set({ syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+      .where(eq(residentsTable.id, id));
+
+    await logActivity(
+      "vehicle",
+      vehicleId,
+      `${resident.firstName} ${resident.lastName} — ${vehicle.licensePlate}`,
+      "deleted",
+      "success",
+      "Removed via resident self-service portal",
+      "resident (self-service)",
+    ).catch((err) => logger.warn({ err }, "portal: logActivity failed"));
+  }
+
+  res.status(204).end();
+});
+
+export default router;

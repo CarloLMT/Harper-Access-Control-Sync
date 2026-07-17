@@ -1138,6 +1138,82 @@ export interface TenantRegistration {
   createdAt: string;
 }
 
+export interface PortalLookupBody {
+  unitNumber: string;
+  lastName: string;
+}
+
+export interface PortalVehicleView {
+  id: number;
+  licensePlate: string;
+  /** @nullable */
+  state?: string | null;
+  /** @nullable */
+  make?: string | null;
+  /** @nullable */
+  model?: string | null;
+  /** @nullable */
+  color?: string | null;
+  /** @nullable */
+  year?: string | null;
+  isPrimary: boolean;
+}
+
+export interface PortalResidentView {
+  id: number;
+  firstName: string;
+  lastName: string;
+  /** @nullable */
+  unitNumber?: string | null;
+  /** @nullable */
+  email?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  secFirstName?: string | null;
+  /** @nullable */
+  secLastName?: string | null;
+  /** @nullable */
+  secEmail?: string | null;
+  /** @nullable */
+  secPhone?: string | null;
+  vehicles: PortalVehicleView[];
+}
+
+export interface PortalLookupResponse {
+  token: string;
+  resident: PortalResidentView;
+}
+
+export interface PortalUpdateContactBody {
+  /** @nullable */
+  email?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  secFirstName?: string | null;
+  /** @nullable */
+  secLastName?: string | null;
+  /** @nullable */
+  secEmail?: string | null;
+  /** @nullable */
+  secPhone?: string | null;
+}
+
+export interface PortalAddVehicleBody {
+  licensePlate: string;
+  /** @nullable */
+  state?: string | null;
+  /** @nullable */
+  make?: string | null;
+  /** @nullable */
+  model?: string | null;
+  /** @nullable */
+  color?: string | null;
+  /** @nullable */
+  year?: string | null;
+}
+
 export type RegisterTenant201 = {
   ok: boolean;
 };

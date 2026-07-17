@@ -28,6 +28,7 @@ import NewTicketPage from "@/pages/tickets/new";
 import TenantRegistration from "@/pages/tenant-registration";
 import TenantRenewal from "@/pages/tenant-renewal";
 import TenantPortal from "@/pages/tenant-portal";
+import ResidentPortal from "@/pages/resident-portal";
 import TenantsPage from "@/pages/tenants";
 import PendingRegistrations from "@/pages/pending-registrations";
 
@@ -71,6 +72,7 @@ function Router() {
       <Route path="/tenant-portal" component={TenantPortal} />
       <Route path="/tenant-registration" component={TenantRegistration} />
       <Route path="/tenant-renewal" component={TenantRenewal} />
+      <Route path="/resident-portal" component={ResidentPortal} />
       <Route path="/reports/board" component={BoardReport} />
 
       {/* Board-only routes */}
