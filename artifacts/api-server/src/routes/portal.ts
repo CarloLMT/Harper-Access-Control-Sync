@@ -81,22 +81,22 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     return;
   }
 
-  const { unitNumber, lastName, selectedId } = parsed.data;
+  const { email, phone, selectedId } = parsed.data;
 
   const allMatches = await db
     .select()
     .from(residentsTable)
     .where(
       and(
-        ilike(residentsTable.unitNumber, unitNumber.trim()),
-        ilike(residentsTable.lastName, lastName.trim()),
+        ilike(residentsTable.email, email.trim()),
+        ilike(residentsTable.phone, phone.trim()),
         isNull(residentsTable.archivedAt),
       ),
     )
     .limit(10);
 
   if (allMatches.length === 0) {
-    res.status(404).json({ error: "No resident found with that unit number and last name. Please check your information or contact the HOA office." });
+    res.status(404).json({ error: "No resident found with that email address and phone number. Please check your information or contact the HOA office." });
     return;
   }
 
@@ -116,7 +116,7 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
   if (selectedId) {
     resident = allMatches.find((r) => r.id === selectedId);
     if (!resident) {
-      res.status(404).json({ error: "Selected resident does not match the provided unit and last name." });
+      res.status(404).json({ error: "Selected resident does not match the provided email and phone number." });
       return;
     }
   } else {
@@ -124,7 +124,7 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
   }
 
   if (!resident) {
-    res.status(404).json({ error: "No resident found with that unit number and last name." });
+    res.status(404).json({ error: "No resident found with that email address and phone number." });
     return;
   }
 

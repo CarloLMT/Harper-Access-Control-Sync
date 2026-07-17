@@ -1139,8 +1139,8 @@ export interface TenantRegistration {
 }
 
 export interface PortalLookupBody {
-  unitNumber: string;
-  lastName: string;
+  email: string;
+  phone: string;
   /** When multiple residents match, the caller re-submits with this field set to the resident's ID to confirm selection and receive a token. */
   selectedId?: number;
 }

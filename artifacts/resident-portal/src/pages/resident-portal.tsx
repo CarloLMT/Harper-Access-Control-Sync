@@ -102,8 +102,8 @@ export default function ResidentPortal() {
   const [resident, setResident] = useState<ResidentView | null>(null);
 
   // Lookup state
-  const [unitNumber, setUnitNumber] = useState("");
-  const [lastName, setLastName] = useState("");
+  const [lookupEmail, setLookupEmail] = useState("");
+  const [lookupPhone, setLookupPhone] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
 
@@ -143,6 +143,8 @@ export default function ResidentPortal() {
     setContactError("");
     setVehicleError("");
     setShowAddVehicle(false);
+    setLookupEmail("");
+    setLookupPhone("");
   }
 
   function populateEdit(r: ResidentView) {
@@ -161,8 +163,8 @@ export default function ResidentPortal() {
     setLookupLoading(true);
     try {
       const body: Record<string, unknown> = {
-        unitNumber: unitNumber.trim(),
-        lastName: lastName.trim(),
+        email: lookupEmail.trim(),
+        phone: lookupPhone.trim(),
       };
       if (selectedId !== undefined) body.selectedId = selectedId;
 
@@ -199,7 +201,7 @@ export default function ResidentPortal() {
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
-    if (!unitNumber.trim() || !lastName.trim()) return;
+    if (!lookupEmail.trim() || !lookupPhone.trim()) return;
     await doLookup();
   }
 
@@ -323,19 +325,19 @@ export default function ResidentPortal() {
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Update Your Information</h2>
                 <p className="text-muted-foreground text-sm mt-1">
-                  Enter your unit number and last name to find your record. You'll be able to update your contact info and manage your vehicles.
+                  Enter the email address and phone number on file to find your record. You'll be able to update your contact info and manage your vehicles.
                 </p>
               </div>
 
               <form onSubmit={handleLookup} className="bg-white rounded-xl border shadow-sm p-6 space-y-4">
                 <Field
-                  id="unit" label="Unit Number" placeholder="e.g. 101"
-                  value={unitNumber} onChange={setUnitNumber}
+                  id="lookupEmail" label="Email Address" type="email" placeholder="email@example.com"
+                  value={lookupEmail} onChange={setLookupEmail}
                   disabled={lookupLoading}
                 />
                 <Field
-                  id="lastName" label="Last Name" placeholder="e.g. Smith"
-                  value={lastName} onChange={setLastName}
+                  id="lookupPhone" label="Phone Number" placeholder="(555) 000-0000"
+                  value={lookupPhone} onChange={setLookupPhone}
                   disabled={lookupLoading}
                 />
 
@@ -346,7 +348,7 @@ export default function ResidentPortal() {
                   </div>
                 )}
 
-                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !lastName.trim()}>
+                <Button type="submit" className="w-full" disabled={lookupLoading || !lookupEmail.trim() || !lookupPhone.trim()}>
                   {lookupLoading ? (
                     <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Looking up…</>
                   ) : (
@@ -361,13 +363,13 @@ export default function ResidentPortal() {
             </div>
           )}
 
-          {/* ── Step 2: Disambiguate (multiple residents in same unit) ── */}
+          {/* ── Step 2: Disambiguate (multiple residents share same email + phone) ── */}
           {step === "disambiguate" && (
             <div className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Which one are you?</h2>
                 <p className="text-muted-foreground text-sm mt-1">
-                  We found multiple residents in unit {unitNumber} with the last name {lastName}. Please select the one that's you.
+                  We found multiple residents matching that contact information. Please select the one that's you.
                 </p>
               </div>
 

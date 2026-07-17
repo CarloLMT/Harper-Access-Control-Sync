@@ -2206,8 +2206,8 @@ export const DeleteTicketParams = zod.object({
  * @summary Look up a resident by unit number and last name (no auth required)
  */
 export const PortalLookupBody = zod.object({
-  unitNumber: zod.string(),
-  lastName: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
   selectedId: zod
     .number()
     .optional()
