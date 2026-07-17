@@ -1140,8 +1140,15 @@ export interface TenantRegistration {
 
 export interface PortalLookupBody {
   unitNumber: string;
-  firstName: string;
   lastName: string;
+  /** When multiple residents match, the caller re-submits with this field set to the resident's ID to confirm selection and receive a token. */
+  selectedId?: number;
+}
+
+export interface PortalLookupMatch {
+  id: number;
+  /** e.g. 'J. Smith' — enough to distinguish between household members without exposing full name */
+  maskedName: string;
 }
 
 export interface PortalVehicleView {

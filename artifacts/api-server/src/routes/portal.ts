@@ -81,33 +81,52 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     return;
   }
 
-  const { unitNumber, firstName, lastName } = parsed.data;
+  const { unitNumber, lastName, selectedId } = parsed.data;
 
-  const residents = await db
+  const allMatches = await db
     .select()
     .from(residentsTable)
     .where(
       and(
         ilike(residentsTable.unitNumber, unitNumber.trim()),
-        ilike(residentsTable.firstName, firstName.trim()),
         ilike(residentsTable.lastName, lastName.trim()),
         isNull(residentsTable.archivedAt),
       ),
     )
-    .limit(2);
+    .limit(10);
 
-  if (residents.length === 0) {
-    res.status(404).json({ error: "No resident found with that information. Please check your details or contact the HOA office." });
+  if (allMatches.length === 0) {
+    res.status(404).json({ error: "No resident found with that unit number and last name. Please check your information or contact the HOA office." });
     return;
   }
 
-  // firstName + lastName + unit should be unique; if somehow still ambiguous, reject to be safe
-  if (residents.length > 1) {
-    res.status(409).json({ error: "Multiple records match. Please contact the HOA office to update your information." });
+  // Multiple matches — require the caller to pick a specific resident
+  if (allMatches.length > 1 && !selectedId) {
+    res.status(300).json({
+      matches: allMatches.map((r) => ({
+        id: r.id,
+        maskedName: `${r.firstName.charAt(0)}. ${r.lastName}`,
+      })),
+    });
     return;
   }
 
-  const resident = residents[0]!;
+  // Resolve the final resident — either the single match, or the explicitly selected one
+  let resident: typeof residentsTable.$inferSelect | undefined;
+  if (selectedId) {
+    resident = allMatches.find((r) => r.id === selectedId);
+    if (!resident) {
+      res.status(404).json({ error: "Selected resident does not match the provided unit and last name." });
+      return;
+    }
+  } else {
+    resident = allMatches[0];
+  }
+
+  if (!resident) {
+    res.status(404).json({ error: "No resident found with that unit number and last name." });
+    return;
+  }
 
   const vehicles = await db
     .select()

@@ -2207,8 +2207,13 @@ export const DeleteTicketParams = zod.object({
  */
 export const PortalLookupBody = zod.object({
   unitNumber: zod.string(),
-  firstName: zod.string(),
   lastName: zod.string(),
+  selectedId: zod
+    .number()
+    .optional()
+    .describe(
+      "When multiple residents match, the caller re-submits with this field set to the resident's ID to confirm selection and receive a token.",
+    ),
 });
 
 export const PortalLookupResponse = zod.object({

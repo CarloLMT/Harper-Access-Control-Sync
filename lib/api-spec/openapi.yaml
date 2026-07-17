@@ -4023,14 +4023,26 @@ components:
       properties:
         unitNumber:
           type: string
-        firstName:
-          type: string
         lastName:
           type: string
+        selectedId:
+          type: integer
+          description: When multiple residents match, the caller re-submits with this field set to the resident's ID to confirm selection and receive a token.
       required:
         - unitNumber
-        - firstName
         - lastName
+
+    PortalLookupMatch:
+      type: object
+      properties:
+        id:
+          type: integer
+        maskedName:
+          type: string
+          description: "e.g. 'J. Smith' — enough to distinguish between household members without exposing full name"
+      required:
+        - id
+        - maskedName
 
     PortalVehicleView:
       type: object

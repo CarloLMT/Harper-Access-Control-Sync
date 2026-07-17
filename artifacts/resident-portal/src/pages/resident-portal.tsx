@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { Shield, ChevronLeft, Search, Car, Plus, Trash2, CheckCircle2, Loader2, X, Edit2, UserCheck } from "lucide-react";
+import { Shield, ChevronLeft, Search, Car, Plus, Trash2, CheckCircle2, Loader2, X, Edit2, UserCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +8,12 @@ import { cn } from "@/lib/utils";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-type Step = "lookup" | "confirm" | "edit";
+type Step = "lookup" | "disambiguate" | "confirm" | "edit";
+
+interface MatchItem {
+  id: number;
+  maskedName: string;
+}
 
 interface VehicleView {
   id: number;
@@ -58,6 +63,39 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h3 className="text-sm font-semibold text-foreground mt-6 mb-3 border-b pb-1.5">{children}</h3>;
 }
 
+const STEP_LABELS: Record<Step, string> = {
+  lookup: "Find record",
+  disambiguate: "Select resident",
+  confirm: "Confirm identity",
+  edit: "Update info",
+};
+
+function StepBar({ step }: { step: Step }) {
+  const steps: Step[] = ["lookup", "disambiguate", "confirm", "edit"];
+  const current = steps.indexOf(step);
+  return (
+    <div className="bg-white border-b">
+      <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center gap-2 text-xs text-muted-foreground overflow-x-auto">
+        {steps.map((s, i) => (
+          <>
+            {i > 0 && <span key={`sep-${i}`}>›</span>}
+            <span
+              key={s}
+              className={cn(
+                "font-medium whitespace-nowrap",
+                i < current && "text-green-600",
+                i === current && "text-blue-700",
+              )}
+            >
+              {i + 1}. {STEP_LABELS[s]}
+            </span>
+          </>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function ResidentPortal() {
   const [step, setStep] = useState<Step>("lookup");
   const [token, setToken] = useState<string>("");
@@ -65,10 +103,13 @@ export default function ResidentPortal() {
 
   // Lookup state
   const [unitNumber, setUnitNumber] = useState("");
-  const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
+
+  // Disambiguation state
+  const [matches, setMatches] = useState<MatchItem[]>([]);
+  const [selectingId, setSelectingId] = useState<number | null>(null);
 
   // Edit contact state
   const [email, setEmail] = useState("");
@@ -81,7 +122,7 @@ export default function ResidentPortal() {
   const [contactSaved, setContactSaved] = useState(false);
   const [contactError, setContactError] = useState("");
 
-  // Vehicle add state
+  // Vehicle state
   const [showAddVehicle, setShowAddVehicle] = useState(false);
   const [vPlate, setVPlate] = useState("");
   const [vState, setVState] = useState("");
@@ -97,6 +138,7 @@ export default function ResidentPortal() {
     setStep("lookup");
     setResident(null);
     setToken("");
+    setMatches([]);
     setLookupError("");
     setContactError("");
     setVehicleError("");
@@ -112,22 +154,38 @@ export default function ResidentPortal() {
     setSecPhone(r.secPhone ?? "");
   }
 
-  async function handleLookup(e: React.FormEvent) {
-    e.preventDefault();
-    if (!unitNumber.trim() || !lastName.trim()) return;
+  // Calls /portal/lookup. On 300 (multiple matches), shows disambiguation step.
+  // On success, stores token + resident and moves to confirm step.
+  async function doLookup(selectedId?: number) {
     setLookupError("");
     setLookupLoading(true);
     try {
+      const body: Record<string, unknown> = {
+        unitNumber: unitNumber.trim(),
+        lastName: lastName.trim(),
+      };
+      if (selectedId !== undefined) body.selectedId = selectedId;
+
       const res = await fetch(`${BASE}/api/portal/lookup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ unitNumber: unitNumber.trim(), firstName: firstName.trim(), lastName: lastName.trim() }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setLookupError(data.error ?? "Something went wrong. Please try again.");
+
+      if (res.status === 300) {
+        // Multiple matches — show disambiguation
+        setMatches(data.matches ?? []);
+        setStep("disambiguate");
         return;
       }
+
+      if (!res.ok) {
+        setLookupError(data.error ?? "Something went wrong. Please try again.");
+        if (step === "disambiguate") setStep("lookup");
+        return;
+      }
+
       setToken(data.token);
       setResident(data.resident);
       populateEdit(data.resident);
@@ -137,6 +195,18 @@ export default function ResidentPortal() {
     } finally {
       setLookupLoading(false);
     }
+  }
+
+  async function handleLookup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!unitNumber.trim() || !lastName.trim()) return;
+    await doLookup();
+  }
+
+  async function handleSelectResident(id: number) {
+    setSelectingId(id);
+    await doLookup(id);
+    setSelectingId(null);
   }
 
   async function handleSaveContact(e: React.FormEvent) {
@@ -242,24 +312,7 @@ export default function ResidentPortal() {
         </div>
       </header>
 
-      {/* Step indicator */}
-      {step !== "lookup" && (
-        <div className="bg-white border-b">
-          <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span className={cn("font-medium", step === "confirm" ? "text-blue-700" : "text-green-600")}>
-              1. Find record
-            </span>
-            <span>›</span>
-            <span className={cn("font-medium", step === "confirm" ? "text-blue-700" : step === "edit" ? "text-green-600" : "")}>
-              2. Confirm identity
-            </span>
-            <span>›</span>
-            <span className={cn("font-medium", step === "edit" ? "text-blue-700" : "")}>
-              3. Update info
-            </span>
-          </div>
-        </div>
-      )}
+      {step !== "lookup" && <StepBar step={step} />}
 
       <main className="flex-1 flex items-start justify-center px-4 py-10">
         <div className="w-full max-w-xl">
@@ -280,18 +333,11 @@ export default function ResidentPortal() {
                   value={unitNumber} onChange={setUnitNumber}
                   disabled={lookupLoading}
                 />
-                <div className="grid grid-cols-2 gap-3">
-                  <Field
-                    id="firstName" label="First Name" placeholder="e.g. Jane"
-                    value={firstName} onChange={setFirstName}
-                    disabled={lookupLoading}
-                  />
-                  <Field
-                    id="lastName" label="Last Name" placeholder="e.g. Smith"
-                    value={lastName} onChange={setLastName}
-                    disabled={lookupLoading}
-                  />
-                </div>
+                <Field
+                  id="lastName" label="Last Name" placeholder="e.g. Smith"
+                  value={lastName} onChange={setLastName}
+                  disabled={lookupLoading}
+                />
 
                 {lookupError && (
                   <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
@@ -300,7 +346,7 @@ export default function ResidentPortal() {
                   </div>
                 )}
 
-                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !firstName.trim() || !lastName.trim()}>
+                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !lastName.trim()}>
                   {lookupLoading ? (
                     <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Looking up…</>
                   ) : (
@@ -315,7 +361,53 @@ export default function ResidentPortal() {
             </div>
           )}
 
-          {/* ── Step 2: Confirm identity ── */}
+          {/* ── Step 2: Disambiguate (multiple residents in same unit) ── */}
+          {step === "disambiguate" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Which one are you?</h2>
+                <p className="text-muted-foreground text-sm mt-1">
+                  We found multiple residents in unit {unitNumber} with the last name {lastName}. Please select the one that's you.
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl border shadow-sm divide-y">
+                <div className="px-6 py-4 flex items-center gap-3">
+                  <Users className="h-5 w-5 text-blue-600 shrink-0" />
+                  <p className="text-sm font-medium text-muted-foreground">Select your name from the list below</p>
+                </div>
+                {matches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectResident(m.id)}
+                    disabled={lookupLoading}
+                    className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors disabled:opacity-50"
+                  >
+                    <span className="font-medium">{m.maskedName}</span>
+                    {selectingId === m.id
+                      ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                      : <ChevronLeft className="h-4 w-4 rotate-180 text-muted-foreground" />}
+                  </button>
+                ))}
+              </div>
+
+              {lookupError && (
+                <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
+                  <X className="h-4 w-4 shrink-0 mt-0.5" />
+                  {lookupError}
+                </div>
+              )}
+
+              <div className="text-center">
+                <button type="button" onClick={reset} className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
+                  Start over
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 3: Confirm identity ── */}
           {step === "confirm" && resident && (
             <div className="space-y-6">
               <div>
@@ -372,21 +464,16 @@ export default function ResidentPortal() {
             </div>
           )}
 
-          {/* ── Step 3: Edit ── */}
+          {/* ── Step 4: Edit ── */}
           {step === "edit" && resident && (
             <div className="space-y-4">
-              {/* Identity bar */}
               <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-3 flex items-center gap-3">
                 <Edit2 className="h-4 w-4 text-blue-700 shrink-0" />
                 <div className="flex-1 text-sm">
                   <span className="font-semibold">{resident.firstName} {resident.lastName}</span>
                   <span className="text-muted-foreground ml-2">· Unit {resident.unitNumber ?? "—"}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={reset}
-                  className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2"
-                >
+                <button type="button" onClick={reset} className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2">
                   Start over
                 </button>
               </div>
@@ -422,7 +509,6 @@ export default function ResidentPortal() {
                       {contactError}
                     </div>
                   )}
-
                   {contactSaved && (
                     <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-700 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4" />
@@ -431,9 +517,7 @@ export default function ResidentPortal() {
                   )}
 
                   <Button type="submit" disabled={contactSaving} className="w-full sm:w-auto">
-                    {contactSaving ? (
-                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving…</>
-                    ) : "Save Contact Info"}
+                    {contactSaving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving…</> : "Save Contact Info"}
                   </Button>
                 </form>
               </div>
