@@ -334,17 +334,17 @@ export default function ResidentPortal() {
 
               <form onSubmit={handleLookup} className="bg-white rounded-xl border shadow-sm p-6 space-y-4">
                 <Field
-                  id="lookupEmail" label="Email Address" type="email" placeholder="email@example.com"
+                  id="lookupEmail" label="Email Address" type="email"
                   value={lookupEmail} onChange={setLookupEmail}
                   disabled={lookupLoading}
                 />
                 <Field
-                  id="lookupPhone" label="Phone Number" placeholder="(555) 000-0000"
+                  id="lookupPhone" label="Phone Number"
                   value={lookupPhone} onChange={setLookupPhone}
                   disabled={lookupLoading}
                 />
                 <Field
-                  id="lookupLastName" label="Last Name" placeholder="e.g. Smith"
+                  id="lookupLastName" label="Last Name"
                   value={lookupLastName} onChange={setLookupLastName}
                   disabled={lookupLoading}
                 />
