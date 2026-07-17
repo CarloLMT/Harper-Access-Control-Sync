@@ -69,7 +69,7 @@ function toPortalResidentView(resident: typeof residentsTable.$inferSelect, vehi
 // ─── POST /portal/lookup ──────────────────────────────────────────────────────
 
 router.post("/portal/lookup", async (req, res): Promise<void> => {
-  const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
+  const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
   if (!checkRateLimit(ip)) {
     res.status(429).json({ error: "Too many lookup attempts. Please wait a minute and try again." });
     return;
@@ -81,7 +81,7 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     return;
   }
 
-  const { unitNumber, lastName } = parsed.data;
+  const { unitNumber, firstName, lastName } = parsed.data;
 
   const residents = await db
     .select()
@@ -89,18 +89,24 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     .where(
       and(
         ilike(residentsTable.unitNumber, unitNumber.trim()),
+        ilike(residentsTable.firstName, firstName.trim()),
         ilike(residentsTable.lastName, lastName.trim()),
         isNull(residentsTable.archivedAt),
       ),
     )
-    .limit(5);
+    .limit(2);
 
   if (residents.length === 0) {
-    res.status(404).json({ error: "No resident found with that unit number and last name. Please check your information or contact the HOA office." });
+    res.status(404).json({ error: "No resident found with that information. Please check your details or contact the HOA office." });
     return;
   }
 
-  // If multiple matches (e.g. two residents in the same unit with same last name), use the first
+  // firstName + lastName + unit should be unique; if somehow still ambiguous, reject to be safe
+  if (residents.length > 1) {
+    res.status(409).json({ error: "Multiple records match. Please contact the HOA office to update your information." });
+    return;
+  }
+
   const resident = residents[0]!;
 
   const vehicles = await db
@@ -284,7 +290,11 @@ router.delete("/portal/:id/vehicles/:vehicleId", async (req, res): Promise<void>
 
   await db.delete(vehiclesTable).where(eq(vehiclesTable.id, vehicleId));
 
-  const [resident] = await db.select().from(residentsTable).where(eq(residentsTable.id, id)).limit(1);
+  const [resident] = await db
+    .select()
+    .from(residentsTable)
+    .where(and(eq(residentsTable.id, id), isNull(residentsTable.archivedAt)))
+    .limit(1);
   if (resident) {
     await db
       .update(residentsTable)

@@ -8,6 +8,9 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 
+// Trust the Replit reverse proxy so req.ip is the real client IP
+app.set("trust proxy", 1);
+
 app.use(
   pinoHttp({
     logger,

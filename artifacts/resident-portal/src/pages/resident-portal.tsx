@@ -65,6 +65,7 @@ export default function ResidentPortal() {
 
   // Lookup state
   const [unitNumber, setUnitNumber] = useState("");
+  const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -120,7 +121,7 @@ export default function ResidentPortal() {
       const res = await fetch(`${BASE}/api/portal/lookup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ unitNumber: unitNumber.trim(), lastName: lastName.trim() }),
+        body: JSON.stringify({ unitNumber: unitNumber.trim(), firstName: firstName.trim(), lastName: lastName.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -279,11 +280,18 @@ export default function ResidentPortal() {
                   value={unitNumber} onChange={setUnitNumber}
                   disabled={lookupLoading}
                 />
-                <Field
-                  id="lastName" label="Last Name" placeholder="e.g. Smith"
-                  value={lastName} onChange={setLastName}
-                  disabled={lookupLoading}
-                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    id="firstName" label="First Name" placeholder="e.g. Jane"
+                    value={firstName} onChange={setFirstName}
+                    disabled={lookupLoading}
+                  />
+                  <Field
+                    id="lastName" label="Last Name" placeholder="e.g. Smith"
+                    value={lastName} onChange={setLastName}
+                    disabled={lookupLoading}
+                  />
+                </div>
 
                 {lookupError && (
                   <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
@@ -292,7 +300,7 @@ export default function ResidentPortal() {
                   </div>
                 )}
 
-                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !lastName.trim()}>
+                <Button type="submit" className="w-full" disabled={lookupLoading || !unitNumber.trim() || !firstName.trim() || !lastName.trim()}>
                   {lookupLoading ? (
                     <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Looking up…</>
                   ) : (

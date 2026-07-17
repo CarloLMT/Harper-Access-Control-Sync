@@ -4023,10 +4023,13 @@ components:
       properties:
         unitNumber:
           type: string
+        firstName:
+          type: string
         lastName:
           type: string
       required:
         - unitNumber
+        - firstName
         - lastName
 
     PortalVehicleView:

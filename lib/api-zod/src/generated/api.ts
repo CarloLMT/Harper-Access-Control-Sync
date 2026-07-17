@@ -2207,6 +2207,7 @@ export const DeleteTicketParams = zod.object({
  */
 export const PortalLookupBody = zod.object({
   unitNumber: zod.string(),
+  firstName: zod.string(),
   lastName: zod.string(),
 });
 

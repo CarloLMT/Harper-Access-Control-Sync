@@ -1140,6 +1140,7 @@ export interface TenantRegistration {
 
 export interface PortalLookupBody {
   unitNumber: string;
+  firstName: string;
   lastName: string;
 }
 
