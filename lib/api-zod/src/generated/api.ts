@@ -2208,6 +2208,7 @@ export const DeleteTicketParams = zod.object({
 export const PortalLookupBody = zod.object({
   email: zod.string(),
   phone: zod.string(),
+  lastName: zod.string(),
   selectedId: zod
     .number()
     .optional()

@@ -81,7 +81,7 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
     return;
   }
 
-  const { email, phone, selectedId } = parsed.data;
+  const { email, phone, lastName, selectedId } = parsed.data;
 
   const allMatches = await db
     .select()
@@ -90,13 +90,14 @@ router.post("/portal/lookup", async (req, res): Promise<void> => {
       and(
         ilike(residentsTable.email, email.trim()),
         ilike(residentsTable.phone, phone.trim()),
+        ilike(residentsTable.lastName, lastName.trim()),
         isNull(residentsTable.archivedAt),
       ),
     )
     .limit(10);
 
   if (allMatches.length === 0) {
-    res.status(404).json({ error: "No resident found with that email address and phone number. Please check your information or contact the HOA office." });
+    res.status(404).json({ error: "No resident found with that information. Please check your details or contact the HOA office." });
     return;
   }
 

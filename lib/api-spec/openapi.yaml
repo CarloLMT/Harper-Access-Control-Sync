@@ -4025,12 +4025,15 @@ components:
           type: string
         phone:
           type: string
+        lastName:
+          type: string
         selectedId:
           type: integer
           description: When multiple residents match, the caller re-submits with this field set to the resident's ID to confirm selection and receive a token.
       required:
         - email
         - phone
+        - lastName
 
     PortalLookupMatch:
       type: object

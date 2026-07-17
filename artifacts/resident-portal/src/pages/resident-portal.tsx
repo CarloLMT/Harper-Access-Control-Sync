@@ -104,6 +104,7 @@ export default function ResidentPortal() {
   // Lookup state
   const [lookupEmail, setLookupEmail] = useState("");
   const [lookupPhone, setLookupPhone] = useState("");
+  const [lookupLastName, setLookupLastName] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
 
@@ -145,6 +146,7 @@ export default function ResidentPortal() {
     setShowAddVehicle(false);
     setLookupEmail("");
     setLookupPhone("");
+    setLookupLastName("");
   }
 
   function populateEdit(r: ResidentView) {
@@ -165,6 +167,7 @@ export default function ResidentPortal() {
       const body: Record<string, unknown> = {
         email: lookupEmail.trim(),
         phone: lookupPhone.trim(),
+        lastName: lookupLastName.trim(),
       };
       if (selectedId !== undefined) body.selectedId = selectedId;
 
@@ -201,7 +204,7 @@ export default function ResidentPortal() {
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
-    if (!lookupEmail.trim() || !lookupPhone.trim()) return;
+    if (!lookupEmail.trim() || !lookupPhone.trim() || !lookupLastName.trim()) return;
     await doLookup();
   }
 
@@ -325,7 +328,7 @@ export default function ResidentPortal() {
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Update Your Information</h2>
                 <p className="text-muted-foreground text-sm mt-1">
-                  Enter the email address and phone number on file to find your record. You'll be able to update your contact info and manage your vehicles.
+                  Enter your email address, phone number, and last name on file to find your record. You'll be able to update your contact info and manage your vehicles.
                 </p>
               </div>
 
@@ -340,6 +343,11 @@ export default function ResidentPortal() {
                   value={lookupPhone} onChange={setLookupPhone}
                   disabled={lookupLoading}
                 />
+                <Field
+                  id="lookupLastName" label="Last Name" placeholder="e.g. Smith"
+                  value={lookupLastName} onChange={setLookupLastName}
+                  disabled={lookupLoading}
+                />
 
                 {lookupError && (
                   <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
@@ -348,7 +356,7 @@ export default function ResidentPortal() {
                   </div>
                 )}
 
-                <Button type="submit" className="w-full" disabled={lookupLoading || !lookupEmail.trim() || !lookupPhone.trim()}>
+                <Button type="submit" className="w-full" disabled={lookupLoading || !lookupEmail.trim() || !lookupPhone.trim() || !lookupLastName.trim()}>
                   {lookupLoading ? (
                     <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Looking up…</>
                   ) : (
