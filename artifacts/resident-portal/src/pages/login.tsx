@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Shield, Eye, EyeOff, Waves, Home } from "lucide-react";
+import { Shield, Eye, EyeOff, Waves, Home, UserCheck } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,6 +120,11 @@ export default function Login() {
               className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
               <Waves className="h-3 w-3" />
               Amenities
+            </button>
+            <button type="button" onClick={() => navigate("/portal")}
+              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <UserCheck className="h-3 w-3" />
+              My Info
             </button>
           </div>
         )}
