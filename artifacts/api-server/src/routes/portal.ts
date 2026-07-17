@@ -158,7 +158,7 @@ router.patch("/portal/:id", async (req, res): Promise<void> => {
 
   const [updated] = await db
     .update(residentsTable)
-    .set({ ...updates, syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+    .set({ ...updates, syncStatus: "pending" })
     .where(eq(residentsTable.id, id))
     .returning();
 
@@ -230,16 +230,16 @@ router.post("/portal/:id/vehicles", async (req, res): Promise<void> => {
   // Mark resident as pending sync
   await db
     .update(residentsTable)
-    .set({ syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+    .set({ syncStatus: "pending" })
     .where(eq(residentsTable.id, id));
 
   await logActivity(
-    "vehicle",
-    vehicle!.id,
-    `${resident.firstName} ${resident.lastName} — ${vehicle!.licensePlate}`,
-    "created",
+    "resident",
+    resident.id,
+    `${resident.firstName} ${resident.lastName}`,
+    "updated",
     "success",
-    "Added via resident self-service portal",
+    `Added vehicle ${vehicle!.licensePlate} via resident self-service portal`,
     "resident (self-service)",
   ).catch((err) => logger.warn({ err }, "portal: logActivity failed"));
 
@@ -288,16 +288,16 @@ router.delete("/portal/:id/vehicles/:vehicleId", async (req, res): Promise<void>
   if (resident) {
     await db
       .update(residentsTable)
-      .set({ syncStatus: resident.residentType === "tenant" ? "not_synced" : "pending" })
+      .set({ syncStatus: "pending" })
       .where(eq(residentsTable.id, id));
 
     await logActivity(
-      "vehicle",
-      vehicleId,
-      `${resident.firstName} ${resident.lastName} — ${vehicle.licensePlate}`,
-      "deleted",
+      "resident",
+      resident.id,
+      `${resident.firstName} ${resident.lastName}`,
+      "updated",
       "success",
-      "Removed via resident self-service portal",
+      `Removed vehicle ${vehicle.licensePlate} via resident self-service portal`,
       "resident (self-service)",
     ).catch((err) => logger.warn({ err }, "portal: logActivity failed"));
   }

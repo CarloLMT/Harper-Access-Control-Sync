@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { Shield, ChevronLeft, Search, Car, Plus, Trash2, CheckCircle2, Loader2, X, Edit2 } from "lucide-react";
+import { Shield, ChevronLeft, Search, Car, Plus, Trash2, CheckCircle2, Loader2, X, Edit2, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-type Step = "lookup" | "edit";
+type Step = "lookup" | "confirm" | "edit";
 
 interface VehicleView {
   id: number;
@@ -92,6 +92,16 @@ export default function ResidentPortal() {
   const [vehicleError, setVehicleError] = useState("");
   const [removingId, setRemovingId] = useState<number | null>(null);
 
+  function reset() {
+    setStep("lookup");
+    setResident(null);
+    setToken("");
+    setLookupError("");
+    setContactError("");
+    setVehicleError("");
+    setShowAddVehicle(false);
+  }
+
   function populateEdit(r: ResidentView) {
     setEmail(r.email ?? "");
     setPhone(r.phone ?? "");
@@ -120,7 +130,7 @@ export default function ResidentPortal() {
       setToken(data.token);
       setResident(data.resident);
       populateEdit(data.resident);
-      setStep("edit");
+      setStep("confirm");
     } catch {
       setLookupError("Network error. Please check your connection and try again.");
     } finally {
@@ -231,6 +241,25 @@ export default function ResidentPortal() {
         </div>
       </header>
 
+      {/* Step indicator */}
+      {step !== "lookup" && (
+        <div className="bg-white border-b">
+          <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span className={cn("font-medium", step === "confirm" ? "text-blue-700" : "text-green-600")}>
+              1. Find record
+            </span>
+            <span>›</span>
+            <span className={cn("font-medium", step === "confirm" ? "text-blue-700" : step === "edit" ? "text-green-600" : "")}>
+              2. Confirm identity
+            </span>
+            <span>›</span>
+            <span className={cn("font-medium", step === "edit" ? "text-blue-700" : "")}>
+              3. Update info
+            </span>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 flex items-start justify-center px-4 py-10">
         <div className="w-full max-w-xl">
 
@@ -278,24 +307,79 @@ export default function ResidentPortal() {
             </div>
           )}
 
-          {/* ── Step 2: Edit ── */}
+          {/* ── Step 2: Confirm identity ── */}
+          {step === "confirm" && resident && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Is this you?</h2>
+                <p className="text-muted-foreground text-sm mt-1">
+                  We found the record below. Please confirm it's yours before making any changes.
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl border shadow-sm divide-y">
+                <div className="px-6 py-5 flex items-center gap-4">
+                  <div className="p-3 bg-blue-50 rounded-full">
+                    <UserCheck className="h-6 w-6 text-blue-600" />
+                  </div>
+                  <div>
+                    <p className="text-lg font-semibold">{resident.firstName} {resident.lastName}</p>
+                    <p className="text-sm text-muted-foreground">Unit {resident.unitNumber ?? "—"}</p>
+                  </div>
+                </div>
+
+                <div className="px-6 py-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                  <div>
+                    <span className="text-muted-foreground text-xs uppercase tracking-wide">Email</span>
+                    <p className="mt-0.5 font-medium">{resident.email || <span className="text-muted-foreground italic">Not on file</span>}</p>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground text-xs uppercase tracking-wide">Phone</span>
+                    <p className="mt-0.5 font-medium">{resident.phone || <span className="text-muted-foreground italic">Not on file</span>}</p>
+                  </div>
+                  <div className="col-span-2 mt-1">
+                    <span className="text-muted-foreground text-xs uppercase tracking-wide">Vehicles on file</span>
+                    <p className="mt-0.5 font-medium">
+                      {resident.vehicles.length === 0
+                        ? <span className="text-muted-foreground italic">None</span>
+                        : resident.vehicles.map((v) => v.licensePlate).join(", ")}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-6 py-4 flex items-center gap-3">
+                  <Button className="flex-1" onClick={() => setStep("edit")}>
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    Yes, that's me — Continue
+                  </Button>
+                  <Button variant="outline" onClick={reset}>
+                    Not me
+                  </Button>
+                </div>
+              </div>
+
+              <p className="text-center text-xs text-muted-foreground">
+                Don't recognize this record? Contact the HOA office.
+              </p>
+            </div>
+          )}
+
+          {/* ── Step 3: Edit ── */}
           {step === "edit" && resident && (
             <div className="space-y-4">
               {/* Identity bar */}
-              <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 flex items-center gap-3">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <Edit2 className="h-4 w-4 text-blue-700" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-semibold text-sm">{resident.firstName} {resident.lastName}</p>
-                  <p className="text-xs text-muted-foreground">Unit {resident.unitNumber ?? "—"}</p>
+              <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-3 flex items-center gap-3">
+                <Edit2 className="h-4 w-4 text-blue-700 shrink-0" />
+                <div className="flex-1 text-sm">
+                  <span className="font-semibold">{resident.firstName} {resident.lastName}</span>
+                  <span className="text-muted-foreground ml-2">· Unit {resident.unitNumber ?? "—"}</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setStep("lookup"); setResident(null); setToken(""); }}
+                  onClick={reset}
                   className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2"
                 >
-                  Not you?
+                  Start over
                 </button>
               </div>
 
@@ -360,7 +444,6 @@ export default function ResidentPortal() {
                   )}
                 </div>
 
-                {/* Vehicle list */}
                 <div className="space-y-2">
                   {resident.vehicles.length === 0 && !showAddVehicle && (
                     <p className="text-sm text-muted-foreground py-3 text-center border rounded-lg border-dashed">
@@ -398,7 +481,6 @@ export default function ResidentPortal() {
                   ))}
                 </div>
 
-                {/* Add vehicle form */}
                 {showAddVehicle && (
                   <form onSubmit={handleAddVehicle} className="mt-4 pt-4 border-t space-y-3">
                     <p className="text-sm font-medium">New Vehicle</p>

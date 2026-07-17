@@ -72,6 +72,7 @@ function Router() {
       <Route path="/tenant-portal" component={TenantPortal} />
       <Route path="/tenant-registration" component={TenantRegistration} />
       <Route path="/tenant-renewal" component={TenantRenewal} />
+      <Route path="/portal" component={ResidentPortal} />
       <Route path="/resident-portal" component={ResidentPortal} />
       <Route path="/reports/board" component={BoardReport} />
 
