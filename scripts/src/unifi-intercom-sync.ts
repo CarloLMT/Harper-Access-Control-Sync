@@ -123,18 +123,35 @@ interface UnifiCreateResponse {
 // Requests go through the ngrok/Cloudflare tunnel which has a valid TLS cert —
 // no need to disable certificate verification here.
 
+const FETCH_TIMEOUT_MS = 30_000;
+
 async function unifiReq<T>(method: string, path: string, body?: unknown): Promise<T> {
   const url = `${UNIFI_URL}${path}`;
-  const res = await fetch(url, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-KEY": UNIFI_TOKEN,
-      "Authorization": `Bearer ${UNIFI_TOKEN}`,
-      ...(SITE_SLUG !== "default" ? { "X-Site-Id": SITE_SLUG } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": UNIFI_TOKEN,
+        "Authorization": `Bearer ${UNIFI_TOKEN}`,
+        ...(SITE_SLUG !== "default" ? { "X-Site-Id": SITE_SLUG } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (err) {
+    const msg = err instanceof Error && err.name === "AbortError"
+      ? `timed out after ${FETCH_TIMEOUT_MS}ms`
+      : (err instanceof Error ? err.message : String(err));
+    throw new Error(`${method} ${path} → ${msg}`);
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (res.status === 204) return undefined as T;
 
@@ -142,7 +159,11 @@ async function unifiReq<T>(method: string, path: string, body?: unknown): Promis
   if (!res.ok) {
     throw new Error(`${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
   }
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`${method} ${path} → non-JSON response (${res.status}): ${text.slice(0, 200)}`);
+  }
 }
 
 async function fetchAllUnifiUsers(): Promise<UnifiUser[]> {
@@ -151,15 +172,17 @@ async function fetchAllUnifiUsers(): Promise<UnifiUser[]> {
 
   process.stdout.write("    Paginating ");
   while (true) {
+    // page_size=100 matches the battle-tested value in unifi.ts — NVR firmware
+    // returns 504 "Controller timed out" on larger pages.
     const result = await unifiReq<{ data: UnifiUser[] }>(
       "GET",
-      `${ACCESS_API}/users?page_size=200&page_num=${page}`,
+      `${ACCESS_API}/users?page_size=100&page_num=${page}`,
     );
     await sleep(DELAY_MS);
     const users = result.data ?? [];
     all.push(...users);
     process.stdout.write(".");
-    if (users.length < 200) break;
+    if (users.length < 100) break;
     page++;
   }
   process.stdout.write("\n");
@@ -252,6 +275,14 @@ async function main() {
   for (const r of withUnit) {
     const raw = r.unitNumber!.trim();
     if (!raw) continue;
+
+    // Guard: if slugify produces an empty string (unit number contains only
+    // special characters, e.g. "!!!"), makeEmployeeNumber returns "unit:" and
+    // all such units would collide on the same stable key. Skip them.
+    if (!slugify(raw)) {
+      console.warn(`    [WARN] skipping unit "${r.unitNumber}" — slugifies to empty string (no alphanumeric chars)`);
+      continue;
+    }
 
     const key = raw.toLowerCase();
     if (!unitMap.has(key)) {
@@ -385,8 +416,15 @@ async function main() {
         // Best-effort: invite additional resident emails so they receive calls.
         // POST /users/:id/invitations is not available on all firmware versions —
         // failures are silently ignored and do not affect the unit profile itself.
-        if (newId && uniqueEmails.length > 1) {
-          for (const email of uniqueEmails.slice(1)) {
+        //
+        // Filter by value (not slice(1)) because primaryEmail is the first r.email
+        // seen for the unit, but uniqueEmails is ordered by insertion into allEmails
+        // (which includes secEmails). When the first resident has only a secEmail,
+        // uniqueEmails[0] would be that secEmail — not primaryEmail — so slice(1)
+        // would wrongly skip it and invite the primary instead.
+        const inviteEmails = uniqueEmails.filter((e) => e !== unit.primaryEmail);
+        if (newId && inviteEmails.length > 0) {
+          for (const email of inviteEmails) {
             try {
               await unifiReq(
                 "POST",
