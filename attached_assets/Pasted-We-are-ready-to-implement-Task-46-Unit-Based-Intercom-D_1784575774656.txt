@@ -1,0 +1,24 @@
+We are ready to implement Task #46: "Unit-Based Intercom Directory Sync" inside ResiSync Ops. 
+
+Context: Our app already manages 4,000+ residents at Harpers Preserve HOA, tracks their access policies, and syncs them to local UniFi Access controllers via our tunnel. We need to extend our existing UniFi Sync Engine so that visitors at the UA Intercom can ring a household (Unit/Lot) instead of searching through 4,500 individual resident names.
+
+Please update the UniFi Hardware Sync module with the following logic:
+
+1. HOUSEHOLD / UNIT DEDUPLICATION:
+   - When triggering a sync (either single-resident or bulk-sync pending), extract the resident's `unit_number` or `lot_number`.
+   - Before syncing the individual user, check if a UniFi Access Department/Group matching that `unit_number` (e.g., "Unit 104") exists on the target controller via the UniFi API.
+   - If it does NOT exist, issue an API request to create the Department/Group named "Unit [Number]" and store its `department_id`. If it already exists, grab its `department_id`.
+
+2. RESIDENT ACCOUNT ASSIGNMENT:
+   - When creating or updating the individual resident's user profile on the UniFi Access Controller, attach the `department_id` derived in Step 1 to their payload.
+   - Ensure the user remains flagged for UniFi Identity (TouchPass) access so their mobile app receives doorbell calls initiated for that Department.
+
+3. INTEGRATION WITH EXISTING RESISYNC OPS UTILITIES:
+   - Keep our existing sync status badges (Not Synced / Pending / Synced / Error) working as-is. If the Department creation or user assignment fails during the tunnel request, catch the exception, set the resident's sync status to 'Error', and log the exact error to our live Activity Feed.
+   - Update our Activity Feed logger to record events such as: "Created Household Unit 104 on UniFi Controller" or "Synced [Resident Name] to Unit 104 Intercom Directory".
+
+4. SAFE EXECUTION & RATE LIMITING:
+   - Ensure bulk-sync operations process household groups efficiently to avoid redundant API calls for residents sharing the same unit.
+   - Respect our existing tunnel rate-limiting/delay logic.
+
+Show me the updated sync handler file and any database/schema updates needed to track unit-to-department mappings.
