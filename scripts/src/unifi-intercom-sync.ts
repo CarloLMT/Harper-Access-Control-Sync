@@ -51,7 +51,10 @@ function getArg(name: string, fallback?: string): string | undefined {
   const i = argv.indexOf(name);
   if (i === -1) return fallback;
   const next = argv[i + 1];
-  if (!next || next.startsWith("--")) return fallback;
+  // `next === undefined` → flag at end of argv (no value given)
+  // `next.startsWith("--")` → next token is another flag, not a value
+  // We deliberately allow empty-string values so `--unit-prefix ""` works
+  if (next === undefined || next.startsWith("--")) return fallback;
   return next;
 }
 
@@ -111,8 +114,9 @@ interface UnifiUser {
 }
 
 interface UnifiCreateResponse {
-  data: { id: string };
+  data?: { id: string };
   code?: string;
+  msg?: string;
 }
 
 // ── UniFi API ─────────────────────────────────────────────────────────────────
@@ -177,22 +181,23 @@ interface UnitGroup {
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
+  // Box interior is 54 chars wide: 13-char label prefix + 40-char value + " ║"
   const modeLabel = DRY_RUN
-    ? "DRY RUN (no changes)".padEnd(41)
-    : "LIVE".padEnd(41);
+    ? "DRY RUN (no changes)".padEnd(40)
+    : "LIVE".padEnd(40);
 
   console.log("\n╔══════════════════════════════════════════════════════╗");
   console.log("║     ResiSync — UniFi Intercom Directory Sync         ║");
   console.log("╠══════════════════════════════════════════════════════╣");
   console.log(`║  Mode       ${modeLabel} ║`);
   if (!DRY_RUN) {
-    const urlLabel  = (UNIFI_URL  || "(not set)").slice(0, 41).padEnd(41);
-    const siteLabel = SITE_SLUG.slice(0, 41).padEnd(41);
+    const urlLabel  = (UNIFI_URL  || "(not set)").slice(0, 40).padEnd(40);
+    const siteLabel = SITE_SLUG.slice(0, 40).padEnd(40);
     console.log(`║  UniFi URL  ${urlLabel} ║`);
     console.log(`║  Site       ${siteLabel} ║`);
   }
-  console.log(`║  Prefix     ${UNIT_PREFIX.slice(0, 41).padEnd(41)} ║`);
-  console.log(`║  User type  ${USER_TYPE.slice(0, 41).padEnd(41)} ║`);
+  console.log(`║  Prefix     ${UNIT_PREFIX.slice(0, 40).padEnd(40)} ║`);
+  console.log(`║  User type  ${USER_TYPE.slice(0, 40).padEnd(40)} ║`);
   console.log("╚══════════════════════════════════════════════════════╝\n");
 
   if (!DRY_RUN) {
@@ -353,7 +358,26 @@ async function main() {
         );
         await sleep(DELAY_MS);
 
+        // UniFi sometimes returns HTTP 200 with an error code in the body instead
+        // of using a non-2xx status. Treat known error codes as failures.
+        if (result.code && result.code !== "SUCCESS") {
+          const detail = result.msg ?? result.code;
+          if (result.code === "CODE_ADMIN_EMAIL_EXIST") {
+            throw new Error(
+              `email conflict in UniFi (CODE_ADMIN_EMAIL_EXIST) — a different profile already uses this unit's email. ` +
+              `Remove the conflicting profile from the UniFi dashboard and re-run.`,
+            );
+          }
+          throw new Error(`UniFi rejected create: ${detail}`);
+        }
+
         const newId = result.data?.id;
+        if (!newId) {
+          throw new Error(
+            `UniFi returned no user ID after create (response: ${JSON.stringify(result)})`,
+          );
+        }
+
         created++;
         const cnt = `${unit.residentCount} resident${unit.residentCount !== 1 ? "s" : ""}`;
         console.log(`  + created  ${unit.displayName}  (${cnt})`);
