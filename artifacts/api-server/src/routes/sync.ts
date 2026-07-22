@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql, isNull, ne } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, isNotNull, ne } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
@@ -460,6 +460,338 @@ router.get("/sync/download/:script", async (req, res): Promise<void> => {
   } catch {
     res.status(500).json({ error: "Could not read file" });
   }
+});
+
+// ─── Intercom Directory Sync ──────────────────────────────────────────────────
+// Creates/updates one ua_viewer profile per unit in the UniFi intercom
+// directory so visitors see "Unit 101" instead of 4,000 individual names.
+
+interface IntercomSyncJob {
+  running: boolean;
+  created: number;
+  updated: number;
+  failed: number;
+  total: number;
+  errors: string[];
+  finishedAt: string | null;
+}
+
+let intercomJob: IntercomSyncJob | null = null;
+
+function intercomSlugify(s: string): string {
+  return s.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+}
+
+function makeIntercomDisplayName(unitNumber: string, unitPrefix: string): string {
+  const trimmed = unitNumber.trim();
+  const prefixLower = unitPrefix.toLowerCase();
+  if (
+    trimmed.toLowerCase().startsWith(prefixLower + " ") ||
+    trimmed.toLowerCase() === prefixLower
+  ) {
+    return trimmed;
+  }
+  return `${unitPrefix} ${trimmed}`.trim();
+}
+
+interface IntercomUnit {
+  displayName: string;
+  employeeNumber: string;
+  primaryEmail: string | null;
+  allEmails: string[];
+  residentCount: number;
+}
+
+async function buildIntercomUnitGroups(
+  unitPrefix: string,
+): Promise<{ units: IntercomUnit[]; skipped: number; totalResidents: number }> {
+  const [withUnit, allActive] = await Promise.all([
+    db
+      .select({
+        firstName: residentsTable.firstName,
+        lastName: residentsTable.lastName,
+        unitNumber: residentsTable.unitNumber,
+        email: residentsTable.email,
+        secEmail: residentsTable.secEmail,
+      })
+      .from(residentsTable)
+      .where(and(isNull(residentsTable.archivedAt), isNotNull(residentsTable.unitNumber))),
+    db
+      .select({ id: residentsTable.id })
+      .from(residentsTable)
+      .where(isNull(residentsTable.archivedAt)),
+  ]);
+
+  const skipped = allActive.length - withUnit.length;
+  const unitMap = new Map<string, IntercomUnit>();
+
+  for (const r of withUnit) {
+    const raw = r.unitNumber!.trim();
+    if (!raw || !intercomSlugify(raw)) continue;
+    const key = raw.toLowerCase();
+    if (!unitMap.has(key)) {
+      unitMap.set(key, {
+        displayName: makeIntercomDisplayName(raw, unitPrefix),
+        employeeNumber: `unit:${intercomSlugify(raw)}`,
+        primaryEmail: null,
+        allEmails: [],
+        residentCount: 0,
+      });
+    }
+    const g = unitMap.get(key)!;
+    g.residentCount++;
+    if (r.email) {
+      g.allEmails.push(r.email);
+      if (!g.primaryEmail) g.primaryEmail = r.email;
+    }
+    if (r.secEmail) g.allEmails.push(r.secEmail);
+  }
+
+  const units = [...unitMap.values()].sort((a, b) =>
+    a.displayName.localeCompare(b.displayName),
+  );
+  return { units, skipped, totalResidents: withUnit.length };
+}
+
+async function intercomUnifiReq<T>(
+  unifiUrl: string,
+  token: string,
+  site: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const url = `${unifiUrl.replace(/\/$/, "")}${path}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": token,
+        "Authorization": `Bearer ${token}`,
+        ...(site !== "default" ? { "X-Site-Id": site } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.name === "AbortError"
+        ? "timed out after 30s"
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    throw new Error(`${method} ${path} → ${msg}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`${method} ${path} → non-JSON (${res.status}): ${text.slice(0, 200)}`);
+  }
+}
+
+async function runIntercomSyncBackground(
+  unifiUrl: string,
+  token: string,
+  site: string,
+  userType: string,
+  units: IntercomUnit[],
+  log: typeof logger,
+): Promise<void> {
+  const ACCESS_API = "/api/v1/developer";
+  const DELAY_MS = 200;
+  const BATCH_SIZE = 10;
+  const BATCH_PAUSE_MS = 2000;
+
+  const allUsers: { id: string; employee_number?: string }[] = [];
+  let page = 1;
+  while (true) {
+    try {
+      const result = await intercomUnifiReq<{
+        data: { id: string; employee_number?: string }[];
+      }>(unifiUrl, token, site, "GET", `${ACCESS_API}/users?page_size=100&page_num=${page}`);
+      const users = result.data ?? [];
+      allUsers.push(...users);
+      if (users.length < 100) break;
+      page++;
+    } catch (err) {
+      log.error({ err }, "intercom: failed to fetch existing users");
+      break;
+    }
+    await new Promise((r) => setTimeout(r, DELAY_MS));
+  }
+
+  const existingMap = new Map<string, string>();
+  for (const u of allUsers) {
+    if (u.employee_number?.startsWith("unit:")) {
+      existingMap.set(u.employee_number, u.id);
+    }
+  }
+
+  for (let i = 0; i < units.length; i++) {
+    if (!intercomJob?.running) break;
+    const unit = units[i]!;
+    const existingId = existingMap.get(unit.employeeNumber);
+    const uniqueEmails = [...new Set(unit.allEmails.filter(Boolean))];
+    const payload = {
+      first_name: unit.displayName,
+      last_name: "",
+      employee_number: unit.employeeNumber,
+      user_type: userType,
+      ...(unit.primaryEmail ? { user_email: unit.primaryEmail } : {}),
+    };
+
+    try {
+      if (existingId) {
+        await intercomUnifiReq(unifiUrl, token, site, "PUT", `${ACCESS_API}/users/${existingId}`, payload);
+        await new Promise((r) => setTimeout(r, DELAY_MS));
+        if (intercomJob) intercomJob.updated++;
+      } else {
+        const result = await intercomUnifiReq<{
+          data?: { id: string };
+          code?: string;
+          msg?: string;
+        }>(unifiUrl, token, site, "POST", `${ACCESS_API}/users`, payload);
+        await new Promise((r) => setTimeout(r, DELAY_MS));
+
+        if (result.code && result.code !== "SUCCESS") {
+          throw new Error(
+            result.code === "CODE_ADMIN_EMAIL_EXIST"
+              ? "email conflict — another UniFi profile already uses this unit's email. Remove it in UniFi and retry."
+              : `UniFi rejected create: ${result.msg ?? result.code}`,
+          );
+        }
+        const newId = result.data?.id;
+        if (!newId) throw new Error(`UniFi returned no user ID (${JSON.stringify(result)})`);
+        if (intercomJob) intercomJob.created++;
+
+        const inviteEmails = uniqueEmails.filter((e) => e !== unit.primaryEmail);
+        for (const email of inviteEmails) {
+          try {
+            await intercomUnifiReq(unifiUrl, token, site, "POST", `${ACCESS_API}/users/${newId}/invitations`, { email });
+            await new Promise((r) => setTimeout(r, DELAY_MS));
+          } catch {
+            // best-effort — not all firmware versions support this endpoint
+          }
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (intercomJob) {
+        intercomJob.failed++;
+        intercomJob.errors.push(`${unit.displayName}: ${msg.slice(0, 200)}`);
+      }
+      log.warn({ unit: unit.displayName, err: msg }, "intercom: unit sync failed");
+    }
+
+    const isLast = i === units.length - 1;
+    if (!isLast && (i + 1) % BATCH_SIZE === 0) {
+      await new Promise((r) => setTimeout(r, BATCH_PAUSE_MS));
+    }
+  }
+
+  if (intercomJob) {
+    intercomJob.running = false;
+    intercomJob.finishedAt = new Date().toISOString();
+    log.info(
+      { created: intercomJob.created, updated: intercomJob.updated, failed: intercomJob.failed },
+      "Intercom sync complete",
+    );
+  }
+}
+
+// ─── GET /sync/intercom/progress ──────────────────────────────────────────────
+
+router.get("/sync/intercom/progress", (_req, res): void => {
+  if (!intercomJob) {
+    res.json({
+      running: false,
+      created: 0,
+      updated: 0,
+      failed: 0,
+      total: 0,
+      errors: [],
+      finishedAt: null,
+    });
+    return;
+  }
+  res.json(intercomJob);
+});
+
+// ─── POST /sync/intercom ──────────────────────────────────────────────────────
+
+router.post("/sync/intercom", async (req, res): Promise<void> => {
+  const {
+    unifiUrl = "",
+    unifiToken,
+    site = "default",
+    unitPrefix = "Unit",
+    userType = "ua_viewer",
+    dryRun = false,
+  } = req.body as {
+    unifiUrl?: string;
+    unifiToken?: string;
+    site?: string;
+    unitPrefix?: string;
+    userType?: string;
+    dryRun?: boolean;
+  };
+
+  const token = unifiToken ?? process.env["UNIFI_API_TOKEN"] ?? "";
+
+  if (!dryRun && !unifiUrl) {
+    res.status(400).json({ error: "unifiUrl is required for live sync" });
+    return;
+  }
+  if (!dryRun && !token) {
+    res.status(400).json({ error: "unifiToken is required (or set UNIFI_API_TOKEN env var)" });
+    return;
+  }
+
+  const { units, skipped, totalResidents } = await buildIntercomUnitGroups(unitPrefix);
+
+  if (dryRun) {
+    res.json({
+      dryRun: true,
+      units: units.map((u) => ({
+        displayName: u.displayName,
+        employeeNumber: u.employeeNumber,
+        residentCount: u.residentCount,
+        primaryEmail: u.primaryEmail,
+      })),
+      totalUnits: units.length,
+      totalResidents,
+      skipped,
+    });
+    return;
+  }
+
+  if (intercomJob?.running) {
+    res.status(409).json({ error: "A sync is already running — wait for it to finish" });
+    return;
+  }
+
+  intercomJob = {
+    running: true,
+    created: 0,
+    updated: 0,
+    failed: 0,
+    total: units.length,
+    errors: [],
+    finishedAt: null,
+  };
+
+  void runIntercomSyncBackground(unifiUrl, token, site, userType, units, req.log);
+
+  res.json({ dryRun: false, started: true, totalUnits: units.length, totalResidents, skipped });
 });
 
 // ─── TEMPORARY: one-shot cleanup for duplicate policy id=14 ──────────────────

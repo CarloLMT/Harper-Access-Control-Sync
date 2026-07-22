@@ -1442,6 +1442,67 @@ export const SyncAllResidentsResponse = zod.object({
 });
 
 /**
+ * @summary Sync intercom directory — create/update one ua_viewer profile per unit
+ */
+export const runIntercomSyncBodySiteDefault = `default`;
+export const runIntercomSyncBodyUnitPrefixDefault = `Unit`;
+export const runIntercomSyncBodyUserTypeDefault = `ua_viewer`;
+export const runIntercomSyncBodyDryRunDefault = false;
+
+export const RunIntercomSyncBody = zod.object({
+  unifiUrl: zod
+    .string()
+    .describe(
+      "Tunnel URL pointing at the UniFi controller (e.g. https:\/\/xyz.ngrok-free.app)",
+    ),
+  unifiToken: zod
+    .string()
+    .optional()
+    .describe(
+      "UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted.",
+    ),
+  site: zod.string().default(runIntercomSyncBodySiteDefault),
+  unitPrefix: zod.string().default(runIntercomSyncBodyUnitPrefixDefault),
+  userType: zod.string().default(runIntercomSyncBodyUserTypeDefault),
+  dryRun: zod.boolean().default(runIntercomSyncBodyDryRunDefault),
+});
+
+export const RunIntercomSyncResponse = zod.object({
+  dryRun: zod.boolean(),
+  units: zod
+    .array(
+      zod.object({
+        displayName: zod.string(),
+        employeeNumber: zod.string(),
+        residentCount: zod.number(),
+        primaryEmail: zod.string().nullish(),
+      }),
+    )
+    .optional()
+    .describe("Preview list (only present when dryRun is true)"),
+  totalUnits: zod.number(),
+  totalResidents: zod.number(),
+  skipped: zod.number(),
+  started: zod
+    .boolean()
+    .optional()
+    .describe("True when a live background job was started"),
+});
+
+/**
+ * @summary Poll the running intercom sync job progress
+ */
+export const GetIntercomSyncProgressResponse = zod.object({
+  running: zod.boolean(),
+  created: zod.number(),
+  updated: zod.number(),
+  failed: zod.number(),
+  total: zod.number(),
+  errors: zod.array(zod.string()),
+  finishedAt: zod.string().nullish(),
+});
+
+/**
  * @summary Get overall sync status summary
  */
 export const GetSyncStatusResponse = zod.object({

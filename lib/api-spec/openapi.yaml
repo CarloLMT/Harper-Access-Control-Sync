@@ -1419,6 +1419,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/BulkSyncResult"
 
+  /sync/intercom:
+    post:
+      operationId: runIntercomSync
+      tags: [sync]
+      summary: Sync intercom directory — create/update one ua_viewer profile per unit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntercomSyncRequest"
+      responses:
+        "200":
+          description: Dry-run preview or background job started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntercomSyncResult"
+
+  /sync/intercom/progress:
+    get:
+      operationId: getIntercomSyncProgress
+      tags: [sync]
+      summary: Poll the running intercom sync job progress
+      responses:
+        "200":
+          description: Current job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntercomSyncProgress"
+
   /sync/status:
     get:
       operationId: getSyncStatus
@@ -4129,6 +4161,84 @@ components:
         secEmail:
           type: ["string", "null"]
         secPhone:
+          type: ["string", "null"]
+
+    IntercomSyncRequest:
+      type: object
+      required: [unifiUrl]
+      properties:
+        unifiUrl:
+          type: string
+          description: Tunnel URL pointing at the UniFi controller (e.g. https://xyz.ngrok-free.app)
+        unifiToken:
+          type: string
+          description: UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted.
+        site:
+          type: string
+          default: default
+        unitPrefix:
+          type: string
+          default: Unit
+        userType:
+          type: string
+          default: ua_viewer
+        dryRun:
+          type: boolean
+          default: false
+
+    IntercomSyncUnit:
+      type: object
+      required: [displayName, employeeNumber, residentCount]
+      properties:
+        displayName:
+          type: string
+        employeeNumber:
+          type: string
+        residentCount:
+          type: integer
+        primaryEmail:
+          type: ["string", "null"]
+
+    IntercomSyncResult:
+      type: object
+      required: [dryRun, totalUnits, totalResidents, skipped]
+      properties:
+        dryRun:
+          type: boolean
+        units:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntercomSyncUnit"
+          description: Preview list (only present when dryRun is true)
+        totalUnits:
+          type: integer
+        totalResidents:
+          type: integer
+        skipped:
+          type: integer
+        started:
+          type: boolean
+          description: True when a live background job was started
+
+    IntercomSyncProgress:
+      type: object
+      required: [running, created, updated, failed, total, errors]
+      properties:
+        running:
+          type: boolean
+        created:
+          type: integer
+        updated:
+          type: integer
+        failed:
+          type: integer
+        total:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+        finishedAt:
           type: ["string", "null"]
 
     PortalAddVehicleBody:

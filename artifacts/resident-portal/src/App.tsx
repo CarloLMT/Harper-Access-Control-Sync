@@ -31,6 +31,7 @@ import TenantPortal from "@/pages/tenant-portal";
 import ResidentPortal from "@/pages/resident-portal";
 import TenantsPage from "@/pages/tenants";
 import PendingRegistrations from "@/pages/pending-registrations";
+import IntercomSync from "@/pages/intercom-sync";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -132,6 +133,9 @@ function Router() {
       </Route>
       <Route path="/pending-registrations">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PendingRegistrations />}
+      </Route>
+      <Route path="/intercom-sync">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <IntercomSync />}
       </Route>
 
       <Route component={NotFound} />

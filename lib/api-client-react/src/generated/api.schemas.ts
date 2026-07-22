@@ -1209,6 +1209,47 @@ export interface PortalUpdateContactBody {
   secPhone?: string | null;
 }
 
+export interface IntercomSyncRequest {
+  /** Tunnel URL pointing at the UniFi controller (e.g. https://xyz.ngrok-free.app) */
+  unifiUrl: string;
+  /** UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted. */
+  unifiToken?: string;
+  site?: string;
+  unitPrefix?: string;
+  userType?: string;
+  dryRun?: boolean;
+}
+
+export interface IntercomSyncUnit {
+  displayName: string;
+  employeeNumber: string;
+  residentCount: number;
+  /** @nullable */
+  primaryEmail?: string | null;
+}
+
+export interface IntercomSyncResult {
+  dryRun: boolean;
+  /** Preview list (only present when dryRun is true) */
+  units?: IntercomSyncUnit[];
+  totalUnits: number;
+  totalResidents: number;
+  skipped: number;
+  /** True when a live background job was started */
+  started?: boolean;
+}
+
+export interface IntercomSyncProgress {
+  running: boolean;
+  created: number;
+  updated: number;
+  failed: number;
+  total: number;
+  errors: string[];
+  /** @nullable */
+  finishedAt?: string | null;
+}
+
 export interface PortalAddVehicleBody {
   licensePlate: string;
   /** @nullable */

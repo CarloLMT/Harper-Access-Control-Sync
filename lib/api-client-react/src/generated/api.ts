@@ -56,6 +56,9 @@ import type {
   HealthStatus,
   ImportResidentsBody,
   ImportResidentsResult,
+  IntercomSyncProgress,
+  IntercomSyncRequest,
+  IntercomSyncResult,
   ListAccessEventsParams,
   ListAccessPoliciesParams,
   ListResidentsParams,
@@ -4782,6 +4785,168 @@ export const useSyncAllResidents = <
 > => {
   return useMutation(getSyncAllResidentsMutationOptions(options));
 };
+
+/**
+ * @summary Sync intercom directory — create/update one ua_viewer profile per unit
+ */
+export const getRunIntercomSyncUrl = () => {
+  return `/api/sync/intercom`;
+};
+
+export const runIntercomSync = async (
+  intercomSyncRequest: IntercomSyncRequest,
+  options?: RequestInit,
+): Promise<IntercomSyncResult> => {
+  return customFetch<IntercomSyncResult>(getRunIntercomSyncUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(intercomSyncRequest),
+  });
+};
+
+export const getRunIntercomSyncMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runIntercomSync>>,
+    TError,
+    { data: BodyType<IntercomSyncRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof runIntercomSync>>,
+  TError,
+  { data: BodyType<IntercomSyncRequest> },
+  TContext
+> => {
+  const mutationKey = ["runIntercomSync"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof runIntercomSync>>,
+    { data: BodyType<IntercomSyncRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return runIntercomSync(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RunIntercomSyncMutationResult = NonNullable<
+  Awaited<ReturnType<typeof runIntercomSync>>
+>;
+export type RunIntercomSyncMutationBody = BodyType<IntercomSyncRequest>;
+export type RunIntercomSyncMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Sync intercom directory — create/update one ua_viewer profile per unit
+ */
+export const useRunIntercomSync = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runIntercomSync>>,
+    TError,
+    { data: BodyType<IntercomSyncRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof runIntercomSync>>,
+  TError,
+  { data: BodyType<IntercomSyncRequest> },
+  TContext
+> => {
+  return useMutation(getRunIntercomSyncMutationOptions(options));
+};
+
+/**
+ * @summary Poll the running intercom sync job progress
+ */
+export const getGetIntercomSyncProgressUrl = () => {
+  return `/api/sync/intercom/progress`;
+};
+
+export const getIntercomSyncProgress = async (
+  options?: RequestInit,
+): Promise<IntercomSyncProgress> => {
+  return customFetch<IntercomSyncProgress>(getGetIntercomSyncProgressUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetIntercomSyncProgressQueryKey = () => {
+  return [`/api/sync/intercom/progress`] as const;
+};
+
+export const getGetIntercomSyncProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIntercomSyncProgress>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomSyncProgress>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIntercomSyncProgressQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIntercomSyncProgress>>
+  > = ({ signal }) => getIntercomSyncProgress({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomSyncProgress>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetIntercomSyncProgressQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIntercomSyncProgress>>
+>;
+export type GetIntercomSyncProgressQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Poll the running intercom sync job progress
+ */
+
+export function useGetIntercomSyncProgress<
+  TData = Awaited<ReturnType<typeof getIntercomSyncProgress>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomSyncProgress>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetIntercomSyncProgressQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get overall sync status summary

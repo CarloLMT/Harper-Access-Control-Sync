@@ -15,6 +15,7 @@ import {
   Ticket,
   Home,
   ClipboardCheck,
+  PhoneCall,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -34,6 +35,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/pending-registrations", label: "Tenant & Resident Pending Registrations", icon: ClipboardCheck },
     { href: "/access-policies", label: "Groups & Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
+    { href: "/intercom-sync", label: "Intercom Sync", icon: PhoneCall },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/audit", label: "Audit Log", icon: ClipboardList },
     { href: "/tickets", label: "Tickets", icon: Ticket },
