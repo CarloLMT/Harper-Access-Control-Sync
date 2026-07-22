@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq, or, and, inArray, sql, isNull, isNotNull, ne } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
-import { createSiteClient } from "../lib/unifi";
+import { createSiteClient, siteRequest } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logger } from "../lib/logger";
 
@@ -553,55 +553,10 @@ async function buildIntercomUnitGroups(
   return { units, skipped, totalResidents: withUnit.length };
 }
 
-async function intercomUnifiReq<T>(
-  unifiUrl: string,
-  token: string,
-  site: string,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const url = `${unifiUrl.replace(/\/$/, "")}${path}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method,
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-KEY": token,
-        "Authorization": `Bearer ${token}`,
-        ...(site !== "default" ? { "X-Site-Id": site } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-  } catch (err) {
-    const msg =
-      err instanceof Error && err.name === "AbortError"
-        ? "timed out after 30s"
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    throw new Error(`${method} ${path} → ${msg}`);
-  } finally {
-    clearTimeout(timer);
-  }
-  if (res.status === 204) return undefined as T;
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    throw new Error(`${method} ${path} → non-JSON (${res.status}): ${text.slice(0, 200)}`);
-  }
-}
-
 async function runIntercomSyncBackground(
-  unifiUrl: string,
+  siteSlug: string,
   token: string,
-  site: string,
+  bridgeHost: string | undefined,
   userType: string,
   units: IntercomUnit[],
   log: typeof logger,
@@ -611,13 +566,17 @@ async function runIntercomSyncBackground(
   const BATCH_SIZE = 10;
   const BATCH_PAUSE_MS = 2000;
 
+  // Fetch all existing users and build a map of employee_number → id so we
+  // know which unit profiles already exist (update) vs need creating.
   const allUsers: { id: string; employee_number?: string }[] = [];
   let page = 1;
   while (true) {
     try {
-      const result = await intercomUnifiReq<{
-        data: { id: string; employee_number?: string }[];
-      }>(unifiUrl, token, site, "GET", `${ACCESS_API}/users?page_size=100&page_num=${page}`);
+      const result = await siteRequest<{ data: { id: string; employee_number?: string }[] }>(
+        siteSlug, token, "GET",
+        `${ACCESS_API}/users?page_size=100&page_num=${page}`,
+        undefined, bridgeHost,
+      );
       const users = result.data ?? [];
       allUsers.push(...users);
       if (users.length < 100) break;
@@ -629,7 +588,7 @@ async function runIntercomSyncBackground(
     await new Promise((r) => setTimeout(r, DELAY_MS));
   }
 
-  const existingMap = new Map<string, string>();
+  const existingMap = new Map<string, string>(); // employeeNumber → UniFi user id
   for (const u of allUsers) {
     if (u.employee_number?.startsWith("unit:")) {
       existingMap.set(u.employee_number, u.id);
@@ -651,15 +610,13 @@ async function runIntercomSyncBackground(
 
     try {
       if (existingId) {
-        await intercomUnifiReq(unifiUrl, token, site, "PUT", `${ACCESS_API}/users/${existingId}`, payload);
+        await siteRequest(siteSlug, token, "PUT", `${ACCESS_API}/users/${existingId}`, payload, bridgeHost);
         await new Promise((r) => setTimeout(r, DELAY_MS));
         if (intercomJob) intercomJob.updated++;
       } else {
-        const result = await intercomUnifiReq<{
-          data?: { id: string };
-          code?: string;
-          msg?: string;
-        }>(unifiUrl, token, site, "POST", `${ACCESS_API}/users`, payload);
+        const result = await siteRequest<{ data?: { id: string }; code?: string; msg?: string }>(
+          siteSlug, token, "POST", `${ACCESS_API}/users`, payload, bridgeHost,
+        );
         await new Promise((r) => setTimeout(r, DELAY_MS));
 
         if (result.code && result.code !== "SUCCESS") {
@@ -673,13 +630,14 @@ async function runIntercomSyncBackground(
         if (!newId) throw new Error(`UniFi returned no user ID (${JSON.stringify(result)})`);
         if (intercomJob) intercomJob.created++;
 
+        // Best-effort: invite additional resident emails so they receive intercom calls.
         const inviteEmails = uniqueEmails.filter((e) => e !== unit.primaryEmail);
         for (const email of inviteEmails) {
           try {
-            await intercomUnifiReq(unifiUrl, token, site, "POST", `${ACCESS_API}/users/${newId}/invitations`, { email });
+            await siteRequest(siteSlug, token, "POST", `${ACCESS_API}/users/${newId}/invitations`, { email }, bridgeHost);
             await new Promise((r) => setTimeout(r, DELAY_MS));
           } catch {
-            // best-effort — not all firmware versions support this endpoint
+            // Not all firmware versions support the invitations endpoint — safe to ignore.
           }
         }
       }
@@ -730,31 +688,16 @@ router.get("/sync/intercom/progress", (_req, res): void => {
 
 router.post("/sync/intercom", async (req, res): Promise<void> => {
   const {
-    unifiUrl = "",
-    unifiToken,
-    site = "default",
+    siteSlug,
     unitPrefix = "Unit",
     userType = "ua_viewer",
     dryRun = false,
   } = req.body as {
-    unifiUrl?: string;
-    unifiToken?: string;
-    site?: string;
+    siteSlug?: string;
     unitPrefix?: string;
     userType?: string;
     dryRun?: boolean;
   };
-
-  const token = unifiToken ?? process.env["UNIFI_API_TOKEN"] ?? "";
-
-  if (!dryRun && !unifiUrl) {
-    res.status(400).json({ error: "unifiUrl is required for live sync" });
-    return;
-  }
-  if (!dryRun && !token) {
-    res.status(400).json({ error: "unifiToken is required (or set UNIFI_API_TOKEN env var)" });
-    return;
-  }
 
   const { units, skipped, totalResidents } = await buildIntercomUnitGroups(unitPrefix);
 
@@ -779,6 +722,42 @@ router.post("/sync/intercom", async (req, res): Promise<void> => {
     return;
   }
 
+  // Load site config from DB — use the specified slug or fall back to the first active site.
+  let site;
+  if (siteSlug) {
+    site = await db
+      .select()
+      .from(unifiSitesTable)
+      .where(and(eq(unifiSitesTable.slug, siteSlug), eq(unifiSitesTable.isActive, true)))
+      .then((rows) => rows[0]);
+    if (!site) {
+      res.status(400).json({ error: `Site "${siteSlug}" not found or not active` });
+      return;
+    }
+  } else {
+    site = await db
+      .select()
+      .from(unifiSitesTable)
+      .where(eq(unifiSitesTable.isActive, true))
+      .orderBy(unifiSitesTable.id)
+      .then((rows) => rows[0]);
+    if (!site) {
+      res.status(400).json({ error: "No active sites configured — add a site in Settings first" });
+      return;
+    }
+  }
+
+  const token = process.env[site.tokenEnvKey] ?? "";
+  if (!token) {
+    res.status(400).json({ error: `API token for site "${site.name}" is not set (env var: ${site.tokenEnvKey})` });
+    return;
+  }
+
+  if (!site.bridgeHost) {
+    res.status(400).json({ error: `Site "${site.name}" has no bridge URL configured — add one in Sync Center → site settings` });
+    return;
+  }
+
   intercomJob = {
     running: true,
     created: 0,
@@ -789,7 +768,7 @@ router.post("/sync/intercom", async (req, res): Promise<void> => {
     finishedAt: null,
   };
 
-  void runIntercomSyncBackground(unifiUrl, token, site, userType, units, req.log);
+  void runIntercomSyncBackground(site.slug, token, site.bridgeHost, userType, units, req.log);
 
   res.json({ dryRun: false, started: true, totalUnits: units.length, totalResidents, skipped });
 });

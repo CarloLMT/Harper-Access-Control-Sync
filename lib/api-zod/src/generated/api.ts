@@ -1444,24 +1444,17 @@ export const SyncAllResidentsResponse = zod.object({
 /**
  * @summary Sync intercom directory — create/update one ua_viewer profile per unit
  */
-export const runIntercomSyncBodySiteDefault = `default`;
 export const runIntercomSyncBodyUnitPrefixDefault = `Unit`;
 export const runIntercomSyncBodyUserTypeDefault = `ua_viewer`;
 export const runIntercomSyncBodyDryRunDefault = false;
 
 export const RunIntercomSyncBody = zod.object({
-  unifiUrl: zod
-    .string()
-    .describe(
-      "Tunnel URL pointing at the UniFi controller (e.g. https:\/\/xyz.ngrok-free.app)",
-    ),
-  unifiToken: zod
+  siteSlug: zod
     .string()
     .optional()
     .describe(
-      "UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted.",
+      "Slug of the configured UniFi site to sync to. Defaults to the first active site.",
     ),
-  site: zod.string().default(runIntercomSyncBodySiteDefault),
   unitPrefix: zod.string().default(runIntercomSyncBodyUnitPrefixDefault),
   userType: zod.string().default(runIntercomSyncBodyUserTypeDefault),
   dryRun: zod.boolean().default(runIntercomSyncBodyDryRunDefault),

@@ -4165,17 +4165,10 @@ components:
 
     IntercomSyncRequest:
       type: object
-      required: [unifiUrl]
       properties:
-        unifiUrl:
+        siteSlug:
           type: string
-          description: Tunnel URL pointing at the UniFi controller (e.g. https://xyz.ngrok-free.app)
-        unifiToken:
-          type: string
-          description: UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted.
-        site:
-          type: string
-          default: default
+          description: Slug of the configured UniFi site to sync to. Defaults to the first active site.
         unitPrefix:
           type: string
           default: Unit

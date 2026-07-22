@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useListSites } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
   PhoneCall,
@@ -18,11 +26,11 @@ import {
   ChevronUp,
   Users,
   Home,
+  WifiOff,
 } from "lucide-react";
 
-const LS_URL_KEY = "intercom-sync-unifi-url";
+const LS_SITE_KEY   = "intercom-sync-site-slug";
 const LS_PREFIX_KEY = "intercom-sync-unit-prefix";
-const LS_SITE_KEY = "intercom-sync-site";
 
 interface PreviewUnit {
   displayName: string;
@@ -53,29 +61,38 @@ const POLL_INTERVAL = 2500;
 export default function IntercomSync() {
   const { toast } = useToast();
 
-  const [unifiUrl, setUnifiUrl]     = useState(() => localStorage.getItem(LS_URL_KEY) ?? "");
-  const [unitPrefix, setUnitPrefix] = useState(() => localStorage.getItem(LS_PREFIX_KEY) ?? "Unit");
-  const [site, setSite]             = useState(() => localStorage.getItem(LS_SITE_KEY) ?? "default");
+  const { data: sites, isLoading: isSitesLoading } = useListSites();
+
+  const [selectedSiteSlug, setSelectedSiteSlug] = useState(
+    () => localStorage.getItem(LS_SITE_KEY) ?? "",
+  );
+  const [unitPrefix, setUnitPrefix] = useState(
+    () => localStorage.getItem(LS_PREFIX_KEY) ?? "Unit",
+  );
 
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [preview, setPreview]           = useState<PreviewResult | null>(null);
   const [showAllUnits, setShowAllUnits] = useState(false);
 
-  const [isSyncing, setIsSyncing]   = useState(false);
-  const [progress, setProgress]     = useState<SyncProgress | null>(null);
-  const [pollTimer, setPollTimer]   = useState<ReturnType<typeof setInterval> | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [progress, setProgress]   = useState<SyncProgress | null>(null);
+  const [pollTimer, setPollTimer] = useState<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(LS_URL_KEY, unifiUrl);
-  }, [unifiUrl]);
+    localStorage.setItem(LS_SITE_KEY, selectedSiteSlug);
+  }, [selectedSiteSlug]);
   useEffect(() => {
     localStorage.setItem(LS_PREFIX_KEY, unitPrefix);
   }, [unitPrefix]);
-  useEffect(() => {
-    localStorage.setItem(LS_SITE_KEY, site);
-  }, [site]);
 
-  // On mount: check if a job is already running (e.g. page reload mid-sync)
+  // Default to first site once loaded
+  useEffect(() => {
+    if (sites && sites.length > 0 && !selectedSiteSlug) {
+      setSelectedSiteSlug(sites[0]!.slug);
+    }
+  }, [sites, selectedSiteSlug]);
+
+  // On mount: resume a job that was already running
   useEffect(() => {
     void fetch("/api/sync/intercom/progress")
       .then((r) => r.json() as Promise<SyncProgress>)
@@ -92,15 +109,13 @@ export default function IntercomSync() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    return () => {
-      if (pollTimer) clearInterval(pollTimer);
-    };
+    return () => { if (pollTimer) clearInterval(pollTimer); };
   }, [pollTimer]);
 
   function startPolling() {
     const id = setInterval(async () => {
       try {
-        const r = await fetch("/api/sync/intercom/progress");
+        const r    = await fetch("/api/sync/intercom/progress");
         const data = await r.json() as SyncProgress;
         setProgress(data);
         if (!data.running) {
@@ -108,36 +123,32 @@ export default function IntercomSync() {
           setPollTimer(null);
           setIsSyncing(false);
           if (data.finishedAt) {
-            const total = data.created + data.updated + data.failed;
+            const done = data.created + data.updated + data.failed;
             toast({
               title: data.failed === 0
-                ? `Intercom sync complete — ${total} units processed`
+                ? `Intercom sync complete — ${done} units processed`
                 : `Intercom sync finished with ${data.failed} error${data.failed !== 1 ? "s" : ""}`,
               description: `${data.created} created · ${data.updated} updated · ${data.failed} failed`,
               variant: data.failed > 0 ? "destructive" : "default",
             });
           }
         }
-      } catch {
-        // ignore transient fetch errors during poll
-      }
+      } catch { /* ignore transient errors during poll */ }
     }, POLL_INTERVAL);
     setPollTimer(id);
   }
+
+  const activeSite = sites?.find((s) => s.slug === selectedSiteSlug);
+  const siteReady  = !!activeSite && !!activeSite.bridgeHost;
 
   async function handlePreview() {
     setIsPreviewing(true);
     setPreview(null);
     try {
-      const res = await fetch("/api/sync/intercom", {
+      const res  = await fetch("/api/sync/intercom", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          unifiUrl: unifiUrl || "https://placeholder.example.com",
-          unitPrefix,
-          site,
-          dryRun: true,
-        }),
+        body: JSON.stringify({ siteSlug: selectedSiteSlug || undefined, unitPrefix, dryRun: true }),
       });
       const data = await res.json() as { error?: string } & Partial<PreviewResult>;
       if (!res.ok) {
@@ -145,10 +156,10 @@ export default function IntercomSync() {
         return;
       }
       setPreview({
-        totalUnits: data.totalUnits ?? 0,
+        totalUnits:     data.totalUnits     ?? 0,
         totalResidents: data.totalResidents ?? 0,
-        skipped: data.skipped ?? 0,
-        units: data.units ?? [],
+        skipped:        data.skipped        ?? 0,
+        units:          data.units          ?? [],
       });
       setShowAllUnits(false);
     } catch {
@@ -159,17 +170,13 @@ export default function IntercomSync() {
   }
 
   async function handleRunSync() {
-    if (!unifiUrl) {
-      toast({ title: "Tunnel URL is required to run a live sync", variant: "destructive" });
-      return;
-    }
     setIsSyncing(true);
     setProgress(null);
     try {
-      const res = await fetch("/api/sync/intercom", {
+      const res  = await fetch("/api/sync/intercom", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ unifiUrl, unitPrefix, site, dryRun: false }),
+        body: JSON.stringify({ siteSlug: selectedSiteSlug || undefined, unitPrefix, dryRun: false }),
       });
       const data = await res.json() as { error?: string; totalUnits?: number };
       if (!res.ok) {
@@ -178,13 +185,8 @@ export default function IntercomSync() {
         return;
       }
       setProgress({
-        running: true,
-        created: 0,
-        updated: 0,
-        failed: 0,
-        total: data.totalUnits ?? 0,
-        errors: [],
-        finishedAt: null,
+        running: true, created: 0, updated: 0, failed: 0,
+        total: data.totalUnits ?? 0, errors: [], finishedAt: null,
       });
       toast({ title: `Sync started — ${data.totalUnits ?? "?"} units to process` });
       startPolling();
@@ -194,17 +196,16 @@ export default function IntercomSync() {
     }
   }
 
-  const completed = progress ? progress.created + progress.updated + progress.failed : 0;
-  const pct = progress && progress.total > 0 ? Math.round((completed / progress.total) * 100) : 0;
-  const visibleUnits = preview
-    ? showAllUnits
-      ? preview.units
-      : preview.units.slice(0, 20)
+  const completed     = progress ? progress.created + progress.updated + progress.failed : 0;
+  const pct           = progress && progress.total > 0 ? Math.round((completed / progress.total) * 100) : 0;
+  const visibleUnits  = preview
+    ? showAllUnits ? preview.units : preview.units.slice(0, 20)
     : [];
 
   return (
     <Layout>
       <div className="max-w-3xl space-y-6">
+
         {/* Header */}
         <div>
           <div className="flex items-center gap-2 mb-1">
@@ -222,64 +223,80 @@ export default function IntercomSync() {
           <CardHeader className="pb-4">
             <CardTitle className="text-base">Settings</CardTitle>
             <CardDescription>
-              The tunnel URL is only needed for a live sync — Preview works without it.
+              Choose which UniFi site has your intercom hardware, then adjust the unit label prefix if needed.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+
+            {/* Site picker */}
             <div className="space-y-1.5">
-              <Label htmlFor="unifi-url">
-                UniFi Tunnel URL
-                <span className="ml-1 text-xs text-muted-foreground">(required for live sync)</span>
-              </Label>
-              <Input
-                id="unifi-url"
-                placeholder="https://xyz.ngrok-free.app"
-                value={unifiUrl}
-                onChange={(e) => setUnifiUrl(e.target.value)}
-                disabled={isSyncing}
-              />
-              <p className="text-xs text-muted-foreground">
-                The ngrok or Cloudflare Tunnel URL pointing at your UniFi controller.
-              </p>
+              <Label>UniFi site</Label>
+              {isSitesLoading ? (
+                <div className="h-9 rounded-md border bg-muted animate-pulse" />
+              ) : !sites || sites.length === 0 ? (
+                <p className="text-sm text-destructive">
+                  No sites configured — add a site in Settings → Sites first.
+                </p>
+              ) : (
+                <>
+                  <Select
+                    value={selectedSiteSlug}
+                    onValueChange={setSelectedSiteSlug}
+                    disabled={isSyncing}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a site…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sites.map((s) => (
+                        <SelectItem key={s.slug} value={s.slug}>
+                          {s.name}
+                          {!s.bridgeHost && (
+                            <span className="ml-2 text-xs text-amber-600">(no bridge)</span>
+                          )}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  {activeSite && !activeSite.bridgeHost && (
+                    <div className="flex items-start gap-2 text-xs p-2 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+                      <WifiOff className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      <span>
+                        This site has no bridge URL configured. Go to{" "}
+                        <strong>Sync Center → Site card → Settings</strong> to add one, or use{" "}
+                        <strong>Bridge Setup</strong> from the sidebar.
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="unit-prefix">Unit prefix</Label>
-                <Input
-                  id="unit-prefix"
-                  placeholder="Unit"
-                  value={unitPrefix}
-                  onChange={(e) => setUnitPrefix(e.target.value)}
-                  disabled={isSyncing}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Prepended to bare numbers (e.g. "101" → "Unit 101"). Leave blank to use the raw unit number.
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="site">Site slug</Label>
-                <Input
-                  id="site"
-                  placeholder="default"
-                  value={site}
-                  onChange={(e) => setSite(e.target.value)}
-                  disabled={isSyncing}
-                />
-                <p className="text-xs text-muted-foreground">
-                  UniFi site slug — leave as "default" unless you have multiple sites.
-                </p>
-              </div>
+            {/* Unit prefix */}
+            <div className="space-y-1.5">
+              <Label htmlFor="unit-prefix">Unit prefix</Label>
+              <Input
+                id="unit-prefix"
+                placeholder="Unit"
+                value={unitPrefix}
+                onChange={(e) => setUnitPrefix(e.target.value)}
+                disabled={isSyncing}
+                className="max-w-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                Prepended to bare numbers — e.g. "101" becomes "Unit 101". Leave blank to use the raw value.
+              </p>
             </div>
           </CardContent>
         </Card>
 
         {/* Actions */}
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 items-center">
           <Button
             variant="outline"
             onClick={() => void handlePreview()}
-            disabled={isPreviewing || isSyncing}
+            disabled={isPreviewing || isSyncing || isSitesLoading}
             className="gap-2"
           >
             {isPreviewing
@@ -290,7 +307,7 @@ export default function IntercomSync() {
 
           <Button
             onClick={() => void handleRunSync()}
-            disabled={isSyncing || isPreviewing || !unifiUrl}
+            disabled={isSyncing || isPreviewing || !siteReady || isSitesLoading}
             className="gap-2"
           >
             {isSyncing
@@ -299,9 +316,9 @@ export default function IntercomSync() {
             {isSyncing ? "Syncing…" : "Run sync"}
           </Button>
 
-          {!unifiUrl && (
-            <p className="text-xs text-muted-foreground self-center">
-              Enter a tunnel URL to enable live sync
+          {activeSite && !siteReady && !isSyncing && (
+            <p className="text-xs text-amber-700 dark:text-amber-400 self-center">
+              Configure a bridge URL for this site to enable live sync
             </p>
           )}
         </div>
@@ -313,20 +330,11 @@ export default function IntercomSync() {
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base flex items-center gap-2">
                   {progress.running ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
-                      Sync in progress…
-                    </>
+                    <><Loader2 className="h-4 w-4 animate-spin text-blue-500" />Sync in progress…</>
                   ) : progress.failed === 0 ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 text-green-500" />
-                      Sync complete
-                    </>
+                    <><CheckCircle2 className="h-4 w-4 text-green-500" />Sync complete</>
                   ) : (
-                    <>
-                      <AlertCircle className="h-4 w-4 text-destructive" />
-                      Sync finished with errors
-                    </>
+                    <><AlertCircle className="h-4 w-4 text-destructive" />Sync finished with errors</>
                   )}
                 </CardTitle>
                 {progress.finishedAt && (
@@ -373,10 +381,7 @@ export default function IntercomSync() {
                   <p className="text-xs font-medium text-destructive">Errors:</p>
                   <div className="max-h-40 overflow-y-auto space-y-1">
                     {progress.errors.map((e, i) => (
-                      <div
-                        key={i}
-                        className="text-xs bg-destructive/10 text-destructive rounded p-2 break-words"
-                      >
+                      <div key={i} className="text-xs bg-destructive/10 text-destructive rounded p-2 break-words">
                         {e}
                       </div>
                     ))}
@@ -395,12 +400,10 @@ export default function IntercomSync() {
                 <CardTitle className="text-base">Unit preview</CardTitle>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant="outline" className="gap-1 text-xs">
-                    <Home className="h-3 w-3" />
-                    {preview.totalUnits} units
+                    <Home className="h-3 w-3" />{preview.totalUnits} units
                   </Badge>
                   <Badge variant="outline" className="gap-1 text-xs">
-                    <Users className="h-3 w-3" />
-                    {preview.totalResidents} residents
+                    <Users className="h-3 w-3" />{preview.totalResidents} residents
                   </Badge>
                   {preview.skipped > 0 && (
                     <Badge variant="outline" className="text-xs text-amber-700 border-amber-300">
@@ -410,7 +413,7 @@ export default function IntercomSync() {
                 </div>
               </div>
               <CardDescription>
-                This is what will be created or updated in the UniFi intercom directory.
+                These entries will be created or updated in the UniFi intercom directory.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -430,9 +433,7 @@ export default function IntercomSync() {
                         <td className="px-4 py-2 font-medium">{u.displayName}</td>
                         <td className="px-4 py-2 text-xs text-muted-foreground font-mono">{u.employeeNumber}</td>
                         <td className="px-4 py-2 text-center">
-                          <Badge variant="secondary" className="text-xs tabular-nums">
-                            {u.residentCount}
-                          </Badge>
+                          <Badge variant="secondary" className="text-xs tabular-nums">{u.residentCount}</Badge>
                         </td>
                         <td className="px-4 py-2 text-xs text-muted-foreground truncate max-w-[200px]">
                           {u.primaryEmail ?? <span className="italic">no email</span>}
@@ -446,21 +447,14 @@ export default function IntercomSync() {
               {preview.units.length > 20 && (
                 <div className="px-4 py-3 border-t">
                   <Button
-                    variant="ghost"
-                    size="sm"
+                    variant="ghost" size="sm"
                     className="gap-1.5 text-xs w-full"
                     onClick={() => setShowAllUnits((v) => !v)}
                   >
                     {showAllUnits ? (
-                      <>
-                        <ChevronUp className="h-3.5 w-3.5" />
-                        Show fewer
-                      </>
+                      <><ChevronUp className="h-3.5 w-3.5" />Show fewer</>
                     ) : (
-                      <>
-                        <ChevronDown className="h-3.5 w-3.5" />
-                        Show all {preview.units.length} units
-                      </>
+                      <><ChevronDown className="h-3.5 w-3.5" />Show all {preview.units.length} units</>
                     )}
                   </Button>
                 </div>

@@ -1210,11 +1210,8 @@ export interface PortalUpdateContactBody {
 }
 
 export interface IntercomSyncRequest {
-  /** Tunnel URL pointing at the UniFi controller (e.g. https://xyz.ngrok-free.app) */
-  unifiUrl: string;
-  /** UniFi API token. Falls back to UNIFI_API_TOKEN env var if omitted. */
-  unifiToken?: string;
-  site?: string;
+  /** Slug of the configured UniFi site to sync to. Defaults to the first active site. */
+  siteSlug?: string;
   unitPrefix?: string;
   userType?: string;
   dryRun?: boolean;
