@@ -630,16 +630,7 @@ async function runIntercomSyncBackground(
         if (!newId) throw new Error(`UniFi returned no user ID (${JSON.stringify(result)})`);
         if (intercomJob) intercomJob.created++;
 
-        // Best-effort: invite additional resident emails so they receive intercom calls.
-        const inviteEmails = uniqueEmails.filter((e) => e !== unit.primaryEmail);
-        for (const email of inviteEmails) {
-          try {
-            await siteRequest(siteSlug, token, "POST", `${ACCESS_API}/users/${newId}/invitations`, { email }, bridgeHost);
-            await new Promise((r) => setTimeout(r, DELAY_MS));
-          } catch {
-            // Not all firmware versions support the invitations endpoint — safe to ignore.
-          }
-        }
+
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
