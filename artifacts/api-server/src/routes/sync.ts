@@ -482,16 +482,25 @@ function intercomSlugify(s: string): string {
   return s.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
 }
 
+const UNIFI_NAME_MAX = 64;
+
 function makeIntercomDisplayName(unitNumber: string, unitPrefix: string): string {
   const trimmed = unitNumber.trim();
   const prefixLower = unitPrefix.toLowerCase();
+  let name: string;
   if (
     trimmed.toLowerCase().startsWith(prefixLower + " ") ||
     trimmed.toLowerCase() === prefixLower
   ) {
-    return trimmed;
+    name = trimmed;
+  } else {
+    name = `${unitPrefix} ${trimmed}`.trim();
   }
-  return `${unitPrefix} ${trimmed}`.trim();
+  // UniFi rejects first_name values longer than 64 characters (CODE_PARAMS_INVALID).
+  if (name.length > UNIFI_NAME_MAX) {
+    name = name.slice(0, UNIFI_NAME_MAX).trim();
+  }
+  return name;
 }
 
 interface IntercomUnit {
@@ -614,17 +623,24 @@ async function runIntercomSyncBackground(
         await new Promise((r) => setTimeout(r, DELAY_MS));
         if (intercomJob) intercomJob.updated++;
       } else {
-        const result = await siteRequest<{ data?: { id: string }; code?: string; msg?: string }>(
+        let result = await siteRequest<{ data?: { id: string }; code?: string; msg?: string }>(
           siteSlug, token, "POST", `${ACCESS_API}/users`, payload, bridgeHost,
         );
         await new Promise((r) => setTimeout(r, DELAY_MS));
 
-        if (result.code && result.code !== "SUCCESS") {
-          throw new Error(
-            result.code === "CODE_ADMIN_EMAIL_EXIST"
-              ? "email conflict — another UniFi profile already uses this unit's email. Remove it in UniFi and retry."
-              : `UniFi rejected create: ${result.msg ?? result.code}`,
+        // If the email is already used by another UniFi profile (e.g. the resident's
+        // regular access account created by resident sync), retry without an email so
+        // the unit profile still gets created — just without an email link.
+        if (result.code === "CODE_ADMIN_EMAIL_EXIST") {
+          const { user_email: _dropped, ...payloadNoEmail } = payload;
+          result = await siteRequest<{ data?: { id: string }; code?: string; msg?: string }>(
+            siteSlug, token, "POST", `${ACCESS_API}/users`, payloadNoEmail, bridgeHost,
           );
+          await new Promise((r) => setTimeout(r, DELAY_MS));
+        }
+
+        if (result.code && result.code !== "SUCCESS") {
+          throw new Error(`UniFi rejected create: ${result.msg ?? result.code}`);
         }
         const newId = result.data?.id;
         if (!newId) throw new Error(`UniFi returned no user ID (${JSON.stringify(result)})`);
