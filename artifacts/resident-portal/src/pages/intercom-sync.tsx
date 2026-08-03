@@ -19,6 +19,7 @@ import {
   PhoneCall,
   Eye,
   Play,
+  Square,
   CheckCircle2,
   AlertCircle,
   Loader2,
@@ -169,6 +170,15 @@ export default function IntercomSync() {
     }
   }
 
+  async function handleStopSync() {
+    try {
+      await fetch("/api/sync/intercom", { method: "DELETE" });
+      toast({ title: "Stop requested — finishing the current unit then halting" });
+    } catch {
+      toast({ title: "Could not reach server", variant: "destructive" });
+    }
+  }
+
   async function handleRunSync() {
     setIsSyncing(true);
     setProgress(null);
@@ -315,6 +325,17 @@ export default function IntercomSync() {
               : <Play className="h-4 w-4" />}
             {isSyncing ? "Syncing…" : "Run sync"}
           </Button>
+
+          {isSyncing && (
+            <Button
+              variant="destructive"
+              onClick={() => void handleStopSync()}
+              className="gap-2"
+            >
+              <Square className="h-4 w-4" />
+              Stop sync
+            </Button>
+          )}
 
           {activeSite && !siteReady && !isSyncing && (
             <p className="text-xs text-amber-700 dark:text-amber-400 self-center">

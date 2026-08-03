@@ -691,6 +691,17 @@ router.get("/sync/intercom/progress", (_req, res): void => {
   res.json(intercomJob);
 });
 
+// ─── DELETE /sync/intercom — stop a running intercom sync ────────────────────
+
+router.delete("/sync/intercom", (_req, res): void => {
+  if (!intercomJob || !intercomJob.running) {
+    res.status(404).json({ error: "No intercom sync is currently running" });
+    return;
+  }
+  intercomJob.running = false;
+  res.json({ ...intercomJob, cancelled: true });
+});
+
 // ─── POST /sync/intercom ──────────────────────────────────────────────────────
 
 router.post("/sync/intercom", async (req, res): Promise<void> => {
