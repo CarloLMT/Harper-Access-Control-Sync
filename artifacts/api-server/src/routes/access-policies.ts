@@ -261,7 +261,7 @@ router.get("/residents/:id/access-policies", async (req, res): Promise<void> => 
   })));
 });
 
-router.delete("/residents/bulk-remove-policies", async (req, res): Promise<void> => {
+router.post("/residents/bulk-remove-policies", async (req, res): Promise<void> => {
   const parsed = BulkRemovePoliciesBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 

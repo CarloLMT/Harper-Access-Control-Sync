@@ -2006,7 +2006,7 @@ export const bulkRemovePolicies = async (
 ): Promise<{ removed: number }> => {
   return customFetch<{ removed: number }>(getBulkRemovePoliciesUrl(), {
     ...options,
-    method: "DELETE",
+    method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(bulkRemovePoliciesBody),
   });
