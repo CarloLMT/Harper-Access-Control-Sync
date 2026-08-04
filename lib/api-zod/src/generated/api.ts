@@ -625,6 +625,15 @@ export const BulkAssignPoliciesResponse = zod.object({
  * @summary Assign groups to multiple residents
  */
 
+export const BulkRemovePoliciesBody = zod.object({
+  residentIds: zod.array(zod.number()).min(1),
+  policyIds: zod.array(zod.number()).min(1),
+});
+
+export const BulkRemovePoliciesResponse = zod.object({
+  removed: zod.number(),
+});
+
 export const BulkAssignGroupsBody = zod.object({
   residentIds: zod.array(zod.number()).min(1),
   groupIds: zod.array(zod.number()).min(1),

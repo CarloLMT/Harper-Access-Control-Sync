@@ -11,6 +11,7 @@ import {
   UpdateAccessPolicyBody,
   DeleteAccessPolicyParams,
   BulkAssignPoliciesBody,
+  BulkRemovePoliciesBody,
 } from "@workspace/api-zod";
 import { logActivity } from "../lib/activity";
 import { createSiteClient } from "../lib/unifi";
@@ -258,6 +259,32 @@ router.get("/residents/:id/access-policies", async (req, res): Promise<void> => 
     policy: r.policy,
     assignedAt: r.rap.assignedAt,
   })));
+});
+
+router.delete("/residents/bulk-remove-policies", async (req, res): Promise<void> => {
+  const parsed = BulkRemovePoliciesBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const { residentIds, policyIds } = parsed.data;
+
+  const result = await db
+    .delete(residentAccessPoliciesTable)
+    .where(
+      and(
+        inArray(residentAccessPoliciesTable.residentId, residentIds),
+        inArray(residentAccessPoliciesTable.policyId, policyIds),
+      )
+    )
+    .returning({ id: residentAccessPoliciesTable.id });
+
+  if (result.length > 0) {
+    await db
+      .update(residentsTable)
+      .set({ syncStatus: "pending" })
+      .where(inArray(residentsTable.id, residentIds));
+  }
+
+  res.json({ removed: result.length });
 });
 
 router.post("/residents/bulk-assign-policies", async (req, res): Promise<void> => {

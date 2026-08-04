@@ -13,6 +13,7 @@ import {
   useListGroups,
   useBulkAssignPolicies,
   useBulkAssignGroups,
+  useBulkRemovePolicies,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -78,8 +79,10 @@ export default function Residents() {
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [showBulkAssignPolicies, setShowBulkAssignPolicies] = useState(false);
+  const [showBulkRemovePolicies, setShowBulkRemovePolicies] = useState(false);
   const [showBulkAssignGroups, setShowBulkAssignGroups] = useState(false);
   const [bulkPolicyIds, setBulkPolicyIds] = useState<Set<number>>(new Set());
+  const [bulkRemovePolicyIds, setBulkRemovePolicyIds] = useState<Set<number>>(new Set());
   const [bulkGroupIds, setBulkGroupIds] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState<string>("25");
   const [currentPage, setCurrentPage] = useState(1);
@@ -140,6 +143,7 @@ export default function Residents() {
   const deleteMutation = useDeleteResident();
   const bulkDeleteMutation = useBulkDeleteResidents();
   const bulkAssignPoliciesMutation = useBulkAssignPolicies();
+  const bulkRemovePoliciesMutation = useBulkRemovePolicies();
   const bulkAssignGroupsMutation = useBulkAssignGroups();
   const archiveMutation = useArchiveResident();
   const unarchiveMutation = useUnarchiveResident();
@@ -308,6 +312,22 @@ export default function Residents() {
     } finally {
       setShowBulkAssignPolicies(false);
       setBulkPolicyIds(new Set());
+    }
+  };
+
+  const handleBulkRemovePolicies = async () => {
+    if (bulkRemovePolicyIds.size === 0) return;
+    try {
+      const result = await bulkRemovePoliciesMutation.mutateAsync({
+        data: { residentIds: Array.from(checkedIds), policyIds: Array.from(bulkRemovePolicyIds) },
+      });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      toast({ title: "Policies removed", description: `${result.removed} assignment${result.removed !== 1 ? "s" : ""} removed` });
+    } catch {
+      toast({ title: "Failed to remove policies", variant: "destructive" });
+    } finally {
+      setShowBulkRemovePolicies(false);
+      setBulkRemovePolicyIds(new Set());
     }
   };
 
@@ -757,6 +777,18 @@ export default function Residents() {
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => setShowBulkRemovePolicies(true)}
+                  disabled={bulkRemovePoliciesMutation.isPending}
+                  data-testid="btn-bulk-remove-policies"
+                >
+                  <Shield className="w-4 h-4 mr-2" />
+                  Remove Policies
+                </Button>
+              )}
+              {!showArchived && (
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setShowBulkAssignGroups(true)}
                   disabled={bulkAssignGroupsMutation.isPending}
                   data-testid="btn-bulk-assign-groups"
@@ -1171,6 +1203,59 @@ export default function Residents() {
               disabled={bulkPolicyIds.size === 0 || bulkAssignPoliciesMutation.isPending}
             >
               {bulkAssignPoliciesMutation.isPending ? "Assigning…" : `Assign to ${checkedCount} resident${checkedCount !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk remove policies dialog ──────────────────────────────────── */}
+      <Dialog
+        open={showBulkRemovePolicies}
+        onOpenChange={(open) => { if (!open) { setShowBulkRemovePolicies(false); setBulkRemovePolicyIds(new Set()); } }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remove Policies from {checkedCount} Resident{checkedCount !== 1 ? "s" : ""}</DialogTitle>
+            <DialogDescription>
+              Select which access policies to remove. Only assignments that exist will be affected — others are skipped.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 overflow-y-auto space-y-0.5 py-1">
+            {allPolicies && allPolicies.length > 0 ? allPolicies.map((policy) => (
+              <label
+                key={policy.id}
+                className="flex items-center gap-2.5 px-2 py-1.5 rounded hover:bg-muted cursor-pointer text-sm"
+              >
+                <Checkbox
+                  checked={bulkRemovePolicyIds.has(policy.id)}
+                  onCheckedChange={(checked) => {
+                    setBulkRemovePolicyIds((prev) => {
+                      const next = new Set(prev);
+                      if (checked) next.add(policy.id);
+                      else next.delete(policy.id);
+                      return next;
+                    });
+                  }}
+                />
+                <span>{policy.name}</span>
+              </label>
+            )) : (
+              <p className="text-sm text-muted-foreground text-center py-6">No access policies found.</p>
+            )}
+          </div>
+          {bulkRemovePolicyIds.size > 0 && (
+            <p className="text-xs text-muted-foreground">{bulkRemovePolicyIds.size} polic{bulkRemovePolicyIds.size !== 1 ? "ies" : "y"} selected</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowBulkRemovePolicies(false); setBulkRemovePolicyIds(new Set()); }}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void handleBulkRemovePolicies()}
+              disabled={bulkRemovePolicyIds.size === 0 || bulkRemovePoliciesMutation.isPending}
+            >
+              {bulkRemovePoliciesMutation.isPending ? "Removing…" : `Remove from ${checkedCount} resident${checkedCount !== 1 ? "s" : ""}`}
             </Button>
           </DialogFooter>
         </DialogContent>

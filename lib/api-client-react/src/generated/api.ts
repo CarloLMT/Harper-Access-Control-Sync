@@ -28,6 +28,7 @@ import type {
   BulkAssignGroupsBody,
   BulkAssignPoliciesBody,
   BulkAssignResult,
+  BulkRemovePoliciesBody,
   BulkDeleteResidentsBody,
   BulkDeleteResidentsResult,
   BulkSyncResult,
@@ -1991,6 +1992,86 @@ export type BulkAssignPoliciesMutationResult = NonNullable<
 >;
 export type BulkAssignPoliciesMutationBody = BodyType<BulkAssignPoliciesBody>;
 export type BulkAssignPoliciesMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Remove access policies from multiple residents
+ */
+export const getBulkRemovePoliciesUrl = () => {
+  return `/api/residents/bulk-remove-policies`;
+};
+
+export const bulkRemovePolicies = async (
+  bulkRemovePoliciesBody: BulkRemovePoliciesBody,
+  options?: RequestInit,
+): Promise<{ removed: number }> => {
+  return customFetch<{ removed: number }>(getBulkRemovePoliciesUrl(), {
+    ...options,
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkRemovePoliciesBody),
+  });
+};
+
+export const getBulkRemovePoliciesMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkRemovePolicies>>,
+    TError,
+    { data: BodyType<BulkRemovePoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkRemovePolicies>>,
+  TError,
+  { data: BodyType<BulkRemovePoliciesBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkRemovePolicies"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkRemovePolicies>>,
+    { data: BodyType<BulkRemovePoliciesBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+    return bulkRemovePolicies(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkRemovePoliciesMutationResult = NonNullable<Awaited<ReturnType<typeof bulkRemovePolicies>>>;
+export type BulkRemovePoliciesMutationBody = BodyType<BulkRemovePoliciesBody>;
+export type BulkRemovePoliciesMutationError = ErrorType<ErrorResponse>;
+
+export const useBulkRemovePolicies = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkRemovePolicies>>,
+    TError,
+    { data: BodyType<BulkRemovePoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkRemovePolicies>>,
+  TError,
+  { data: BodyType<BulkRemovePoliciesBody> },
+  TContext
+> => {
+  return useMutation(getBulkRemovePoliciesMutationOptions(options));
+};
 
 /**
  * @summary Assign access policies to multiple residents
