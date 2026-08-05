@@ -293,12 +293,10 @@ router.post("/residents/dedup-policies", async (req, res): Promise<void> => {
     .delete(residentAccessPoliciesTable)
     .where(inArray(residentAccessPoliciesTable.id, dupIds));
 
-  if (affectedResidentIds.length > 0) {
-    await db
-      .update(residentsTable)
-      .set({ syncStatus: "pending" })
-      .where(inArray(residentsTable.id, affectedResidentIds));
-  }
+  // Intentionally NOT marking affected residents as pending — the duplicate only
+  // existed in the database. The sync engine already deduplicates policy IDs
+  // before sending them to UniFi, so UniFi's state is already correct. No
+  // re-sync is needed.
 
   logger.info({ removed: dupIds.length, affectedResidents: affectedResidentIds.length }, "Removed duplicate policy assignments");
   res.json({ removed: dupIds.length, affectedResidents: affectedResidentIds.length });
