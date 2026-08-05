@@ -9,6 +9,7 @@ import {
   useListGroups, getListGroupsQueryKey,
   useSyncGroupsFromUnifi,
   useGetSyncStatus,
+  useDedupPolicies,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw, Users } from "lucide-react";
+import { Shield, Plus, Edit, Trash2, MapPin, RefreshCw, Users, Copy } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -50,6 +51,9 @@ export default function AccessPolicies() {
   const updateMutation = useUpdateAccessPolicy();
   const deleteMutation = useDeleteAccessPolicy();
   const syncPoliciesMutation = useSyncAccessPoliciesFromUnifi();
+
+  const dedupMutation = useDedupPolicies();
+  const [showDedupConfirm, setShowDedupConfirm] = useState(false);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -149,6 +153,23 @@ export default function AccessPolicies() {
     }
   };
 
+  const handleDedup = async () => {
+    try {
+      const result = await dedupMutation.mutateAsync();
+      setShowDedupConfirm(false);
+      if (result.removed === 0) {
+        toast({ title: "No duplicates found", description: "All policy assignments are already unique." });
+      } else {
+        toast({
+          title: `Removed ${result.removed} duplicate ${result.removed === 1 ? "assignment" : "assignments"}`,
+          description: `${result.affectedResidents} ${result.affectedResidents === 1 ? "resident" : "residents"} marked pending re-sync.`,
+        });
+      }
+    } catch {
+      toast({ title: "Failed to remove duplicates", variant: "destructive" });
+    }
+  };
+
   const openEdit = (p: any) => {
     setEditPolicy(p);
     setIsEditOpen(true);
@@ -196,6 +217,10 @@ export default function AccessPolicies() {
                 )}
               </div>
               <div className="flex gap-2 shrink-0">
+                <Button variant="outline" onClick={() => setShowDedupConfirm(true)} disabled={dedupMutation.isPending}>
+                  <Copy className="w-4 h-4 mr-2" />
+                  Remove Duplicates
+                </Button>
                 <Button variant="outline" onClick={handleSyncPolicies} disabled={syncPoliciesMutation.isPending}>
                   <RefreshCw className={`w-4 h-4 mr-2 ${syncPoliciesMutation.isPending ? "animate-spin" : ""}`} />
                   {syncPoliciesMutation.isPending ? "Syncing…" : "Sync from UniFi"}
@@ -412,6 +437,24 @@ export default function AccessPolicies() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* ── Dedup Confirm ── */}
+      <AlertDialog open={showDedupConfirm} onOpenChange={setShowDedupConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove duplicate policy assignments?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will scan every resident and remove any extra copies of the same policy assignment, keeping one per resident per policy. Affected residents will be marked pending re-sync so the change gets pushed to UniFi on the next sync.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDedup} disabled={dedupMutation.isPending}>
+              {dedupMutation.isPending ? "Removing…" : "Remove Duplicates"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* ── Delete Policy Alert ── */}
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>

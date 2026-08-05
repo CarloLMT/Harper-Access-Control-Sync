@@ -261,6 +261,49 @@ router.get("/residents/:id/access-policies", async (req, res): Promise<void> => 
   })));
 });
 
+router.post("/residents/dedup-policies", async (req, res): Promise<void> => {
+  // Find all (residentId, policyId) pairs that have more than one row, keep the
+  // lowest id for each pair and delete the rest.
+  const duplicates = await db.execute(sql`
+    SELECT id
+    FROM resident_access_policies
+    WHERE id NOT IN (
+      SELECT MIN(id)
+      FROM resident_access_policies
+      GROUP BY resident_id, policy_id
+    )
+  `);
+
+  const dupIds = duplicates.rows.map((r: any) => r.id as number);
+
+  if (dupIds.length === 0) {
+    res.json({ removed: 0, affectedResidents: 0 });
+    return;
+  }
+
+  // Find which residents are affected before deleting
+  const affectedRows = await db
+    .select({ residentId: residentAccessPoliciesTable.residentId })
+    .from(residentAccessPoliciesTable)
+    .where(inArray(residentAccessPoliciesTable.id, dupIds));
+
+  const affectedResidentIds = [...new Set(affectedRows.map((r) => r.residentId))];
+
+  await db
+    .delete(residentAccessPoliciesTable)
+    .where(inArray(residentAccessPoliciesTable.id, dupIds));
+
+  if (affectedResidentIds.length > 0) {
+    await db
+      .update(residentsTable)
+      .set({ syncStatus: "pending" })
+      .where(inArray(residentsTable.id, affectedResidentIds));
+  }
+
+  logger.info({ removed: dupIds.length, affectedResidents: affectedResidentIds.length }, "Removed duplicate policy assignments");
+  res.json({ removed: dupIds.length, affectedResidents: affectedResidentIds.length });
+});
+
 router.post("/residents/bulk-remove-policies", async (req, res): Promise<void> => {
   const parsed = BulkRemovePoliciesBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }

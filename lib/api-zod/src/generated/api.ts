@@ -634,6 +634,14 @@ export const BulkRemovePoliciesResponse = zod.object({
   removed: zod.number(),
 });
 
+/**
+ * @summary Remove duplicate policy assignments across all residents
+ */
+export const DedupPoliciesResponse = zod.object({
+  removed: zod.number(),
+  affectedResidents: zod.number(),
+});
+
 export const BulkAssignGroupsBody = zod.object({
   residentIds: zod.array(zod.number()).min(1),
   groupIds: zod.array(zod.number()).min(1),
