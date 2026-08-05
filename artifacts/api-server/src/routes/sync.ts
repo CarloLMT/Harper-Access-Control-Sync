@@ -256,25 +256,19 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   let needsSyncIds: number[];
 
   if (force || residentIdFilter !== null) {
-    // Force mode (or selected-residents mode): reset per-site account rows so the
-    // sync engine re-pushes each resident to UniFi.
+    // Force mode (or selected-residents mode): queue all target residents for sync.
     //
-    // We intentionally do NOT reset residentsTable.syncStatus to "pending" here.
-    // Doing so would wipe out every meaningful status flag at once — making it
-    // impossible to tell which residents genuinely need attention vs which are
-    // just being force-refreshed. The sync engine already transitions each
-    // individual resident through pending → synced/error as it processes them.
+    // We do NOT pre-reset residentsTable.syncStatus or residentUnifiAccountsTable
+    // here. Wiping per-site rows would destroy existing site flags (e.g. "synced
+    // to West Gate") before the engine has a chance to re-confirm them, making it
+    // impossible to tell which residents are genuinely out of sync vs which are
+    // just being re-pushed. The sync engine looks up each resident's stored
+    // unifiUserId per site and updates the existing UniFi user directly — no wipe
+    // needed. Status transitions happen one resident at a time as the engine runs.
     req.log.info(
       { residentCount: allResidentIds.length, force, selectedIds: residentIdFilter },
       residentIdFilter !== null ? "Sync selected: queuing chosen residents" : "Force re-sync: queuing all residents",
     );
-
-    if (allResidentIds.length > 0) {
-      await db
-        .update(residentUnifiAccountsTable)
-        .set({ syncStatus: "pending", unifiUserId: null })
-        .where(inArray(residentUnifiAccountsTable.residentId, allResidentIds));
-    }
 
     needsSyncIds = [...allResidentIds];
   } else {
