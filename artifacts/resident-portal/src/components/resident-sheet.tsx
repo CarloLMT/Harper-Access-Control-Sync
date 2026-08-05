@@ -533,6 +533,11 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                           >
                             {resident.syncStatus === "synced" ? "Active" : resident.syncStatus.replace("_", " ")}
                           </Badge>
+                          {resident.hasPendingChanges && (
+                            <Badge variant="outline" className="text-xs border-none bg-amber-100 text-amber-800">
+                              changes pending
+                            </Badge>
+                          )}
                         </div>
                       </div>
                       {resident.residentType !== "tenant" && (

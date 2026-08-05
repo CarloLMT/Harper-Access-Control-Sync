@@ -549,6 +549,7 @@ export const ListResidentsResponseItem = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  hasPendingChanges: zod.boolean(),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -679,6 +680,7 @@ export const GetResidentResponse = zod
     syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
     syncError: zod.string().nullish(),
     syncedAt: zod.coerce.date().nullish(),
+    hasPendingChanges: zod.boolean(),
     syncedSiteCount: zod
       .number()
       .describe(
@@ -816,6 +818,7 @@ export const UpdateResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  hasPendingChanges: zod.boolean(),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -890,6 +893,7 @@ export const ArchiveResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  hasPendingChanges: zod.boolean(),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -942,6 +946,7 @@ export const UnarchiveResidentResponse = zod.object({
   syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
+  hasPendingChanges: zod.boolean(),
   syncedSiteCount: zod
     .number()
     .describe(

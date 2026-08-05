@@ -998,6 +998,11 @@ export default function Residents() {
                               {resident.syncStatus.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
                             </Badge>
                           )}
+                          {resident.hasPendingChanges && (
+                            <Badge variant="outline" className="bg-amber-100 text-amber-800 border-amber-300 text-xs mt-0.5">
+                              changes pending
+                            </Badge>
+                          )}
                           {resident.syncError && resident.syncStatus === "error" && (
                             <p className="text-xs text-destructive mt-1 max-w-[150px] truncate" title={resident.syncError}>
                               {resident.syncError}

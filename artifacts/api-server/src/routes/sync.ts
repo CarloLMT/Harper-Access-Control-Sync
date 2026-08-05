@@ -327,10 +327,20 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       missingRowIds.push(...missing);
     }
 
+    // (d) Residents with data changes made while already synced (e.g. policy
+    //     added/removed) — these are flagged without touching syncStatus so the
+    //     per-site and global sync badges remain intact until the sync runs.
+    const pendingChangesIds = (
+      await db
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(eq(residentsTable.hasPendingChanges, true))
+    ).map((r) => r.id);
+
     // Intersect with allResidentIds (non-archived) to ensure archived residents
     // are never queued even if their syncStatus is pending/error/not_synced
     const activeIdSet = new Set(allResidentIds);
-    needsSyncIds = [...new Set([...globalPendingIds, ...perSiteFailedIds, ...missingRowIds])].filter(
+    needsSyncIds = [...new Set([...globalPendingIds, ...perSiteFailedIds, ...missingRowIds, ...pendingChangesIds])].filter(
       (id) => activeIdSet.has(id),
     );
   }

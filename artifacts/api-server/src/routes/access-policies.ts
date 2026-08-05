@@ -321,7 +321,7 @@ router.post("/residents/bulk-remove-policies", async (req, res): Promise<void> =
   if (result.length > 0) {
     await db
       .update(residentsTable)
-      .set({ syncStatus: "pending" })
+      .set({ hasPendingChanges: true })
       .where(inArray(residentsTable.id, residentIds));
   }
 
@@ -347,7 +347,7 @@ router.post("/residents/bulk-assign-policies", async (req, res): Promise<void> =
   if (inserted.length > 0) {
     await db
       .update(residentsTable)
-      .set({ syncStatus: "pending" })
+      .set({ hasPendingChanges: true })
       .where(inArray(residentsTable.id, residentIds));
   }
 
@@ -384,7 +384,7 @@ router.post("/residents/:id/access-policies", async (req, res): Promise<void> =>
     policyId: parsed.data.policyId,
   }).returning();
 
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.id));
+  await db.update(residentsTable).set({ hasPendingChanges: true }).where(eq(residentsTable.id, params.data.id));
   await logActivity("policy", policy.id, `${policy.name} → ${resident.firstName} ${resident.lastName}`, "policy_assigned", "success", undefined, req.authUser?.displayName);
 
   res.status(201).json({ id: rap.id, residentId: rap.residentId, policyId: rap.policyId, policy, assignedAt: rap.assignedAt });
@@ -415,7 +415,7 @@ router.delete("/residents/:id/access-policies/:policyId", async (req, res): Prom
   await db.delete(residentAccessPoliciesTable)
     .where(eq(residentAccessPoliciesTable.id, existing.id));
 
-  await db.update(residentsTable).set({ syncStatus: "pending" }).where(eq(residentsTable.id, params.data.id));
+  await db.update(residentsTable).set({ hasPendingChanges: true }).where(eq(residentsTable.id, params.data.id));
   res.sendStatus(204);
 });
 

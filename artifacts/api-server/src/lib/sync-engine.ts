@@ -401,6 +401,7 @@ export async function syncResidentFull(
       unifiUserId: primaryUnifiUserId ?? resident.unifiUserId,
       syncError: overallError,
       syncedAt,
+      hasPendingChanges: false,
     })
     .where(eq(residentsTable.id, residentId));
 
