@@ -988,22 +988,40 @@ export default function Residents() {
                       ) : (
                         <>
                           {resident.syncStatus === "synced" && resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {resident.syncedSiteNames.map((site) => (
-                                <Badge key={site} variant="outline" className="bg-green-100 text-green-800 border-green-300 text-xs">{site}</Badge>
-                              ))}
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex flex-wrap gap-1">
+                                {resident.syncedSiteNames.map((site) => (
+                                  <Badge key={site} variant="outline" className="bg-green-100 text-green-800 border-green-300 text-xs">{site}</Badge>
+                                ))}
+                              </div>
+                              {resident.erroredSiteNames && resident.erroredSiteNames.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {resident.erroredSiteNames.map((site) => (
+                                    <Badge key={site} variant="outline" className="bg-red-100 text-red-800 border-red-300 text-xs">⚠ {site}</Badge>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           ) : (
-                            <Badge variant="outline" className={`${getStatusColor(resident.syncStatus)} border-none`}>
-                              {resident.syncStatus.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
-                            </Badge>
+                            <div className="flex flex-col gap-0.5">
+                              <Badge variant="outline" className={`${getStatusColor(resident.syncStatus)} border-none`}>
+                                {resident.syncStatus.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
+                              </Badge>
+                              {resident.erroredSiteNames && resident.erroredSiteNames.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {resident.erroredSiteNames.map((site) => (
+                                    <Badge key={site} variant="outline" className="bg-red-100 text-red-800 border-red-300 text-xs">⚠ {site}</Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           )}
                           {resident.hasPendingChanges && (
                             <Badge variant="outline" className="bg-amber-100 text-amber-800 border-amber-300 text-xs mt-0.5">
                               changes pending
                             </Badge>
                           )}
-                          {resident.syncError && resident.syncStatus === "error" && (
+                          {resident.syncError && resident.syncStatus === "error" && !resident.erroredSiteNames?.length && (
                             <p className="text-xs text-destructive mt-1 max-w-[150px] truncate" title={resident.syncError}>
                               {resident.syncError}
                             </p>

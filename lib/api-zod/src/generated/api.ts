@@ -558,6 +558,10 @@ export const ListResidentsResponseItem = zod.object({
   syncedSiteNames: zod
     .array(zod.string())
     .describe("Names of UniFi sites where this resident is currently synced."),
+  erroredSiteNames: zod
+    .array(zod.string())
+    .optional()
+    .describe("Names of UniFi sites where this resident currently has a sync error."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -691,6 +695,10 @@ export const GetResidentResponse = zod
       .describe(
         "Names of UniFi sites where this resident is currently synced.",
       ),
+    erroredSiteNames: zod
+      .array(zod.string())
+      .optional()
+      .describe("Names of UniFi sites where this resident currently has a sync error."),
     archivedAt: zod.coerce.date().nullish(),
     residentType: zod
       .union([zod.literal("tenant"), zod.literal(null)])
@@ -827,6 +835,10 @@ export const UpdateResidentResponse = zod.object({
   syncedSiteNames: zod
     .array(zod.string())
     .describe("Names of UniFi sites where this resident is currently synced."),
+  erroredSiteNames: zod
+    .array(zod.string())
+    .optional()
+    .describe("Names of UniFi sites where this resident currently has a sync error."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -902,6 +914,10 @@ export const ArchiveResidentResponse = zod.object({
   syncedSiteNames: zod
     .array(zod.string())
     .describe("Names of UniFi sites where this resident is currently synced."),
+  erroredSiteNames: zod
+    .array(zod.string())
+    .optional()
+    .describe("Names of UniFi sites where this resident currently has a sync error."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -955,6 +971,10 @@ export const UnarchiveResidentResponse = zod.object({
   syncedSiteNames: zod
     .array(zod.string())
     .describe("Names of UniFi sites where this resident is currently synced."),
+  erroredSiteNames: zod
+    .array(zod.string())
+    .optional()
+    .describe("Names of UniFi sites where this resident currently has a sync error."),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])

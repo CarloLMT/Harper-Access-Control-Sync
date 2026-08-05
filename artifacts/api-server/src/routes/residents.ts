@@ -54,8 +54,16 @@ router.get("/residents", async (req, res): Promise<void> => {
       and rua.sync_status = 'synced'
   )`.as("synced_site_names");
 
+  const erroredSiteNames = sql<string[]>`(
+    select coalesce(array_agg(us.name), array[]::text[])
+    from resident_unifi_accounts rua
+    inner join unifi_sites us on us.id = rua.site_id
+    where rua.resident_id = residents.id
+      and rua.sync_status = 'error'
+  )`.as("errored_site_names");
+
   let query = db
-    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames })
+    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames, erroredSiteNames })
     .from(residentsTable)
     .$dynamic();
 

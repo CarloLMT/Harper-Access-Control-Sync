@@ -387,9 +387,18 @@ export async function syncResidentFull(
   const atLeastOneSuccess = successes.length > 0;
   const primaryUnifiUserId = successes[0]?.unifiUserId ?? null;
   const syncedAt = new Date();
-  const overallStatus = atLeastOneSuccess ? "synced" : "error";
   const failWarnings = siteResults.filter((r) => !r.success).map((r) => `${r.siteName}: ${r.message}`);
   const overallError = failWarnings.length > 0 ? failWarnings.join("; ") : null;
+
+  // Determine overall status by consulting ALL per-site rows, not just this run's results.
+  // A resident keeps "synced" as long as at least one site row is synced — even if another
+  // site errored this run. Only downgrade to "error" when no site has a working account.
+  const allPerSiteRows = await db
+    .select({ syncStatus: residentUnifiAccountsTable.syncStatus })
+    .from(residentUnifiAccountsTable)
+    .where(eq(residentUnifiAccountsTable.residentId, residentId));
+  const anySiteSynced = allPerSiteRows.some((r) => r.syncStatus === "synced");
+  const overallStatus = anySiteSynced ? "synced" : "error";
 
   await db
     .update(residentsTable)
