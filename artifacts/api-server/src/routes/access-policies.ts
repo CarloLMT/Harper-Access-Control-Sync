@@ -379,6 +379,21 @@ router.post("/residents/:id/access-policies", async (req, res): Promise<void> =>
     return;
   }
 
+  const [existing] = await db
+    .select({ id: residentAccessPoliciesTable.id })
+    .from(residentAccessPoliciesTable)
+    .where(
+      and(
+        eq(residentAccessPoliciesTable.residentId, params.data.id),
+        eq(residentAccessPoliciesTable.policyId, parsed.data.policyId),
+      ),
+    );
+
+  if (existing) {
+    res.status(409).json({ error: `${policy.name} is already assigned to this resident` });
+    return;
+  }
+
   const [rap] = await db.insert(residentAccessPoliciesTable).values({
     residentId: params.data.id,
     policyId: parsed.data.policyId,
