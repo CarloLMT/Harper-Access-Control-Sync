@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, pgEnum, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { residentsTable } from "./residents";
@@ -28,7 +28,7 @@ export const residentAccessPoliciesTable = pgTable("resident_access_policies", {
   residentId: integer("resident_id").notNull().references(() => residentsTable.id, { onDelete: "cascade" }),
   policyId: integer("policy_id").notNull().references(() => accessPoliciesTable.id, { onDelete: "cascade" }),
   assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [unique().on(t.residentId, t.policyId)]);
+});
 
 export const insertAccessPolicySchema = createInsertSchema(accessPoliciesTable).omit({
   id: true,
