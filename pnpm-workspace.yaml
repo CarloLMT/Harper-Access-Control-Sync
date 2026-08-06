@@ -168,3 +168,4 @@ overrides:
   brace-expansion: "^2.0.3"
   qs: "^6.15.2"
   postcss: "^8.5.10"
+  uuid: "^11.0.0"
