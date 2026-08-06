@@ -17,7 +17,7 @@ const SITE_DEFAULTS: Array<{
     host: "192.168.3.157",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE_NVR",
-    bridgeHost: "replit.ngrok-free.dev",
+    bridgeHost: "westgate.ngrok.app",
     isActive: true,
   },
   {
