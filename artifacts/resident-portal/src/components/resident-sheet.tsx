@@ -533,6 +533,11 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                           >
                             {resident.syncStatus === "synced" ? "Active" : resident.syncStatus.replace("_", " ")}
                           </Badge>
+                          {resident.residentType === "tenant" && (
+                            <Badge className="text-xs border bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100">
+                              Tenant
+                            </Badge>
+                          )}
                           {resident.hasPendingChanges && (
                             <Badge variant="outline" className="text-xs border-none bg-amber-100 text-amber-800">
                               changes pending
@@ -1323,14 +1328,5 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
         />
       )}
     </>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 text-sm">
-      <span className="text-muted-foreground shrink-0">{label}</span>
-      <span className="text-right font-medium">{value}</span>
-    </div>
   );
 }
