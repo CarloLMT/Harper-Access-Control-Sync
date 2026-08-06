@@ -122,6 +122,8 @@ function rawRequest(
         timeout: REQUEST_TIMEOUT_MS,
         headers: {
           "Content-Type": "application/json",
+          "ngrok-skip-browser-warning": "true",
+          "bypass-tunnel-reminder": "true",
           ...headers,
           ...(body ? { "Content-Length": Buffer.byteLength(body).toString() } : {}),
         },
