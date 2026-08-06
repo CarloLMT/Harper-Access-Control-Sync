@@ -58,6 +58,15 @@ function avatarColor(name: string) {
   return colors[Math.abs(hash) % colors.length];
 }
 
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="text-xs text-muted-foreground shrink-0">{label}</span>
+      <span className="text-xs text-right truncate">{value}</span>
+    </div>
+  );
+}
+
 function syncBadge(status: string) {
   switch (status) {
     case "synced": return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300";
