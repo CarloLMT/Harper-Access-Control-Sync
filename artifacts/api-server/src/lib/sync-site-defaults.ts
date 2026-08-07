@@ -17,7 +17,7 @@ const SITE_DEFAULTS: Array<{
     host: "192.168.1.1",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_PALMETTO_ACCESS",
-    bridgeHost: "palmetto.ngrok.app",
+    bridgeHost: "palmettonvr.ngrok.app",
     isActive: false,
   },
   {
@@ -26,7 +26,7 @@ const SITE_DEFAULTS: Array<{
     host: "192.168.1.107",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_PALMETTO_NVR",
-    bridgeHost: "palmetto.ngrok.app",
+    bridgeHost: "palmettonvr.ngrok.app",
     isActive: true,
   },
   {
