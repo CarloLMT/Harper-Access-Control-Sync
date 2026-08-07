@@ -12,6 +12,24 @@ const SITE_DEFAULTS: Array<{
   isActive: boolean;
 }> = [
   {
+    slug: "palmetto",
+    name: "HP Palmetto UDMPRO",
+    host: "192.168.1.1",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_PALMETTO_ACCESS",
+    bridgeHost: "palmetto.ngrok.app",
+    isActive: false,
+  },
+  {
+    slug: "palmetto-nvr",
+    name: "HP Palmetto NVR",
+    host: "192.168.1.107",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_PALMETTO_NVR",
+    bridgeHost: "palmetto.ngrok.app",
+    isActive: true,
+  },
+  {
     slug: "west-gate-nvr",
     name: "West Gate NVR",
     host: "192.168.3.157",
