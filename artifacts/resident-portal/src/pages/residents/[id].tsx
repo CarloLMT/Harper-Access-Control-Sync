@@ -113,7 +113,6 @@ export default function ResidentDetail() {
         lastName: resident.lastName,
         email: resident.email,
         phone: resident.phone,
-        unitNumber: resident.unitNumber,
         role: resident.role,
         address: resident.address,
         notes: resident.notes || "",
@@ -335,7 +334,7 @@ export default function ResidentDetail() {
               <h1 className="text-3xl font-bold tracking-tight">{resident.firstName} {resident.lastName}</h1>
               <div className="flex items-center gap-2 mt-1">
                 <Badge variant="secondary" className="capitalize">{resident.role}</Badge>
-                <span className="text-sm text-muted-foreground">Unit {resident.unitNumber}</span>
+                <span className="text-sm text-muted-foreground">{resident.address}</span>
               </div>
             </div>
           </div>
@@ -381,8 +380,8 @@ export default function ResidentDetail() {
 </style></head><body>
 <div class="header"><h1>Harpers Preserve HOA</h1><p>Resident Access Profile — Generated ${new Date().toLocaleString()}</p></div>
 <div class="name">${fullName}</div>
-<div class="meta">Unit ${resident.unitNumber || "—"} · ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)} · Sync: ${resident.syncStatus.replace("_", " ")}</div>
-${section("Personal Details", row("Email", resident.email) + row("Phone", resident.phone) + row("Unit", resident.unitNumber) + row("Address", resident.address) + row("Added On", new Date(resident.createdAt).toLocaleDateString()) + (resident.notes ? row("Notes", resident.notes) : ""))}
+<div class="meta">${resident.address || "—"} · ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)} · Sync: ${resident.syncStatus.replace("_", " ")}</div>
+${section("Personal Details", row("Email", resident.email) + row("Phone", resident.phone) + row("Address", resident.address) + row("Added On", new Date(resident.createdAt).toLocaleDateString()) + (resident.notes ? row("Notes", resident.notes) : ""))}
 ${section(`Vehicles (${(vehicles ?? []).length})`, vehicleRows)}
 ${section(`Credentials (${(credentials ?? []).length})`, credRows)}
 ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml)}
@@ -561,9 +560,8 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                         <p className="text-base">{resident.phone}</p>
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-muted-foreground">Unit & Address</p>
-                        <p className="text-base">Unit {resident.unitNumber}</p>
-                        <p className="text-base text-muted-foreground">{resident.address}</p>
+                        <p className="text-sm font-medium text-muted-foreground">Address</p>
+                        <p className="text-base">{resident.address}</p>
                       </div>
                       <div>
                         <p className="text-sm font-medium text-muted-foreground">System Details</p>

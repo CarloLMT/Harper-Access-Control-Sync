@@ -865,6 +865,7 @@ router.post(
     const email =
       typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
     const unitNumber =
+      typeof body["address"] === "string" ? body["address"].trim() :
       typeof body["unitNumber"] === "string" ? body["unitNumber"].trim() : "";
 
     if (!email) {
@@ -876,7 +877,7 @@ router.post(
       return;
     }
     if (!unitNumber) {
-      res.status(400).json({ error: "unitNumber is required" });
+      res.status(400).json({ error: "address is required" });
       return;
     }
     if (!req.file) {
@@ -919,7 +920,7 @@ router.post(
     if ((resident.unitNumber ?? "").trim().toLowerCase() !== unitNumber.toLowerCase()) {
       res
         .status(400)
-        .json({ error: "Unit or property address does not match our records. Please contact the HOA office." });
+        .json({ error: "Address does not match our records. Please contact the HOA office." });
       return;
     }
 

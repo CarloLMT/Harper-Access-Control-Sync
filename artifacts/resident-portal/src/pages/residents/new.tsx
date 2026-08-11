@@ -33,7 +33,6 @@ const formSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   email: z.string().email("Invalid email"),
   phone: z.string().optional(),
-  unitNumber: z.string().optional(),
   address: z.string().optional(),
   role: z.enum(["resident", "staff", "vendor", "guest"]),
   notes: z.string().optional(),
@@ -85,7 +84,7 @@ export default function NewResident() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       firstName: "", lastName: "", email: "", phone: "",
-      unitNumber: "", address: "", role: "resident", notes: "",
+      address: "", role: "resident", notes: "",
     },
   });
 
@@ -172,7 +171,7 @@ export default function NewResident() {
           lastName: values.lastName,
           email: values.email || "",
           phone: values.phone || "",
-          unitNumber: values.unitNumber || "",
+          unitNumber: values.address || "",
           address: values.address || "",
           role: values.role,
           notes: values.notes || "",

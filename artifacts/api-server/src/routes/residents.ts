@@ -204,12 +204,13 @@ router.post("/residents", async (req, res): Promise<void> => {
     return;
   }
 
+  const normalized = normalizeResidentFields(parsed.data);
   const [resident] = await db.insert(residentsTable).values({
-    unitNumber: "",
-    address: "",
     email: "",
     phone: "",
-    ...normalizeResidentFields(parsed.data),
+    ...normalized,
+    address: (normalized.address as string | undefined) ?? "",
+    unitNumber: (normalized.address as string | undefined) ?? "",
   }).returning();
   await logActivity(
     "resident",
@@ -449,7 +450,7 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
 
   let [resident] = await db
     .update(residentsTable)
-    .set({ ...normalizeResidentFields(parsed.data), syncStatus: "pending" })
+    .set({ ...normalizeResidentFields(parsed.data), unitNumber: (normalizeResidentFields(parsed.data) as any).address ?? "", syncStatus: "pending" })
     .where(eq(residentsTable.id, params.data.id))
     .returning();
 
@@ -665,7 +666,7 @@ router.get("/residents/:id/pdf", async (req, res): Promise<void> => {
   doc.y = 105;
   doc.font("Helvetica-Bold").fontSize(18).fill(BLACK).text(fullName, 50);
   doc.font("Helvetica").fontSize(10).fill(GRAY)
-    .text(`Unit ${resident.unitNumber || "—"}  ·  ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)}  ·  Sync: ${resident.syncStatus.replace("_", " ")}`, 50);
+    .text(`${resident.address || "—"}  ·  ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)}  ·  Sync: ${resident.syncStatus.replace("_", " ")}`, 50);
 
   doc.moveDown(0.5);
   doc.moveTo(50, doc.y).lineTo(50 + pageWidth, doc.y).strokeColor("#E5E7EB").lineWidth(1).stroke();
@@ -692,7 +693,7 @@ router.get("/residents/:id/pdf", async (req, res): Promise<void> => {
   section("PERSONAL DETAILS");
   row("Email", resident.email || null);
   row("Phone", resident.phone || null);
-  row("Unit", resident.unitNumber || null);
+  row("Address", resident.address || null);
   row("Address", resident.address || null);
   row("Added On", new Date(resident.createdAt).toLocaleDateString());
   if (resident.syncedAt) row("Last Synced", new Date(resident.syncedAt).toLocaleString());

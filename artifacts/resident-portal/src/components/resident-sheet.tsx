@@ -269,7 +269,6 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
       lastName: resident.lastName ?? "",
       email: resident.email ?? "",
       phone: resident.phone ?? "",
-      unitNumber: resident.unitNumber ?? "",
       address: resident.address ?? "",
       notes: resident.notes ?? "",
       role: resident.role ?? "resident",
@@ -359,11 +358,10 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
 </style></head><body>
 <div class="header"><h1>Harpers Preserve HOA</h1><p>Resident Access Profile — Generated ${new Date().toLocaleString()}</p></div>
 <div class="name">${fullName}</div>
-<div class="meta">Unit ${resident.unitNumber || "—"} · ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)} · Sync: ${resident.syncStatus.replace("_", " ")}</div>
+<div class="meta">${resident.address || "—"} · ${resident.role.charAt(0).toUpperCase() + resident.role.slice(1)} · Sync: ${resident.syncStatus.replace("_", " ")}</div>
 ${section("Personal Details",
   row("Email", resident.email) +
   row("Phone", resident.phone) +
-  row("Unit", resident.unitNumber) +
   row("Address", resident.address) +
   row("Added On", new Date(resident.createdAt).toLocaleDateString()) +
   (resident.notes ? row("Notes", resident.notes) : "")
@@ -572,7 +570,6 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                     <div className="px-4 py-3 space-y-2.5">
                       <InfoRow label="Email" value={resident.email || "—"} />
                       <InfoRow label="Phone" value={resident.phone || "—"} />
-                      <InfoRow label="Unit" value={resident.unitNumber || "—"} />
                       {resident.address && <InfoRow label="Address" value={resident.address} />}
                     </div>
 
