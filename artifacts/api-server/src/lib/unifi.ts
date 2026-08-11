@@ -396,11 +396,51 @@ export interface UnifiSiteClient {
 // processed one at a time.
 const INTER_CALL_DELAY_MS = 500;
 
+// Transient network error patterns that are safe to retry.
+// HTTP-level errors (4xx/5xx) are intentional responses and must NOT be retried.
+const TRANSIENT_ERROR_PATTERNS = [
+  "socket hang up",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "timed out after",
+  "network timeout",
+];
+
+function isTransientError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return TRANSIENT_ERROR_PATTERNS.some((p) => msg.toLowerCase().includes(p.toLowerCase()));
+}
+
+const RETRY_ATTEMPTS = 2;       // up to 2 retries (3 total attempts)
+const RETRY_DELAY_BASE_MS = 3_000; // 3s then 6s back-off
+
 export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string): UnifiSiteClient {
   const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
-    await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
-    return result;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= RETRY_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        const delay = RETRY_DELAY_BASE_MS * attempt;
+        logger.warn(
+          { siteSlug, method, path, attempt, delay, err: lastErr instanceof Error ? lastErr.message : String(lastErr) },
+          "site-client: transient error — retrying",
+        );
+        await new Promise((r) => setTimeout(r, delay));
+      }
+      try {
+        const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
+        await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
+        return result;
+      } catch (err) {
+        if (isTransientError(err) && attempt < RETRY_ATTEMPTS) {
+          lastErr = err;
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
   };
 
   return {
