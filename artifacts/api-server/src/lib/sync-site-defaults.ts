@@ -12,6 +12,17 @@ const SITE_DEFAULTS: Array<{
   isActive: boolean;
 }> = [
   {
+    // Legacy UDMPRO entry — the bridge only knows "west-gate-nvr" as its site ID.
+    // Keep in defaults so it stays deactivated on every deploy; do NOT remove.
+    slug: "west-gate",
+    name: "westgate udmpro",
+    host: "192.168.3.157",
+    port: 12445,
+    tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE",
+    bridgeHost: null,
+    isActive: false,
+  },
+  {
     slug: "palmetto",
     name: "HP Palmetto UDMPRO",
     host: "192.168.1.1",
