@@ -634,18 +634,20 @@ async function runIntercomSyncBackground(
         await new Promise((r) => setTimeout(r, DELAY_MS));
 
         // If the email is already used by another UniFi profile (e.g. the resident's
-        // regular access account created by resident sync), retry without an email so
-        // the unit profile still gets created — just without an email link.
+        // regular access account created by resident sync), retry with a synthetic unique
+        // email derived from the unit slug. UniFi requires an email to create a new user,
+        // so we cannot simply omit it — we use a placeholder that won't conflict.
         if (result.code === "CODE_ADMIN_EMAIL_EXIST") {
-          const { user_email: _dropped, ...payloadNoEmail } = payload;
+          const syntheticEmail = `${unit.employeeNumber.replace(":", "-")}@intercom-unit.noreply`;
           result = await siteRequest<{ data?: { id: string }; code?: string; msg?: string }>(
-            siteSlug, token, "POST", `${ACCESS_API}/users`, payloadNoEmail, bridgeHost,
+            siteSlug, token, "POST", `${ACCESS_API}/users`,
+            { ...payload, user_email: syntheticEmail }, bridgeHost,
           );
           await new Promise((r) => setTimeout(r, DELAY_MS));
         }
 
         if (result.code && result.code !== "SUCCESS") {
-          throw new Error(`UniFi rejected create: ${result.msg ?? result.code}`);
+          throw new Error(`UniFi rejected create [${result.code}]: ${result.msg ?? result.code}`);
         }
         const newId = result.data?.id;
         if (!newId) throw new Error(`UniFi returned no user ID (${JSON.stringify(result)})`);
