@@ -486,9 +486,7 @@ interface TexasPlateCleanupPreview {
     residentId: number;
     residentName: string;
     originalPlate: string;
-    originalState: string | null;
     correctedPlate: string;
-    correctedState: string;
     canSync: boolean;
   }>;
 }
@@ -782,7 +780,6 @@ export default function SyncCenter() {
                       <span className="text-destructive line-through">{vehicle.originalPlate}</span>
                       <span className="mx-2 text-muted-foreground">→</span>
                       <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
-                      <span className="ml-1 text-xs text-muted-foreground">({vehicle.correctedState})</span>
                     </span>
                   </div>
                 ))}

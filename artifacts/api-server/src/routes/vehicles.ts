@@ -24,14 +24,13 @@ async function findTexasPrefixCandidates() {
       residentType: residentsTable.residentType,
       archivedAt: residentsTable.archivedAt,
       licensePlate: vehiclesTable.licensePlate,
-      state: vehiclesTable.state,
     })
     .from(vehiclesTable)
     .innerJoin(residentsTable, eq(vehiclesTable.residentId, residentsTable.id));
 
   return rows
     .map((row) => {
-      const normalized = normalizeVehiclePlate(row.licensePlate, row.state);
+      const normalized = normalizeVehiclePlate(row.licensePlate);
       return { ...row, normalized };
     })
     .filter((row) => row.normalized.normalizedTexasPrefix);
@@ -46,9 +45,7 @@ router.get("/vehicles/texas-prefix-cleanup", async (_req, res): Promise<void> =>
       residentId: candidate.residentId,
       residentName: `${candidate.firstName} ${candidate.lastName}`,
       originalPlate: candidate.licensePlate,
-      originalState: candidate.state,
       correctedPlate: candidate.normalized.licensePlate,
-      correctedState: candidate.normalized.state,
       canSync: candidate.archivedAt === null && candidate.residentType !== "tenant",
     })),
   });
@@ -76,7 +73,7 @@ router.post("/vehicles/texas-prefix-cleanup", async (req, res): Promise<void> =>
     for (const candidate of candidates) {
       await tx
         .update(vehiclesTable)
-        .set({ licensePlate: candidate.normalized.licensePlate, state: "TX" })
+        .set({ licensePlate: candidate.normalized.licensePlate })
         .where(eq(vehiclesTable.id, candidate.vehicleId));
     }
 
@@ -138,11 +135,10 @@ router.post("/residents/:residentId/vehicles", async (req, res): Promise<void> =
     return;
   }
 
-  const normalized = normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state);
+  const normalized = normalizeVehiclePlate(parsed.data.licensePlate);
   const [vehicle] = await db.insert(vehiclesTable).values({
     ...parsed.data,
     licensePlate: normalized.licensePlate,
-    state: normalized.state,
     residentId: params.data.residentId,
   }).returning();
 
@@ -175,13 +171,12 @@ router.patch("/vehicles/:id", async (req, res): Promise<void> => {
   }
   const normalizedUpdate = parsed.data.licensePlate === undefined
     ? null
-    : normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state ?? existingVehicle.state);
+    : normalizeVehiclePlate(parsed.data.licensePlate);
   const updateData = normalizedUpdate === null
     ? parsed.data
     : {
         ...parsed.data,
         licensePlate: normalizedUpdate.licensePlate,
-        state: normalizedUpdate.state,
       };
   const [vehicle] = await db.update(vehiclesTable).set(updateData).where(eq(vehiclesTable.id, params.data.id)).returning();
 

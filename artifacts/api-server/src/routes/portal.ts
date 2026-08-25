@@ -240,13 +240,13 @@ router.post("/portal/:id/vehicles", async (req, res): Promise<void> => {
     return;
   }
 
-  const normalized = normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state);
+  const normalized = normalizeVehiclePlate(parsed.data.licensePlate);
   const [vehicle] = await db
     .insert(vehiclesTable)
     .values({
       residentId: id,
       licensePlate: normalized.licensePlate,
-      state: normalized.state,
+      state: parsed.data.state ?? null,
       make: parsed.data.make ?? null,
       model: parsed.data.model ?? null,
       color: parsed.data.color ?? null,

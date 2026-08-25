@@ -182,7 +182,6 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
             return {
               residentId: resident.id,
               licensePlate: normalized.licensePlate,
-              state: normalized.state,
               make: v.make?.trim() ?? null,
               model: v.model?.trim() ?? null,
               color: v.color?.trim() ?? null,
@@ -561,7 +560,6 @@ router.post(
             return {
               residentId: resident!.id,
               licensePlate: normalized.licensePlate,
-              state: normalized.state,
               make: v.make?.trim() ?? null,
               model: v.model?.trim() ?? null,
               color: v.color?.trim() ?? null,
