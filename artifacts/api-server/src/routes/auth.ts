@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import multer from "multer";
 import { toTitleCase, toLowerEmail } from "../lib/format";
+import { normalizeVehiclePlate } from "../lib/vehicle-plate-normalization";
 import { sendRenewalConfirmationEmail } from "../lib/email";
 import { uploadLeaseDocument, isAllowedMimeType } from "../lib/lease-storage";
 import {
@@ -176,17 +177,21 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
       const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
       if (validVehicles.length > 0) {
         await db.insert(vehiclesTable).values(
-          validVehicles.map((v, i) => ({
-            residentId: resident.id,
-            licensePlate: (v.licensePlate ?? "").trim(),
-            make: v.make?.trim() ?? null,
-            model: v.model?.trim() ?? null,
-            color: v.color?.trim() ?? null,
-            year: v.year?.trim() ?? null,
-            rfidTag: v.rfidTag?.trim() ?? null,
-            nfcCard: v.nfcCard?.trim() ?? null,
-            isPrimary: i === 0,
-          })),
+          validVehicles.map((v, i) => {
+            const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
+            return {
+              residentId: resident.id,
+              licensePlate: normalized.licensePlate,
+              state: normalized.state,
+              make: v.make?.trim() ?? null,
+              model: v.model?.trim() ?? null,
+              color: v.color?.trim() ?? null,
+              year: v.year?.trim() ?? null,
+              rfidTag: v.rfidTag?.trim() ?? null,
+              nfcCard: v.nfcCard?.trim() ?? null,
+              isPrimary: i === 0,
+            };
+          }),
         );
       }
     }
@@ -551,17 +556,21 @@ router.post(
       const validVehicles = vehiclesInput.filter((v) => v.licensePlate?.trim());
       if (validVehicles.length > 0) {
         await tx.insert(vehiclesTable).values(
-          validVehicles.map((v, i) => ({
-            residentId: resident!.id,
-            licensePlate: (v.licensePlate ?? "").trim(),
-            make: v.make?.trim() ?? null,
-            model: v.model?.trim() ?? null,
-            color: v.color?.trim() ?? null,
-            year: v.year?.trim() ?? null,
-            rfidTag: v.rfidTag?.trim() ?? null,
-            nfcCard: v.nfcCard?.trim() ?? null,
-            isPrimary: i === 0,
-          })),
+          validVehicles.map((v, i) => {
+            const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
+            return {
+              residentId: resident!.id,
+              licensePlate: normalized.licensePlate,
+              state: normalized.state,
+              make: v.make?.trim() ?? null,
+              model: v.model?.trim() ?? null,
+              color: v.color?.trim() ?? null,
+              year: v.year?.trim() ?? null,
+              rfidTag: v.rfidTag?.trim() ?? null,
+              nfcCard: v.nfcCard?.trim() ?? null,
+              isPrimary: i === 0,
+            };
+          }),
         );
       }
 

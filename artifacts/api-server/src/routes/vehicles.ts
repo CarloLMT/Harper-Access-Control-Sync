@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, or, isNull, ne } from "drizzle-orm";
+import { eq, and, or, isNull, ne, inArray } from "drizzle-orm";
 import { db, vehiclesTable, residentsTable } from "@workspace/db";
 import {
   ListResidentVehiclesParams,
@@ -10,8 +10,104 @@ import {
   DeleteVehicleParams,
 } from "@workspace/api-zod";
 import { logActivity } from "../lib/activity";
+import { normalizeVehiclePlate } from "../lib/vehicle-plate-normalization";
 
 const router: IRouter = Router();
+
+async function findTexasPrefixCandidates() {
+  const rows = await db
+    .select({
+      vehicleId: vehiclesTable.id,
+      residentId: residentsTable.id,
+      firstName: residentsTable.firstName,
+      lastName: residentsTable.lastName,
+      residentType: residentsTable.residentType,
+      archivedAt: residentsTable.archivedAt,
+      licensePlate: vehiclesTable.licensePlate,
+      state: vehiclesTable.state,
+    })
+    .from(vehiclesTable)
+    .innerJoin(residentsTable, eq(vehiclesTable.residentId, residentsTable.id));
+
+  return rows
+    .map((row) => {
+      const normalized = normalizeVehiclePlate(row.licensePlate, row.state);
+      return { ...row, normalized };
+    })
+    .filter((row) => row.normalized.normalizedTexasPrefix);
+}
+
+router.get("/vehicles/texas-prefix-cleanup", async (_req, res): Promise<void> => {
+  const candidates = await findTexasPrefixCandidates();
+  res.json({
+    count: candidates.length,
+    vehicles: candidates.map((candidate) => ({
+      vehicleId: candidate.vehicleId,
+      residentId: candidate.residentId,
+      residentName: `${candidate.firstName} ${candidate.lastName}`,
+      originalPlate: candidate.licensePlate,
+      originalState: candidate.state,
+      correctedPlate: candidate.normalized.licensePlate,
+      correctedState: candidate.normalized.state,
+      canSync: candidate.archivedAt === null && candidate.residentType !== "tenant",
+    })),
+  });
+});
+
+router.post("/vehicles/texas-prefix-cleanup", async (req, res): Promise<void> => {
+  if (req.body?.apply !== true) {
+    res.status(400).json({ error: "Set apply to true after reviewing the cleanup preview" });
+    return;
+  }
+
+  const candidates = await findTexasPrefixCandidates();
+  if (candidates.length === 0) {
+    res.json({ corrected: 0, residentIds: [] });
+    return;
+  }
+
+  const residentIds = [...new Set(
+    candidates
+      .filter((candidate) => candidate.archivedAt === null && candidate.residentType !== "tenant")
+      .map((candidate) => candidate.residentId),
+  )];
+
+  await db.transaction(async (tx) => {
+    for (const candidate of candidates) {
+      await tx
+        .update(vehiclesTable)
+        .set({ licensePlate: candidate.normalized.licensePlate, state: "TX" })
+        .where(eq(vehiclesTable.id, candidate.vehicleId));
+    }
+
+    if (residentIds.length > 0) {
+      await tx
+        .update(residentsTable)
+        .set({ syncStatus: "pending", syncError: null })
+        .where(inArray(residentsTable.id, residentIds));
+    }
+  });
+
+  await Promise.all(
+    candidates.map((candidate) =>
+      logActivity(
+        "vehicle",
+        candidate.vehicleId,
+        candidate.normalized.licensePlate,
+        "updated",
+        "success",
+        `Corrected Texas state prefix: ${candidate.licensePlate} → ${candidate.normalized.licensePlate}`,
+        req.authUser?.displayName,
+      ),
+    ),
+  );
+
+  req.log.info(
+    { corrected: candidates.length, eligibleResidentCount: residentIds.length },
+    "Texas license plate prefixes corrected",
+  );
+  res.json({ corrected: candidates.length, residentIds });
+});
 
 router.get("/residents/:residentId/vehicles", async (req, res): Promise<void> => {
   const params = ListResidentVehiclesParams.safeParse(req.params);
@@ -42,8 +138,11 @@ router.post("/residents/:residentId/vehicles", async (req, res): Promise<void> =
     return;
   }
 
+  const normalized = normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state);
   const [vehicle] = await db.insert(vehiclesTable).values({
     ...parsed.data,
+    licensePlate: normalized.licensePlate,
+    state: normalized.state,
     residentId: params.data.residentId,
   }).returning();
 
@@ -69,11 +168,22 @@ router.patch("/vehicles/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [vehicle] = await db.update(vehiclesTable).set(parsed.data).where(eq(vehiclesTable.id, params.data.id)).returning();
-  if (!vehicle) {
+  const [existingVehicle] = await db.select().from(vehiclesTable).where(eq(vehiclesTable.id, params.data.id));
+  if (!existingVehicle) {
     res.status(404).json({ error: "Vehicle not found" });
     return;
   }
+  const normalizedUpdate = parsed.data.licensePlate === undefined
+    ? null
+    : normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state ?? existingVehicle.state);
+  const updateData = normalizedUpdate === null
+    ? parsed.data
+    : {
+        ...parsed.data,
+        licensePlate: normalizedUpdate.licensePlate,
+        state: normalizedUpdate.state,
+      };
+  const [vehicle] = await db.update(vehiclesTable).set(updateData).where(eq(vehiclesTable.id, params.data.id)).returning();
 
   await db.update(residentsTable).set({ syncStatus: "pending" }).where(
     and(eq(residentsTable.id, vehicle.residentId), or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")))

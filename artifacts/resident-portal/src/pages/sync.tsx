@@ -31,6 +31,7 @@ import {
   Database,
   Activity,
   Square,
+  WandSparkles,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -478,6 +479,20 @@ interface BulkSyncProgress {
   finishedAt?: string;
 }
 
+interface TexasPlateCleanupPreview {
+  count: number;
+  vehicles: Array<{
+    vehicleId: number;
+    residentId: number;
+    residentName: string;
+    originalPlate: string;
+    originalState: string | null;
+    correctedPlate: string;
+    correctedState: string;
+    canSync: boolean;
+  }>;
+}
+
 export default function SyncCenter() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -490,6 +505,17 @@ export default function SyncCenter() {
   const [jobActive, setJobActive] = useState(false);
   const [isForce, setIsForce] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
+
+  const { data: texasPlateCleanup, isLoading: isTexasPlateCleanupLoading } = useQuery<TexasPlateCleanupPreview>({
+    queryKey: ["texas-plate-cleanup-preview"],
+    queryFn: async () => {
+      const res = await fetch("/api/vehicles/texas-prefix-cleanup");
+      if (!res.ok) throw new Error("Failed to load Texas plate cleanup preview");
+      return res.json() as Promise<TexasPlateCleanupPreview>;
+    },
+    staleTime: 30_000,
+  });
 
   const { data: jobProgress } = useQuery<BulkSyncProgress>({
     queryKey: ["sync-job-progress"],
@@ -564,6 +590,71 @@ export default function SyncCenter() {
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
     } catch {
       toast({ title: "Could not stop sync", variant: "destructive" });
+    }
+  };
+
+  const fixTexasPlatePrefixes = async () => {
+    const count = texasPlateCleanup?.count ?? 0;
+    if (count === 0) {
+      toast({ title: "No Texas plate prefixes need correction" });
+      return;
+    }
+    if (!window.confirm(
+      `Correct ${count} Texas plate ${count === 1 ? "record" : "records"} and re-sync the affected residents to UniFi? Only values beginning with TX followed by a space or hyphen will be changed.`,
+    )) {
+      return;
+    }
+
+    setIsFixingTexasPlates(true);
+    try {
+      const cleanupRes = await fetch("/api/vehicles/texas-prefix-cleanup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apply: true }),
+      });
+      const cleanup = await cleanupRes.json() as { corrected?: number; residentIds?: number[]; error?: string };
+      if (!cleanupRes.ok) {
+        toast({ title: cleanup.error ?? "Could not correct Texas plate prefixes", variant: "destructive" });
+        return;
+      }
+
+      const residentIds = cleanup.residentIds ?? [];
+      if (residentIds.length === 0) {
+        toast({
+          title: `${cleanup.corrected ?? 0} plates corrected`,
+          description: "No eligible active residents were available to re-sync automatically.",
+        });
+        return;
+      }
+
+      const syncRes = await fetch("/api/sync/residents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds }),
+      });
+      const sync = await syncRes.json() as BulkSyncProgress & { error?: string };
+      if (!syncRes.ok) {
+        toast({
+          title: `${cleanup.corrected ?? 0} plates corrected`,
+          description: sync.error ?? "Residents were marked pending; start a selected sync when no other sync is running.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setIsForce(false);
+      setJobActive(true);
+      toast({
+        title: `${cleanup.corrected ?? 0} Texas plates corrected`,
+        description: `Re-syncing ${residentIds.length} affected residents to UniFi now.`,
+      });
+    } catch {
+      toast({ title: "Could not correct Texas plate prefixes", variant: "destructive" });
+    } finally {
+      setIsFixingTexasPlates(false);
+      queryClient.invalidateQueries({ queryKey: ["texas-plate-cleanup-preview"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
     }
   };
 
@@ -656,6 +747,57 @@ export default function SyncCenter() {
             )}
           </div>
         </div>
+
+        {!isTexasPlateCleanupLoading && (texasPlateCleanup?.count ?? 0) > 0 && (
+          <Card className="border-amber-400/70 bg-amber-50/50 dark:bg-amber-950/15">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <WandSparkles className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    Texas plate format needs correction
+                  </CardTitle>
+                  <CardDescription className="mt-1.5">
+                    {texasPlateCleanup?.count} vehicle records include TX as part of the plate number. UniFi needs the plate number without the state prefix for camera matching.
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => void fixTexasPlatePrefixes()}
+                  disabled={isFixingTexasPlates || isSyncing}
+                  className="shrink-0"
+                  data-testid="btn-fix-texas-plates"
+                >
+                  <WandSparkles className={`mr-2 h-4 w-4 ${isFixingTexasPlates ? "animate-pulse" : ""}`} />
+                  {isFixingTexasPlates ? "Correcting…" : `Correct & Re-sync ${texasPlateCleanup?.count}`}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <div className="rounded-md border bg-background/80 divide-y">
+                {texasPlateCleanup?.vehicles.slice(0, 6).map((vehicle) => (
+                  <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
+                    <span className="shrink-0 font-mono">
+                      <span className="text-destructive line-through">{vehicle.originalPlate}</span>
+                      <span className="mx-2 text-muted-foreground">→</span>
+                      <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
+                      <span className="ml-1 text-xs text-muted-foreground">({vehicle.correctedState})</span>
+                    </span>
+                  </div>
+                ))}
+                {(texasPlateCleanup?.count ?? 0) > 6 && (
+                  <div className="px-3 py-2 text-xs text-muted-foreground">
+                    Plus {(texasPlateCleanup?.count ?? 0) - 6} more affected vehicle records.
+                  </div>
+                )}
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Only TX followed by a space or hyphen is changed. Real plates that begin with TX remain untouched.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Site Health Panel */}
         <div>

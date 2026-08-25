@@ -4,6 +4,7 @@ import { db, residentsTable, vehiclesTable } from "@workspace/db";
 import { createPortalToken, verifyPortalToken } from "../lib/auth-utils";
 import { logActivity } from "../lib/activity";
 import { logger } from "../lib/logger";
+import { normalizeVehiclePlate } from "../lib/vehicle-plate-normalization";
 import {
   PortalLookupBody,
   PortalUpdateResidentBody,
@@ -239,12 +240,13 @@ router.post("/portal/:id/vehicles", async (req, res): Promise<void> => {
     return;
   }
 
+  const normalized = normalizeVehiclePlate(parsed.data.licensePlate, parsed.data.state);
   const [vehicle] = await db
     .insert(vehiclesTable)
     .values({
       residentId: id,
-      licensePlate: parsed.data.licensePlate.toUpperCase().trim(),
-      state: parsed.data.state ?? null,
+      licensePlate: normalized.licensePlate,
+      state: normalized.state,
       make: parsed.data.make ?? null,
       model: parsed.data.model ?? null,
       color: parsed.data.color ?? null,
