@@ -1,7 +1,16 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql, isNull, isNotNull, ne } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { db, residentsTable, unifiSitesTable, residentUnifiAccountsTable, accessPoliciesTable, residentAccessPoliciesTable } from "@workspace/db";
+import {
+  db,
+  residentsTable,
+  vehiclesTable,
+  activityLogsTable,
+  unifiSitesTable,
+  residentUnifiAccountsTable,
+  accessPoliciesTable,
+  residentAccessPoliciesTable,
+} from "@workspace/db";
 import { createSiteClient, siteRequest } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logger } from "../lib/logger";
@@ -156,6 +165,103 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
     ...globalCounts,
     unifiConnected: siteStatuses.some((s) => s.tokenConfigured),
     lastSyncAt,
+    sites: siteStatuses,
+  });
+});
+
+// ─── GET /sync/texas-plate-correction — completed cleanup recovery status ────
+//
+// The original cleanup preview is intentionally empty after all malformed
+// values are corrected. Keep the affected resident set recoverable from the
+// audit trail so staff can retry a site that was unavailable during cleanup.
+
+router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
+  const correctionRows = await db
+    .select({
+      vehicleId: activityLogsTable.entityId,
+      residentId: vehiclesTable.residentId,
+    })
+    .from(activityLogsTable)
+    .innerJoin(vehiclesTable, eq(activityLogsTable.entityId, vehiclesTable.id))
+    .where(
+      and(
+        eq(activityLogsTable.entityType, "vehicle"),
+        eq(activityLogsTable.action, "updated"),
+        like(activityLogsTable.message, "Corrected Texas state prefix:%"),
+      ),
+    );
+
+  const correctedVehicleIds = new Set(correctionRows.map((row) => row.vehicleId));
+  const correctedResidentIds = new Set(correctionRows.map((row) => row.residentId));
+  const correctedResidents =
+    correctedResidentIds.size > 0
+      ? await db
+          .select({ id: residentsTable.id })
+          .from(residentsTable)
+          .where(
+            and(
+              isNull(residentsTable.archivedAt),
+              ne(residentsTable.residentType, "tenant"),
+              inArray(residentsTable.id, [...correctedResidentIds]),
+            ),
+          )
+      : [];
+  const eligibleResidentIds = correctedResidents.map((resident) => resident.id);
+
+  const sites = await db
+    .select({
+      siteId: unifiSitesTable.id,
+      siteName: unifiSitesTable.name,
+      siteSlug: unifiSitesTable.slug,
+    })
+    .from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true));
+
+  const siteStatuses = await Promise.all(
+    sites.map(async (site) => {
+      const accounts =
+        eligibleResidentIds.length > 0
+          ? await db
+              .select({
+                residentId: residentUnifiAccountsTable.residentId,
+                syncStatus: residentUnifiAccountsTable.syncStatus,
+                syncError: residentUnifiAccountsTable.syncError,
+                syncedAt: residentUnifiAccountsTable.syncedAt,
+              })
+              .from(residentUnifiAccountsTable)
+              .where(
+                and(
+                  eq(residentUnifiAccountsTable.siteId, site.siteId),
+                  inArray(residentUnifiAccountsTable.residentId, eligibleResidentIds),
+                ),
+              )
+          : [];
+
+      const accountedIds = new Set(accounts.map((account) => account.residentId));
+      const counts = { synced: 0, pending: 0, error: 0, notSynced: eligibleResidentIds.length - accountedIds.size };
+      let lastError: string | null = null;
+      let lastSyncAt: Date | null = null;
+
+      for (const account of accounts) {
+        if (account.syncStatus === "synced") counts.synced++;
+        else if (account.syncStatus === "pending") counts.pending++;
+        else if (account.syncStatus === "error") {
+          counts.error++;
+          if (!lastError && account.syncError) lastError = account.syncError;
+        } else counts.notSynced++;
+        if (account.syncedAt && (!lastSyncAt || account.syncedAt > lastSyncAt)) {
+          lastSyncAt = account.syncedAt;
+        }
+      }
+
+      return { ...site, ...counts, lastError, lastSyncAt };
+    }),
+  );
+
+  res.json({
+    correctedVehicleCount: correctedVehicleIds.size,
+    affectedResidentCount: eligibleResidentIds.length,
+    residentIds: eligibleResidentIds,
     sites: siteStatuses,
   });
 });

@@ -491,6 +491,23 @@ interface TexasPlateCleanupPreview {
   }>;
 }
 
+interface TexasPlateCorrectionStatus {
+  correctedVehicleCount: number;
+  affectedResidentCount: number;
+  residentIds: number[];
+  sites: Array<{
+    siteId: number;
+    siteName: string;
+    siteSlug: string;
+    synced: number;
+    pending: number;
+    error: number;
+    notSynced: number;
+    lastError: string | null;
+    lastSyncAt: string | null;
+  }>;
+}
+
 export default function SyncCenter() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -504,6 +521,7 @@ export default function SyncCenter() {
   const [isForce, setIsForce] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
+  const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
 
   const { data: texasPlateCleanup, isLoading: isTexasPlateCleanupLoading } = useQuery<TexasPlateCleanupPreview>({
     queryKey: ["texas-plate-cleanup-preview"],
@@ -511,6 +529,16 @@ export default function SyncCenter() {
       const res = await fetch("/api/vehicles/texas-prefix-cleanup");
       if (!res.ok) throw new Error("Failed to load Texas plate cleanup preview");
       return res.json() as Promise<TexasPlateCleanupPreview>;
+    },
+    staleTime: 30_000,
+  });
+
+  const { data: texasPlateCorrection, isLoading: isTexasPlateCorrectionLoading } = useQuery<TexasPlateCorrectionStatus>({
+    queryKey: ["texas-plate-correction-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/sync/texas-plate-correction");
+      if (!res.ok) throw new Error("Failed to load Texas plate correction status");
+      return res.json() as Promise<TexasPlateCorrectionStatus>;
     },
     staleTime: 30_000,
   });
@@ -532,6 +560,7 @@ export default function SyncCenter() {
     if (!jobProgress || jobProgress.running) return;
     setJobActive(false);
     queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+    queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
     if (jobProgress.alreadySynced || jobProgress.total === 0) {
       toast({
         title: "Nothing to sync",
@@ -656,6 +685,62 @@ export default function SyncCenter() {
     }
   };
 
+  const retryEastGateTexasPlates = async () => {
+    const residentIds = texasPlateCorrection?.residentIds ?? [];
+    const eastGateSite = status?.sites.find((site) => {
+      const key = `${site.siteName}${site.siteSlug}`.toLowerCase().replace(/[^a-z]/g, "");
+      return key.includes("eastgate");
+    });
+
+    if (!eastGateSite) {
+      toast({
+        title: "East Gate site not found",
+        description: "Check the configured UniFi site name and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (residentIds.length === 0) {
+      toast({ title: "No corrected residents found", variant: "destructive" });
+      return;
+    }
+    if (!window.confirm(
+      `Re-sync ${residentIds.length} corrected residents to East Gate only? Their complete corrected vehicle lists will be sent to that site.`,
+    )) {
+      return;
+    }
+
+    setIsRetryingEastGate(true);
+    try {
+      const res = await fetch(`/api/sync/residents?siteSlug=${encodeURIComponent(eastGateSite.siteSlug)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds }),
+      });
+      const data = await res.json() as BulkSyncProgress & { error?: string; alreadySynced?: boolean };
+      if (!res.ok) {
+        toast({ title: data.error ?? "East Gate sync failed", variant: "destructive" });
+        return;
+      }
+      if (data.alreadySynced || data.total === 0) {
+        toast({ title: "East Gate already has these residents marked synced" });
+        queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
+        return;
+      }
+
+      setIsForce(false);
+      setJobActive(true);
+      toast({
+        title: "East Gate re-sync started",
+        description: `Re-syncing ${data.total} corrected residents to East Gate in the background.`,
+      });
+    } catch {
+      toast({ title: "Could not start East Gate sync", variant: "destructive" });
+    } finally {
+      setIsRetryingEastGate(false);
+    }
+  };
+
   // Running if the server says so, or if we just fired the request and haven't heard back yet.
   const isSyncing = jobProgress?.running === true || (jobActive && !jobProgress);
   const syncProgress = isSyncing && jobProgress && jobProgress.total > 0
@@ -746,49 +831,82 @@ export default function SyncCenter() {
           </div>
         </div>
 
-        {!isTexasPlateCleanupLoading && (texasPlateCleanup?.count ?? 0) > 0 && (
+        {!isTexasPlateCleanupLoading && !isTexasPlateCorrectionLoading &&
+          ((texasPlateCleanup?.count ?? 0) > 0 || (texasPlateCorrection?.correctedVehicleCount ?? 0) > 0) && (
           <Card className="border-amber-400/70 bg-amber-50/50 dark:bg-amber-950/15">
             <CardHeader className="pb-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-base">
                     <WandSparkles className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                    Texas plate format needs correction
+                    Texas plate correction
                   </CardTitle>
                   <CardDescription className="mt-1.5">
-                    {texasPlateCleanup?.count} vehicle records include TX as part of the plate number. UniFi needs the plate number without the state prefix for camera matching.
+                    {(texasPlateCleanup?.count ?? 0) > 0
+                      ? `${texasPlateCleanup?.count} vehicle records include TX as part of the plate number. UniFi needs the plate number without the state prefix for camera matching.`
+                      : `${texasPlateCorrection?.correctedVehicleCount ?? 0} vehicle records were corrected across ${texasPlateCorrection?.affectedResidentCount ?? 0} residents.`}
                   </CardDescription>
                 </div>
-                <Button
-                  size="sm"
-                  onClick={() => void fixTexasPlatePrefixes()}
-                  disabled={isFixingTexasPlates || isSyncing}
-                  className="shrink-0"
-                  data-testid="btn-fix-texas-plates"
-                >
-                  <WandSparkles className={`mr-2 h-4 w-4 ${isFixingTexasPlates ? "animate-pulse" : ""}`} />
-                  {isFixingTexasPlates ? "Correcting…" : `Correct & Re-sync ${texasPlateCleanup?.count}`}
-                </Button>
+                {(texasPlateCleanup?.count ?? 0) > 0 ? (
+                  <Button
+                    size="sm"
+                    onClick={() => void fixTexasPlatePrefixes()}
+                    disabled={isFixingTexasPlates || isSyncing}
+                    className="shrink-0"
+                    data-testid="btn-fix-texas-plates"
+                  >
+                    <WandSparkles className={`mr-2 h-4 w-4 ${isFixingTexasPlates ? "animate-pulse" : ""}`} />
+                    {isFixingTexasPlates ? "Correcting…" : `Correct & Re-sync ${texasPlateCleanup?.count}`}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => void retryEastGateTexasPlates()}
+                    disabled={isRetryingEastGate || isSyncing || (texasPlateCorrection?.residentIds.length ?? 0) === 0}
+                    className="shrink-0"
+                    data-testid="btn-retry-east-gate-texas-plates"
+                  >
+                    <RefreshCw className={`mr-2 h-4 w-4 ${isRetryingEastGate ? "animate-spin" : ""}`} />
+                    {isRetryingEastGate ? "Starting…" : "Retry East Gate"}
+                  </Button>
+                )}
               </div>
             </CardHeader>
             <CardContent className="pt-0">
-              <div className="rounded-md border bg-background/80 divide-y">
-                {texasPlateCleanup?.vehicles.slice(0, 6).map((vehicle) => (
-                  <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                    <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
-                    <span className="shrink-0 font-mono">
-                      <span className="text-destructive line-through">{vehicle.originalPlate}</span>
-                      <span className="mx-2 text-muted-foreground">→</span>
-                      <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
-                    </span>
-                  </div>
-                ))}
-                {(texasPlateCleanup?.count ?? 0) > 6 && (
-                  <div className="px-3 py-2 text-xs text-muted-foreground">
-                    Plus {(texasPlateCleanup?.count ?? 0) - 6} more affected vehicle records.
-                  </div>
-                )}
-              </div>
+              {(texasPlateCleanup?.count ?? 0) > 0 ? (
+                <div className="rounded-md border bg-background/80 divide-y">
+                  {texasPlateCleanup?.vehicles.slice(0, 6).map((vehicle) => (
+                    <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
+                      <span className="shrink-0 font-mono">
+                        <span className="text-destructive line-through">{vehicle.originalPlate}</span>
+                        <span className="mx-2 text-muted-foreground">→</span>
+                        <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
+                      </span>
+                    </div>
+                  ))}
+                  {(texasPlateCleanup?.count ?? 0) > 6 && (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">
+                      Plus {(texasPlateCleanup?.count ?? 0) - 6} more affected vehicle records.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
+                  The malformed values are corrected. Use Retry East Gate to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate.
+                  {(() => {
+                    const eastGate = texasPlateCorrection?.sites.find((site) => {
+                      const key = `${site.siteName}${site.siteSlug}`.toLowerCase().replace(/[^a-z]/g, "");
+                      return key.includes("eastgate");
+                    });
+                    return eastGate ? (
+                      <div className="mt-2 font-medium text-foreground">
+                        East Gate: {eastGate.synced} synced · {eastGate.error} errors · {eastGate.pending + eastGate.notSynced} waiting
+                      </div>
+                    ) : null;
+                  })()}
+                </div>
+              )}
               <p className="mt-3 text-xs text-muted-foreground">
                 Only TX followed by a space or hyphen is changed. Real plates that begin with TX remain untouched.
               </p>
