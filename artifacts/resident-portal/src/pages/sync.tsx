@@ -522,6 +522,8 @@ export default function SyncCenter() {
   const [isStarting, setIsStarting] = useState(false);
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
+  const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
+  const [bothGateSite, setBothGateSite] = useState<string | null>(null);
 
   const { data: texasPlateCleanup, isLoading: isTexasPlateCleanupLoading } = useQuery<TexasPlateCleanupPreview>({
     queryKey: ["texas-plate-cleanup-preview"],
@@ -741,8 +743,98 @@ export default function SyncCenter() {
     }
   };
 
+  const retryBothGatesTexasPlates = async () => {
+    const residentIds = texasPlateCorrection?.residentIds ?? [];
+    const eastGateSite = status?.sites.find((site) => site.siteSlug === "east-gate-nvr");
+    const westGateSite = status?.sites.find((site) => site.siteSlug === "west-gate-nvr");
+
+    if (!eastGateSite || !westGateSite) {
+      toast({
+        title: "Both gate sites were not found",
+        description: "Check the configured East Gate and West Gate NVR sites and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (residentIds.length === 0) {
+      toast({ title: "No corrected residents found", variant: "destructive" });
+      return;
+    }
+    if (!window.confirm(
+      `Re-sync ${residentIds.length} corrected residents to East Gate and West Gate? Their complete corrected vehicle lists will be sent to both sites.`,
+    )) {
+      return;
+    }
+
+    setIsRetryingBothGates(true);
+    setIsForce(false);
+
+    try {
+      const siteResults: BulkSyncProgress[] = [];
+
+      for (const site of [eastGateSite, westGateSite]) {
+        setBothGateSite(site.siteName);
+
+        const res = await fetch(`/api/sync/residents?siteSlug=${encodeURIComponent(site.siteSlug)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ residentIds }),
+        });
+        const data = await res.json() as BulkSyncProgress & {
+          jobId?: string;
+          error?: string;
+        };
+
+        if (!res.ok) {
+          throw new Error(`${site.siteName}: ${data.error ?? "could not start sync"}`);
+        }
+
+        if (data.alreadySynced || data.total === 0) {
+          siteResults.push(data);
+          continue;
+        }
+
+        const jobId = data.jobId;
+        if (!jobId) {
+          throw new Error(`${site.siteName}: sync started without a job ID`);
+        }
+
+        let progress: BulkSyncProgress = { ...data, id: jobId };
+        while (progress.running) {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          const progressRes = await fetch("/api/sync/residents/progress");
+          if (!progressRes.ok) {
+            throw new Error(`${site.siteName}: could not read sync progress`);
+          }
+          progress = await progressRes.json() as BulkSyncProgress;
+        }
+        siteResults.push(progress);
+      }
+
+      const succeeded = siteResults.reduce((sum, result) => sum + result.succeeded, 0);
+      const failed = siteResults.reduce((sum, result) => sum + result.failed, 0);
+      toast({
+        title: "Both gate re-sync complete",
+        description: `${succeeded} site syncs succeeded · ${failed} failed across East Gate and West Gate.`,
+        variant: failed > 0 ? "destructive" : "default",
+      });
+    } catch (error) {
+      toast({
+        title: "Both gate re-sync stopped",
+        description: error instanceof Error ? error.message : "Could not complete the two-site re-sync.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRetryingBothGates(false);
+      setBothGateSite(null);
+      queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    }
+  };
+
   // Running if the server says so, or if we just fired the request and haven't heard back yet.
-  const isSyncing = jobProgress?.running === true || (jobActive && !jobProgress);
+  const isSyncing = jobProgress?.running === true || (jobActive && !jobProgress) || isRetryingBothGates;
   const syncProgress = isSyncing && jobProgress && jobProgress.total > 0
     ? Math.round((jobProgress.completed / jobProgress.total) * 100)
     : 0;
@@ -859,16 +951,31 @@ export default function SyncCenter() {
                     {isFixingTexasPlates ? "Correcting…" : `Correct & Re-sync ${texasPlateCleanup?.count}`}
                   </Button>
                 ) : (
-                  <Button
-                    size="sm"
-                    onClick={() => void retryEastGateTexasPlates()}
-                    disabled={isRetryingEastGate || isSyncing || (texasPlateCorrection?.residentIds.length ?? 0) === 0}
-                    className="shrink-0"
-                    data-testid="btn-retry-east-gate-texas-plates"
-                  >
-                    <RefreshCw className={`mr-2 h-4 w-4 ${isRetryingEastGate ? "animate-spin" : ""}`} />
-                    {isRetryingEastGate ? "Starting…" : "Retry East Gate"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => void retryBothGatesTexasPlates()}
+                      disabled={isRetryingBothGates || isRetryingEastGate || isSyncing || (texasPlateCorrection?.residentIds.length ?? 0) === 0}
+                      data-testid="btn-retry-both-gates-texas-plates"
+                    >
+                      <RefreshCw className={`mr-2 h-4 w-4 ${isRetryingBothGates ? "animate-spin" : ""}`} />
+                      {isRetryingBothGates
+                        ? bothGateSite
+                          ? `Re-syncing ${bothGateSite.replace(/ NVR$/, "")}…`
+                          : "Starting…"
+                        : "Retry Both Gates"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void retryEastGateTexasPlates()}
+                      disabled={isRetryingEastGate || isRetryingBothGates || isSyncing || (texasPlateCorrection?.residentIds.length ?? 0) === 0}
+                      data-testid="btn-retry-east-gate-texas-plates"
+                    >
+                      <RefreshCw className={`mr-2 h-4 w-4 ${isRetryingEastGate ? "animate-spin" : ""}`} />
+                      {isRetryingEastGate ? "Starting…" : "Retry East Gate"}
+                    </Button>
+                  </div>
                 )}
               </div>
             </CardHeader>
@@ -893,18 +1000,14 @@ export default function SyncCenter() {
                 </div>
               ) : (
                 <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
-                  The malformed values are corrected. Use Retry East Gate to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate.
-                  {(() => {
-                    const eastGate = texasPlateCorrection?.sites.find((site) => {
-                      const key = `${site.siteName}${site.siteSlug}`.toLowerCase().replace(/[^a-z]/g, "");
-                      return key.includes("eastgate");
-                    });
-                    return eastGate ? (
-                      <div className="mt-2 font-medium text-foreground">
-                        East Gate: {eastGate.synced} synced · {eastGate.error} errors · {eastGate.pending + eastGate.notSynced} waiting
+                  The malformed values are corrected. Use Retry Both Gates to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate and West Gate.
+                  {texasPlateCorrection?.sites
+                    .filter((site) => site.siteSlug === "east-gate-nvr" || site.siteSlug === "west-gate-nvr")
+                    .map((site) => (
+                      <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
+                        {site.siteName.replace(/ NVR$/, "")}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
                       </div>
-                    ) : null;
-                  })()}
+                    ))}
                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground">

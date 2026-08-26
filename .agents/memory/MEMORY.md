@@ -1,1 +1,2 @@
 - [zod-coerce-boolean-bug](zod-coerce-boolean-bug.md) — zod.coerce.boolean() treats ALL non-empty strings (including "false") as true; use string enums for query params instead
+- [Targeted NVR resync sequencing](targeted-nvr-resync.md) — multi-site selected-resident retries must run one site at a time and wait for progress completion
