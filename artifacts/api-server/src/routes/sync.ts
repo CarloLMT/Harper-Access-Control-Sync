@@ -201,7 +201,7 @@ router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
           .where(
             and(
               isNull(residentsTable.archivedAt),
-              ne(residentsTable.residentType, "tenant"),
+              or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")),
               inArray(residentsTable.id, [...correctedResidentIds]),
             ),
           )
