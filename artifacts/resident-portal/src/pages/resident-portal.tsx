@@ -258,7 +258,7 @@ export default function ResidentPortal() {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Portal-Token": token },
         body: JSON.stringify({
-          licensePlate: vPlate.replace(/\s+/g, "").toUpperCase(),
+          licensePlate: vPlate.replace(/[\s-]+/g, "").toUpperCase(),
           state: vState || null,
           make: vMake || null,
           model: vModel || null,
@@ -588,8 +588,8 @@ export default function ResidentPortal() {
                     <p className="text-sm font-medium">New Vehicle</p>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="col-span-2">
-                        <Field id="vPlate" label="License Plate *" placeholder="ABC-1234"
-                          value={vPlate} onChange={(v) => setVPlate(v.replace(/\s+/g, "").toUpperCase())} disabled={vehicleSaving} />
+                        <Field id="vPlate" label="License Plate *" placeholder="ABC1234"
+                          value={vPlate} onChange={(v) => setVPlate(v.replace(/[\s-]+/g, "").toUpperCase())} disabled={vehicleSaving} />
                       </div>
                       <Field id="vState" label="State" placeholder="TX"
                         value={vState} onChange={setVState} disabled={vehicleSaving} />

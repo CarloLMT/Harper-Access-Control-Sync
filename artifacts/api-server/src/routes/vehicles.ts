@@ -12,7 +12,7 @@ import {
 import { logActivity } from "../lib/activity";
 import {
   normalizeVehiclePlate,
-  removeVehiclePlateWhitespace,
+  removeVehiclePlateFormatting,
 } from "../lib/vehicle-plate-normalization";
 
 const router: IRouter = Router();
@@ -58,13 +58,13 @@ async function findPlateSpacingCleanup() {
   const candidates = rows
     .map((row) => ({
       ...row,
-      correctedPlate: removeVehiclePlateWhitespace(row.licensePlate),
+      correctedPlate: removeVehiclePlateFormatting(row.licensePlate),
     }))
     .filter((row) => row.correctedPlate.length > 0 && row.correctedPlate !== row.licensePlate);
 
   const rowsByCompactPlate = new Map<string, typeof rows>();
   for (const row of rows) {
-    const compactPlate = removeVehiclePlateWhitespace(row.licensePlate).toUpperCase();
+    const compactPlate = removeVehiclePlateFormatting(row.licensePlate).toUpperCase();
     const group = rowsByCompactPlate.get(compactPlate) ?? [];
     group.push(row);
     rowsByCompactPlate.set(compactPlate, group);
@@ -165,8 +165,17 @@ router.post("/vehicles/texas-prefix-cleanup", async (req, res): Promise<void> =>
 router.get("/vehicles/plate-spacing-cleanup", async (_req, res): Promise<void> => {
   const cleanup = await findPlateSpacingCleanup();
   const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
+  const conflictingVehicleIds = new Set(
+    collisions.flatMap((collision) =>
+      collision.vehicles
+        .filter((vehicle) => candidates.some((candidate) => candidate.vehicleId === vehicle.vehicleId))
+        .map((vehicle) => vehicle.vehicleId),
+    ),
+  );
+  const safeCandidates = candidates.filter((candidate) => !conflictingVehicleIds.has(candidate.vehicleId));
   res.json({
     count: candidates.length,
+    safeCount: safeCandidates.length,
     collisionGroupCount: collisions.length,
     conflictingSpacedVehicleCount,
     vehicles: candidates.map((candidate) => ({
@@ -198,27 +207,37 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
 
   const cleanup = await findPlateSpacingCleanup();
   const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
-  if (collisions.length > 0) {
-    res.status(409).json({
-      error: `Resolve ${collisions.length} duplicate compact plate groups before removing spaces`,
+  const conflictingVehicleIds = new Set(
+    collisions.flatMap((collision) =>
+      collision.vehicles
+        .filter((vehicle) => candidates.some((candidate) => candidate.vehicleId === vehicle.vehicleId))
+        .map((vehicle) => vehicle.vehicleId),
+    ),
+  );
+  const safeCandidates = candidates.filter((candidate) => !conflictingVehicleIds.has(candidate.vehicleId));
+  if (candidates.length === 0) {
+    res.json({ corrected: 0, residentIds: [] });
+    return;
+  }
+  if (safeCandidates.length === 0) {
+    res.json({
+      corrected: 0,
+      skipped: candidates.length,
+      residentIds: [],
       collisionGroupCount: collisions.length,
       conflictingSpacedVehicleCount,
     });
     return;
   }
-  if (candidates.length === 0) {
-    res.json({ corrected: 0, residentIds: [] });
-    return;
-  }
 
   const residentIds = [...new Set(
-    candidates
+    safeCandidates
       .filter((candidate) => candidate.archivedAt === null && candidate.residentType !== "tenant")
       .map((candidate) => candidate.residentId),
   )];
 
   await db.transaction(async (tx) => {
-    for (const candidate of candidates) {
+    for (const candidate of safeCandidates) {
       await tx
         .update(vehiclesTable)
         .set({ licensePlate: candidate.correctedPlate })
@@ -234,24 +253,30 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
   });
 
   await Promise.all(
-    candidates.map((candidate) =>
+    safeCandidates.map((candidate) =>
       logActivity(
         "vehicle",
         candidate.vehicleId,
         candidate.correctedPlate,
         "updated",
         "success",
-        `Removed license plate spaces: ${candidate.licensePlate} → ${candidate.correctedPlate}`,
+        `Normalized license plate formatting: ${candidate.licensePlate} → ${candidate.correctedPlate}`,
         req.authUser?.displayName,
       ),
     ),
   );
 
   req.log.info(
-    { corrected: candidates.length, eligibleResidentCount: residentIds.length },
-    "License plate spaces removed",
+    { corrected: safeCandidates.length, skipped: candidates.length - safeCandidates.length, eligibleResidentCount: residentIds.length },
+    "License plate formatting normalized",
   );
-  res.json({ corrected: candidates.length, residentIds });
+  res.json({
+    corrected: safeCandidates.length,
+    skipped: candidates.length - safeCandidates.length,
+    residentIds,
+    collisionGroupCount: collisions.length,
+    conflictingSpacedVehicleCount,
+  });
 });
 
 router.get("/residents/:residentId/vehicles", async (req, res): Promise<void> => {

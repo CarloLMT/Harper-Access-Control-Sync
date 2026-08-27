@@ -505,10 +505,10 @@ export default function NewResident() {
                         <div>
                           <Label className="text-xs mb-1.5 block">License Plate <span className="text-destructive">*</span></Label>
                           <Input
-                            placeholder="ABC-1234"
+                            placeholder="ABC1234"
                             value={v.licensePlate}
                             className="uppercase"
-                            onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.replace(/\s+/g, "").toUpperCase())}
+                            onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.replace(/[\s-]+/g, "").toUpperCase())}
                           />
                         </div>
                         <div>

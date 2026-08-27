@@ -1,13 +1,13 @@
 /**
- * Removes whitespace from a license plate so UniFi LPR receives the compact
- * value emitted by the camera. Also converts a Texas state prefix mistakenly
- * included in the plate field.
+ * Removes whitespace and hyphens from a license plate so UniFi LPR receives
+ * the compact value emitted by the camera. Also converts a Texas state prefix
+ * mistakenly included in the plate field.
  *
  * Only a delimited prefix is recognized. A valid plate such as "TXC8487" is
  * intentionally left unchanged; "TX-C8487" and "TX C8487" are normalized.
  */
-export function removeVehiclePlateWhitespace(rawLicensePlate: string): string {
-  return rawLicensePlate.replace(/\s+/g, "");
+export function removeVehiclePlateFormatting(rawLicensePlate: string): string {
+  return rawLicensePlate.replace(/[\s-]+/g, "");
 }
 
 export function normalizeVehiclePlate(
@@ -18,7 +18,7 @@ export function normalizeVehiclePlate(
   const plateWithoutTexasPrefix = texasPrefix?.[1]?.trim() || upperPlate;
 
   return {
-    licensePlate: removeVehiclePlateWhitespace(plateWithoutTexasPrefix),
+    licensePlate: removeVehiclePlateFormatting(plateWithoutTexasPrefix),
     normalizedTexasPrefix: Boolean(texasPrefix?.[1]?.trim()),
   };
 }

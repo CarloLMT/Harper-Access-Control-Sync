@@ -269,7 +269,7 @@ router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
 });
 
 router.get("/sync/plate-spacing-correction", async (_req, res): Promise<void> => {
-  res.json(await getPlateCorrectionStatus("Removed license plate spaces:%"));
+  res.json(await getPlateCorrectionStatus("Normalized license plate formatting:%"));
 });
 
 // ─── GET /sync/residents/progress — poll live job state ──────────────────────

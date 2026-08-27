@@ -482,6 +482,7 @@ interface BulkSyncProgress {
 
 interface TexasPlateCleanupPreview {
   count: number;
+  safeCount?: number;
   collisionGroupCount?: number;
   conflictingSpacedVehicleCount?: number;
   vehicles: Array<{
@@ -724,26 +725,20 @@ export default function SyncCenter() {
   const fixPlateSpaces = async () => {
     const count = plateSpacingCleanup?.count ?? 0;
     const collisionGroupCount = plateSpacingCleanup?.collisionGroupCount ?? 0;
+    const conflictingSpacedVehicleCount = plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0;
+    const safeCount = plateSpacingCleanup?.safeCount ?? Math.max(0, count - conflictingSpacedVehicleCount);
     let residentIds = plateSpacingCorrection?.residentIds ?? [];
     let corrected = 0;
 
-    if (count > 0) {
-      if (collisionGroupCount > 0) {
-        toast({
-          title: "Duplicate plates must be reviewed first",
-          description: `${collisionGroupCount} compact plate values are assigned to more than one vehicle.`,
-          variant: "destructive",
-        });
-        return;
-      }
+    if (safeCount > 0) {
       if (!window.confirm(
-        `Remove all spaces from ${count} stored license plate values and re-sync the affected residents across every active UniFi site? The vehicle state field will not be changed.`,
+        `Remove spaces and hyphens from ${safeCount} non-conflicting stored license plate values and re-sync the affected residents across every active UniFi site? ${conflictingSpacedVehicleCount > 0 ? `${conflictingSpacedVehicleCount} duplicate records will be left unchanged.` : ""} The vehicle state field will not be changed.`,
       )) {
         return;
       }
-    } else {
+    } else if (count === 0) {
       if (residentIds.length === 0) {
-        toast({ title: "No plate spacing corrections need to be synced" });
+        toast({ title: "No plate formatting corrections need to be synced" });
         return;
       }
       if (!window.confirm(
@@ -755,19 +750,25 @@ export default function SyncCenter() {
 
     setIsFixingPlateSpaces(true);
     try {
-      if (count > 0) {
+      if (safeCount > 0) {
         const cleanupRes = await fetch("/api/vehicles/plate-spacing-cleanup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ apply: true }),
         });
-        const cleanup = await cleanupRes.json() as { corrected?: number; residentIds?: number[]; error?: string };
+        const cleanup = await cleanupRes.json() as { corrected?: number; skipped?: number; residentIds?: number[]; error?: string };
         if (!cleanupRes.ok) {
           toast({ title: cleanup.error ?? "Could not remove license plate spaces", variant: "destructive" });
           return;
         }
         corrected = cleanup.corrected ?? 0;
         residentIds = cleanup.residentIds ?? [];
+        if ((cleanup.skipped ?? 0) > 0) {
+          toast({
+            title: `${corrected} plate values normalized`,
+            description: `${cleanup.skipped} duplicate plate records were left unchanged for review.`,
+          });
+        }
       }
 
       if (residentIds.length === 0) {
@@ -800,7 +801,7 @@ export default function SyncCenter() {
         description: `Re-syncing ${residentIds.length} affected residents across every active UniFi site.`,
       });
     } catch {
-      toast({ title: "Could not normalize license plate spacing", variant: "destructive" });
+      toast({ title: "Could not normalize license plate formatting", variant: "destructive" });
     } finally {
       setIsFixingPlateSpaces(false);
       queryClient.invalidateQueries({ queryKey: ["plate-spacing-cleanup-preview"] });
@@ -1058,26 +1059,31 @@ export default function SyncCenter() {
                   </CardTitle>
                   <CardDescription className="mt-1.5">
                     {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
-                      ? `${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} spaced plate records overlap ${plateSpacingCleanup?.collisionGroupCount ?? 0} duplicate compact plate values. Cleanup is blocked until they are reviewed.`
+                      ? `${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} plate records would create duplicates after formatting. ${plateSpacingCleanup?.safeCount ?? 0} non-conflicting records can be fixed now; duplicate records will be left unchanged.`
                       : (plateSpacingCleanup?.count ?? 0) > 0
-                        ? `${plateSpacingCleanup?.count} stored license plate values contain spaces that can prevent camera matching.`
+                        ? `${plateSpacingCleanup?.count} stored license plate values contain spaces or hyphens that can prevent camera matching.`
                       : `${plateSpacingCorrection?.correctedVehicleCount ?? 0} plate values were normalized across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
                   </CardDescription>
                 </div>
                 <Button
                   size="sm"
                   onClick={() => void fixPlateSpaces()}
-                  disabled={isFixingPlateSpaces || isSyncing || (plateSpacingCleanup?.collisionGroupCount ?? 0) > 0}
+                  disabled={
+                    isFixingPlateSpaces ||
+                    isSyncing ||
+                    ((plateSpacingCleanup?.count ?? 0) > 0 &&
+                      (plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))) === 0)
+                  }
                   className="shrink-0"
                   data-testid="btn-fix-plate-spaces"
                 >
                   <RefreshCw className={`mr-2 h-4 w-4 ${isFixingPlateSpaces ? "animate-spin" : ""}`} />
                   {isFixingPlateSpaces
                     ? "Starting…"
+                    : (plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))) > 0
+                      ? `Fix Plates & Re-sync ${plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))}`
                     : (plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
-                      ? `Review ${plateSpacingCleanup?.collisionGroupCount} Duplicate Groups`
-                    : (plateSpacingCleanup?.count ?? 0) > 0
-                      ? `Remove Spaces & Re-sync ${plateSpacingCleanup?.count}`
+                      ? "All Remaining Plates Are Duplicates"
                       : "Retry All Sites"}
                 </Button>
               </div>
@@ -1101,7 +1107,7 @@ export default function SyncCenter() {
                     </div>
                   )}
                   <div className="px-3 py-2 text-xs font-medium text-destructive">
-                    Search each compact plate in Residents and remove the incorrect duplicate vehicle assignment before running cleanup.
+                    Search each compact plate in Residents and remove the incorrect duplicate vehicle assignment. Those duplicate records will remain unchanged until reviewed.
                   </div>
                 </div>
               ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (
@@ -1133,7 +1139,7 @@ export default function SyncCenter() {
                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground">
-                All whitespace is removed from plate values. Vehicle state values and hyphens are left unchanged.
+                Spaces and hyphens are removed from plate values. Vehicle state values are left unchanged. Duplicate results are skipped.
               </p>
             </CardContent>
           </Card>
