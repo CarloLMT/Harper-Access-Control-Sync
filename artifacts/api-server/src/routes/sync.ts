@@ -169,13 +169,7 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
   });
 });
 
-// ─── GET /sync/texas-plate-correction — completed cleanup recovery status ────
-//
-// The original cleanup preview is intentionally empty after all malformed
-// values are corrected. Keep the affected resident set recoverable from the
-// audit trail so staff can retry a site that was unavailable during cleanup.
-
-router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
+async function getPlateCorrectionStatus(messagePattern: string) {
   const correctionRows = await db
     .select({
       vehicleId: activityLogsTable.entityId,
@@ -187,7 +181,7 @@ router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
       and(
         eq(activityLogsTable.entityType, "vehicle"),
         eq(activityLogsTable.action, "updated"),
-        like(activityLogsTable.message, "Corrected Texas state prefix:%"),
+        like(activityLogsTable.message, messagePattern),
       ),
     );
 
@@ -258,12 +252,24 @@ router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
     }),
   );
 
-  res.json({
+  return {
     correctedVehicleCount: correctedVehicleIds.size,
     affectedResidentCount: eligibleResidentIds.length,
     residentIds: eligibleResidentIds,
     sites: siteStatuses,
-  });
+  };
+}
+
+// The original cleanup previews are intentionally empty after stored values are
+// corrected. Keep affected resident sets recoverable from the audit trail so
+// staff can retry any UniFi site that was unavailable during the first sync.
+
+router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
+  res.json(await getPlateCorrectionStatus("Corrected Texas state prefix:%"));
+});
+
+router.get("/sync/plate-spacing-correction", async (_req, res): Promise<void> => {
+  res.json(await getPlateCorrectionStatus("Removed license plate spaces:%"));
 });
 
 // ─── GET /sync/residents/progress — poll live job state ──────────────────────

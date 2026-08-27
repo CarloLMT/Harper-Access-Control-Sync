@@ -258,7 +258,7 @@ export default function AccessRegistration() {
                         <Label htmlFor={`vPlate${i}`}>License Plate</Label>
                         <Input id={`vPlate${i}`} placeholder="ABC-1234" value={v.licensePlate}
                           className="uppercase"
-                          onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())} disabled={submitting} />
+                          onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.replace(/\s+/g, "").toUpperCase())} disabled={submitting} />
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor={`vRfid${i}`}>Toll Tag / EZ-Tag #</Label>

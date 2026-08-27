@@ -32,6 +32,7 @@ import {
   Activity,
   Square,
   WandSparkles,
+  ScanLine,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -521,6 +522,7 @@ export default function SyncCenter() {
   const [isForce, setIsForce] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
+  const [isFixingPlateSpaces, setIsFixingPlateSpaces] = useState(false);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
   const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
   const [bothGateSite, setBothGateSite] = useState<string | null>(null);
@@ -540,6 +542,26 @@ export default function SyncCenter() {
     queryFn: async () => {
       const res = await fetch("/api/sync/texas-plate-correction");
       if (!res.ok) throw new Error("Failed to load Texas plate correction status");
+      return res.json() as Promise<TexasPlateCorrectionStatus>;
+    },
+    staleTime: 30_000,
+  });
+
+  const { data: plateSpacingCleanup, isLoading: isPlateSpacingCleanupLoading } = useQuery<TexasPlateCleanupPreview>({
+    queryKey: ["plate-spacing-cleanup-preview"],
+    queryFn: async () => {
+      const res = await fetch("/api/vehicles/plate-spacing-cleanup");
+      if (!res.ok) throw new Error("Failed to load plate spacing cleanup preview");
+      return res.json() as Promise<TexasPlateCleanupPreview>;
+    },
+    staleTime: 30_000,
+  });
+
+  const { data: plateSpacingCorrection, isLoading: isPlateSpacingCorrectionLoading } = useQuery<TexasPlateCorrectionStatus>({
+    queryKey: ["plate-spacing-correction-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/sync/plate-spacing-correction");
+      if (!res.ok) throw new Error("Failed to load plate spacing correction status");
       return res.json() as Promise<TexasPlateCorrectionStatus>;
     },
     staleTime: 30_000,
@@ -682,6 +704,86 @@ export default function SyncCenter() {
     } finally {
       setIsFixingTexasPlates(false);
       queryClient.invalidateQueries({ queryKey: ["texas-plate-cleanup-preview"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    }
+  };
+
+  const fixPlateSpaces = async () => {
+    const count = plateSpacingCleanup?.count ?? 0;
+    let residentIds = plateSpacingCorrection?.residentIds ?? [];
+    let corrected = 0;
+
+    if (count > 0) {
+      if (!window.confirm(
+        `Remove all spaces from ${count} stored license plate values and re-sync the affected residents across every active UniFi site? The vehicle state field will not be changed.`,
+      )) {
+        return;
+      }
+    } else {
+      if (residentIds.length === 0) {
+        toast({ title: "No plate spacing corrections need to be synced" });
+        return;
+      }
+      if (!window.confirm(
+        `Re-sync ${residentIds.length} residents whose plate spaces were removed across every active UniFi site?`,
+      )) {
+        return;
+      }
+    }
+
+    setIsFixingPlateSpaces(true);
+    try {
+      if (count > 0) {
+        const cleanupRes = await fetch("/api/vehicles/plate-spacing-cleanup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apply: true }),
+        });
+        const cleanup = await cleanupRes.json() as { corrected?: number; residentIds?: number[]; error?: string };
+        if (!cleanupRes.ok) {
+          toast({ title: cleanup.error ?? "Could not remove license plate spaces", variant: "destructive" });
+          return;
+        }
+        corrected = cleanup.corrected ?? 0;
+        residentIds = cleanup.residentIds ?? [];
+      }
+
+      if (residentIds.length === 0) {
+        toast({
+          title: `${corrected} plate values normalized`,
+          description: "No eligible active residents were available to re-sync automatically.",
+        });
+        return;
+      }
+
+      const syncRes = await fetch("/api/sync/residents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds }),
+      });
+      const sync = await syncRes.json() as BulkSyncProgress & { error?: string };
+      if (!syncRes.ok) {
+        toast({
+          title: corrected > 0 ? `${corrected} plate values normalized` : "Plate values are already normalized",
+          description: sync.error ?? "Residents were marked pending; retry when no other sync is running.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setIsForce(false);
+      setJobActive(true);
+      toast({
+        title: corrected > 0 ? `${corrected} plate values normalized` : "Plate re-sync started",
+        description: `Re-syncing ${residentIds.length} affected residents across every active UniFi site.`,
+      });
+    } catch {
+      toast({ title: "Could not normalize license plate spacing", variant: "destructive" });
+    } finally {
+      setIsFixingPlateSpaces(false);
+      queryClient.invalidateQueries({ queryKey: ["plate-spacing-cleanup-preview"] });
+      queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
     }
@@ -922,6 +1024,74 @@ export default function SyncCenter() {
             )}
           </div>
         </div>
+
+        {!isPlateSpacingCleanupLoading && !isPlateSpacingCorrectionLoading &&
+          ((plateSpacingCleanup?.count ?? 0) > 0 || (plateSpacingCorrection?.correctedVehicleCount ?? 0) > 0) && (
+          <Card className="border-blue-400/70 bg-blue-50/50 dark:bg-blue-950/15">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <ScanLine className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    LPR plate spacing
+                  </CardTitle>
+                  <CardDescription className="mt-1.5">
+                    {(plateSpacingCleanup?.count ?? 0) > 0
+                      ? `${plateSpacingCleanup?.count} stored license plate values contain spaces that can prevent camera matching.`
+                      : `${plateSpacingCorrection?.correctedVehicleCount ?? 0} plate values were normalized across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => void fixPlateSpaces()}
+                  disabled={isFixingPlateSpaces || isSyncing}
+                  className="shrink-0"
+                  data-testid="btn-fix-plate-spaces"
+                >
+                  <RefreshCw className={`mr-2 h-4 w-4 ${isFixingPlateSpaces ? "animate-spin" : ""}`} />
+                  {isFixingPlateSpaces
+                    ? "Starting…"
+                    : (plateSpacingCleanup?.count ?? 0) > 0
+                      ? `Remove Spaces & Re-sync ${plateSpacingCleanup?.count}`
+                      : "Retry All Sites"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {(plateSpacingCleanup?.count ?? 0) > 0 ? (
+                <div className="rounded-md border bg-background/80 divide-y">
+                  {plateSpacingCleanup?.vehicles.slice(0, 6).map((vehicle) => (
+                    <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
+                      <span className="shrink-0 font-mono">
+                        <span className="text-destructive line-through">{vehicle.originalPlate}</span>
+                        <span className="mx-2 text-muted-foreground">→</span>
+                        <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
+                      </span>
+                    </div>
+                  ))}
+                  {(plateSpacingCleanup?.count ?? 0) > 6 && (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">
+                      Plus {(plateSpacingCleanup?.count ?? 0) - 6} more affected vehicle records.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
+                  Spaces have been removed. Retry All Sites sends the corrected residents and their complete vehicle lists to every active UniFi site.
+                  {plateSpacingCorrection?.sites.map((site) => (
+                    <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
+                      {site.siteName}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-3 text-xs text-muted-foreground">
+                All whitespace is removed from plate values. Vehicle state values and hyphens are left unchanged.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {!isTexasPlateCleanupLoading && !isTexasPlateCorrectionLoading &&
           ((texasPlateCleanup?.count ?? 0) > 0 || (texasPlateCorrection?.correctedVehicleCount ?? 0) > 0) && (

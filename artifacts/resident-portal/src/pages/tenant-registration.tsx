@@ -581,7 +581,7 @@ export default function TenantRegistration() {
                         <Label htmlFor={`vPlate${i}`}>License Plate</Label>
                         <Input id={`vPlate${i}`} placeholder="ABC-1234" value={v.licensePlate}
                           className="uppercase h-9"
-                          onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())}
+                          onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.replace(/\s+/g, "").toUpperCase())}
                           disabled={infoSubmitting} />
                       </div>
                       <div className="space-y-1.5">

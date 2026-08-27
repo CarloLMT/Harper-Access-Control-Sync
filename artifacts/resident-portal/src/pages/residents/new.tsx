@@ -508,7 +508,7 @@ export default function NewResident() {
                             placeholder="ABC-1234"
                             value={v.licensePlate}
                             className="uppercase"
-                            onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.toUpperCase())}
+                            onChange={(e) => updateVehicle(i, "licensePlate", e.target.value.replace(/\s+/g, "").toUpperCase())}
                           />
                         </div>
                         <div>

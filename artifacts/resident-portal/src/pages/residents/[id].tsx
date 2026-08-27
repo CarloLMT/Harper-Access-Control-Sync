@@ -157,7 +157,7 @@ export default function ResidentDetail() {
       await createVehicle.mutateAsync({
         residentId: id,
         data: {
-          licensePlate: (fd.get("licensePlate") as string).toUpperCase(),
+          licensePlate: (fd.get("licensePlate") as string).replace(/\s+/g, "").toUpperCase(),
           make: fd.get("make") as string,
           model: fd.get("model") as string,
           color: fd.get("color") as string,
@@ -239,7 +239,7 @@ export default function ResidentDetail() {
       await updateVehicle.mutateAsync({
         id: editingVehicle.id,
         data: {
-          licensePlate: (fd.get("licensePlate") as string).toUpperCase(),
+          licensePlate: (fd.get("licensePlate") as string).replace(/\s+/g, "").toUpperCase(),
           make: fd.get("make") as string,
           model: fd.get("model") as string,
           color: fd.get("color") as string,
@@ -723,7 +723,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label>License Plate</Label>
-                            <Input name="licensePlate" required placeholder="ABC-1234" className="uppercase" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
+                            <Input name="licensePlate" required placeholder="ABC-1234" className="uppercase" onChange={(e) => { e.target.value = e.target.value.replace(/\s+/g, "").toUpperCase(); }} />
                           </div>
                           <div className="space-y-2">
                             <Label>State</Label>
@@ -794,7 +794,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label>License Plate</Label>
-                          <Input name="licensePlate" required defaultValue={editingVehicle?.licensePlate ?? ""} className="uppercase" onChange={(e) => { e.target.value = e.target.value.toUpperCase(); }} />
+                          <Input name="licensePlate" required defaultValue={editingVehicle?.licensePlate ?? ""} className="uppercase" onChange={(e) => { e.target.value = e.target.value.replace(/\s+/g, "").toUpperCase(); }} />
                         </div>
                         <div className="space-y-2">
                           <Label>State</Label>
