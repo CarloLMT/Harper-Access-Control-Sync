@@ -476,15 +476,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]> {
-      try {
-        const result = await req<{ data: UnifiPolicy[] }>(
-          "GET",
-          `${ACCESS_API}/users/${unifiUserId}/access_policies`,
-        );
-        return result.data ?? [];
-      } catch {
-        return [];
-      }
+      const result = await req<{ data: UnifiPolicy[] }>(
+        "GET",
+        `${ACCESS_API}/users/${unifiUserId}/access_policies`,
+      );
+      return result.data ?? [];
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {

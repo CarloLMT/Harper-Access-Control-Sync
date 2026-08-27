@@ -80,6 +80,141 @@ async function upsertAccountRow(
 type SiteRow = typeof unifiSitesTable.$inferSelect;
 type ResidentRow = typeof residentsTable.$inferSelect;
 
+const POLICY_SYNC_ATTEMPTS = 3;
+const POLICY_RETRY_DELAY_MS = 750;
+
+function isRetryablePolicyHttpError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /→ (408|429|5\d\d):/i.test(message);
+}
+
+async function retryPolicyHttpOperation<T>(
+  operationName: string,
+  operation: () => Promise<T>,
+  siteSlug: string,
+  log: Logger,
+): Promise<T> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= POLICY_SYNC_ATTEMPTS; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (attempt < POLICY_SYNC_ATTEMPTS && isRetryablePolicyHttpError(err)) {
+        log.warn(
+          { site: siteSlug, operation: operationName, attempt, err },
+          "Access policy operation failed — retrying",
+        );
+        await new Promise((resolve) => setTimeout(resolve, POLICY_RETRY_DELAY_MS * attempt));
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(`${operationName} failed after ${POLICY_SYNC_ATTEMPTS} attempts`);
+}
+
+async function syncAndVerifyAccessPolicies(
+  client: ReturnType<typeof createSiteClient>,
+  unifiUserId: string,
+  site: SiteRow,
+  policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
+  log: Logger,
+): Promise<void> {
+  if (policyRows.length === 0) {
+    throw new Error("No access policies are assigned locally");
+  }
+
+  const sitePolicies = await retryPolicyHttpOperation(
+    "fetch site access policies",
+    () => client.fetchPolicies(),
+    site.slug,
+    log,
+  );
+  const sitePolicyByName = new Map(
+    sitePolicies.map((policy) => [policy.name.trim().toLowerCase(), policy]),
+  );
+  const matchingPolicies = [
+    ...new Map(
+      policyRows
+        .map((row) => {
+          const policy = sitePolicyByName.get(row.policy.name.trim().toLowerCase());
+          return policy ? [policy.id, policy] as const : null;
+        })
+        .filter((entry): entry is readonly [string, { id: string; name: string }] => entry !== null),
+    ).values(),
+  ];
+
+  if (matchingPolicies.length === 0) {
+    const assignedNames = policyRows.map((row) => row.policy.name).join(", ");
+    throw new Error(
+      `No locally assigned access policy matched a policy on ${site.name}. Assigned locally: ${assignedNames}`,
+    );
+  }
+
+  const expectedPolicyIds = matchingPolicies.map((policy) => policy.id);
+  await retryPolicyHttpOperation(
+    "assign access policies",
+    () => client.assignPoliciesToUser(unifiUserId, expectedPolicyIds),
+    site.slug,
+    log,
+  );
+
+  let missingPolicies = matchingPolicies;
+  for (let attempt = 1; attempt <= POLICY_SYNC_ATTEMPTS; attempt++) {
+    let assignedPolicies;
+    try {
+      assignedPolicies = await client.getUserAccessPolicies(unifiUserId);
+    } catch (err) {
+      if (attempt < POLICY_SYNC_ATTEMPTS && isRetryablePolicyHttpError(err)) {
+        log.warn(
+          { site: site.slug, operation: "verify assigned access policies", attempt, err },
+          "Access policy verification failed — retrying",
+        );
+        await new Promise((resolve) => setTimeout(resolve, POLICY_RETRY_DELAY_MS * attempt));
+        continue;
+      }
+      throw err;
+    }
+    const assignedPolicyIds = new Set(assignedPolicies.map((policy) => policy.id).filter(Boolean));
+    const assignedPolicyNames = new Set(
+      assignedPolicies.map((policy) => policy.name.trim().toLowerCase()).filter(Boolean),
+    );
+    missingPolicies = matchingPolicies.filter(
+      (policy) => !assignedPolicyIds.has(policy.id) && !assignedPolicyNames.has(policy.name.trim().toLowerCase()),
+    );
+
+    if (missingPolicies.length === 0) break;
+    if (attempt < POLICY_SYNC_ATTEMPTS) {
+      log.warn(
+        {
+          site: site.slug,
+          unifiUserId,
+          attempt,
+          missingPolicyIds: missingPolicies.map((policy) => policy.id),
+        },
+        "Access policy assignment not visible yet — retrying verification",
+      );
+      await new Promise((resolve) => setTimeout(resolve, POLICY_RETRY_DELAY_MS * attempt));
+    }
+  }
+
+  if (missingPolicies.length > 0) {
+    throw new Error(
+      `UniFi did not confirm access policies: ${missingPolicies.map((policy) => policy.name).join(", ")}`,
+    );
+  }
+
+  log.info(
+    { site: site.slug, unifiUserId, policyIds: expectedPolicyIds },
+    "Access policies assigned and verified",
+  );
+}
+
 async function syncResidentToSite(
   resident: ResidentRow,
   site: SiteRow,
@@ -132,8 +267,7 @@ async function syncResidentToSite(
       role: resident.role,
     });
 
-    const syncedAt = new Date();
-    await upsertAccountRow(resident.id, site.id, unifiUserId, "synced", null, syncedAt);
+    await upsertAccountRow(resident.id, site.id, unifiUserId, "pending", null);
 
     const warnings: string[] = [];
 
@@ -203,40 +337,23 @@ async function syncResidentToSite(
       }
     }
 
-    // Resolve policy IDs for this specific site by name only.
-    // Each NVR has its own set of policy UUIDs — the stored unifiPolicyId belongs to
-    // whichever site it was first synced from and must NOT be sent to other sites.
-    // If a policy name isn't found on this site it is simply skipped (it may be
-    // site-specific, e.g. "Residents Access - Palmetto" won't exist on Pool Barn).
-    let sitePolicies: { id: string; name: string }[] = [];
     try {
-      sitePolicies = await client.fetchPolicies();
+      await syncAndVerifyAccessPolicies(client, unifiUserId, site, policyRows, log);
     } catch (err) {
-      log.warn({ site: site.slug, err }, "Could not fetch site policies for ID resolution (non-fatal)");
-    }
-    const sitePolicyByName = new Map(sitePolicies.map((p) => [p.name.trim().toLowerCase(), p.id]));
-
-    const policyIds = [
-      ...new Set(
-        policyRows
-          .map((r) => sitePolicyByName.get(r.policy.name?.trim().toLowerCase() ?? "") ?? null)
-          .filter((id): id is string => !!id),
-      ),
-    ];
-
-    if (policyIds.length > 0) {
-      log.info({ site: site.slug, unifiUserId, policyIds }, "Assigning access policies to site");
-      try {
-        await client.assignPoliciesToUser(unifiUserId, policyIds);
-      } catch (err) {
-        warnings.push(`Policies: ${err instanceof Error ? err.message : String(err)}`);
-        log.warn({ site: site.slug, unifiUserId, err }, "Policy sync failed (non-fatal)");
-      }
-
-      // Endpoint (Access app) invites are currently disabled.
-      // Re-enable by restoring the sendEndpointInvite call here.
+      const policyError = `Access policy sync failed: ${err instanceof Error ? err.message : String(err)}`;
+      await upsertAccountRow(resident.id, site.id, unifiUserId, "error", policyError);
+      log.error({ site: site.slug, unifiUserId, err }, "Required access policy sync failed");
+      return {
+        siteId: site.id,
+        siteName: site.name,
+        siteSlug: site.slug,
+        success: false,
+        unifiUserId,
+        message: policyError,
+      };
     }
 
+    await upsertAccountRow(resident.id, site.id, unifiUserId, "synced", null, new Date());
     log.info({ site: site.slug, unifiUserId }, "Site sync complete");
     return {
       siteId: site.id,
@@ -257,13 +374,14 @@ async function syncResidentToSite(
       return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: msg };
     }
 
-    // "Already exists in UniFi" means the account is there — we just can't retrieve
-    // the ID (name/email mismatch in our DB). Count it as synced so the resident
-    // doesn't show as an error and block bulk-sync retries.
+    // Without the UniFi user ID, required access policies cannot be assigned or
+    // verified. Keep this visible as an error so staff can retry after resolving
+    // the account lookup mismatch.
     if (siteErr === "Already exists in UniFi") {
-      await upsertAccountRow(resident.id, site.id, null, "synced", null, new Date());
-      log.info({ site: site.slug }, "Already exists in UniFi — marking site as synced");
-      return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: true, unifiUserId: null, message: "Already exists in UniFi" };
+      const msg = "UniFi account already exists, but its user ID could not be found; access policy was not verified";
+      await upsertAccountRow(resident.id, site.id, null, "error", msg);
+      log.error({ site: site.slug }, "Existing UniFi account has no usable ID for policy verification");
+      return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: msg };
     }
 
     await upsertAccountRow(resident.id, site.id, null, "error", siteErr);
@@ -384,21 +502,32 @@ export async function syncResidentFull(
   }
 
   const successes = siteResults.filter((r) => r.success);
-  const atLeastOneSuccess = successes.length > 0;
   const primaryUnifiUserId = successes[0]?.unifiUserId ?? null;
   const syncedAt = new Date();
   const failWarnings = siteResults.filter((r) => !r.success).map((r) => `${r.siteName}: ${r.message}`);
-  const overallError = failWarnings.length > 0 ? failWarnings.join("; ") : null;
+  const allTargetSitesSynced = siteResults.length === targetSites.length && siteResults.every((result) => result.success);
 
-  // Determine overall status by consulting ALL per-site rows, not just this run's results.
-  // A resident keeps "synced" as long as at least one site row is synced — even if another
-  // site errored this run. Only downgrade to "error" when no site has a working account.
+  // A successful targeted retry must not hide a missing policy on another active
+  // site. The operation result reflects its targets; the resident's global status
+  // reflects every active site.
   const allPerSiteRows = await db
-    .select({ syncStatus: residentUnifiAccountsTable.syncStatus })
+    .select({
+      siteId: residentUnifiAccountsTable.siteId,
+      syncStatus: residentUnifiAccountsTable.syncStatus,
+      syncError: residentUnifiAccountsTable.syncError,
+    })
     .from(residentUnifiAccountsTable)
     .where(eq(residentUnifiAccountsTable.residentId, residentId));
-  const anySiteSynced = allPerSiteRows.some((r) => r.syncStatus === "synced");
-  const overallStatus = anySiteSynced ? "synced" : "error";
+  const allActiveSitesSynced = allActiveSites.every((site) =>
+    allPerSiteRows.some((row) => row.siteId === site.id && row.syncStatus === "synced"),
+  );
+  const activeSiteFailures = allActiveSites.flatMap((site) => {
+    const row = allPerSiteRows.find((account) => account.siteId === site.id);
+    if (row?.syncStatus === "synced") return [];
+    return [`${site.name}: ${row?.syncError ?? "Not synced"}`];
+  });
+  const overallStatus = allActiveSitesSynced ? "synced" : "error";
+  const overallError = activeSiteFailures.length > 0 ? activeSiteFailures.join("; ") : null;
 
   await db
     .update(residentsTable)
@@ -407,7 +536,7 @@ export async function syncResidentFull(
       unifiUserId: primaryUnifiUserId ?? resident.unifiUserId,
       syncError: overallError,
       syncedAt,
-      hasPendingChanges: false,
+      hasPendingChanges: !allActiveSitesSynced,
     })
     .where(eq(residentsTable.id, residentId));
 
@@ -415,13 +544,13 @@ export async function syncResidentFull(
     "resident",
     residentId,
     `${resident.firstName} ${resident.lastName}`,
-    atLeastOneSuccess ? "synced" : "sync_failed",
-    atLeastOneSuccess ? "success" : "error",
+    allTargetSitesSynced ? "synced" : "sync_failed",
+    allTargetSitesSynced ? "success" : "error",
     overallError ?? undefined,
   );
 
   return {
-    success: atLeastOneSuccess,
+    success: allTargetSitesSynced,
     residentId,
     unifiUserId: primaryUnifiUserId,
     message:
