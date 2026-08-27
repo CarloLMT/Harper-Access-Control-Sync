@@ -39,7 +39,7 @@ async function findTexasPrefixCandidates() {
     .filter((row) => row.normalized.normalizedTexasPrefix);
 }
 
-async function findPlateSpacingCandidates() {
+async function findPlateSpacingCleanup() {
   const rows = await db
     .select({
       vehicleId: vehiclesTable.id,
@@ -49,16 +49,47 @@ async function findPlateSpacingCandidates() {
       residentType: residentsTable.residentType,
       archivedAt: residentsTable.archivedAt,
       licensePlate: vehiclesTable.licensePlate,
+      address: residentsTable.address,
+      unitNumber: residentsTable.unitNumber,
     })
     .from(vehiclesTable)
     .innerJoin(residentsTable, eq(vehiclesTable.residentId, residentsTable.id));
 
-  return rows
+  const candidates = rows
     .map((row) => ({
       ...row,
       correctedPlate: removeVehiclePlateWhitespace(row.licensePlate),
     }))
     .filter((row) => row.correctedPlate.length > 0 && row.correctedPlate !== row.licensePlate);
+
+  const rowsByCompactPlate = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const compactPlate = removeVehiclePlateWhitespace(row.licensePlate).toUpperCase();
+    const group = rowsByCompactPlate.get(compactPlate) ?? [];
+    group.push(row);
+    rowsByCompactPlate.set(compactPlate, group);
+  }
+
+  const candidateIds = new Set(candidates.map((candidate) => candidate.vehicleId));
+  const collisions = [...rowsByCompactPlate.entries()]
+    .filter(([, group]) => group.length > 1 && group.some((row) => candidateIds.has(row.vehicleId)))
+    .map(([compactPlate, group]) => ({
+      compactPlate,
+      vehicles: group,
+    }));
+  const conflictingSpacedVehicleIds = new Set(
+    collisions.flatMap((collision) =>
+      collision.vehicles
+        .filter((vehicle) => candidateIds.has(vehicle.vehicleId))
+        .map((vehicle) => vehicle.vehicleId),
+    ),
+  );
+
+  return {
+    candidates,
+    collisions,
+    conflictingSpacedVehicleCount: conflictingSpacedVehicleIds.size,
+  };
 }
 
 router.get("/vehicles/texas-prefix-cleanup", async (_req, res): Promise<void> => {
@@ -132,9 +163,12 @@ router.post("/vehicles/texas-prefix-cleanup", async (req, res): Promise<void> =>
 });
 
 router.get("/vehicles/plate-spacing-cleanup", async (_req, res): Promise<void> => {
-  const candidates = await findPlateSpacingCandidates();
+  const cleanup = await findPlateSpacingCleanup();
+  const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
   res.json({
     count: candidates.length,
+    collisionGroupCount: collisions.length,
+    conflictingSpacedVehicleCount,
     vehicles: candidates.map((candidate) => ({
       vehicleId: candidate.vehicleId,
       residentId: candidate.residentId,
@@ -142,6 +176,16 @@ router.get("/vehicles/plate-spacing-cleanup", async (_req, res): Promise<void> =
       originalPlate: candidate.licensePlate,
       correctedPlate: candidate.correctedPlate,
       canSync: candidate.archivedAt === null && candidate.residentType !== "tenant",
+    })),
+    collisions: collisions.map((collision) => ({
+      compactPlate: collision.compactPlate,
+      vehicles: collision.vehicles.map((vehicle) => ({
+        vehicleId: vehicle.vehicleId,
+        residentId: vehicle.residentId,
+        residentName: `${vehicle.firstName} ${vehicle.lastName}`,
+        storedPlate: vehicle.licensePlate,
+        address: vehicle.address || vehicle.unitNumber || null,
+      })),
     })),
   });
 });
@@ -152,7 +196,16 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
     return;
   }
 
-  const candidates = await findPlateSpacingCandidates();
+  const cleanup = await findPlateSpacingCleanup();
+  const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
+  if (collisions.length > 0) {
+    res.status(409).json({
+      error: `Resolve ${collisions.length} duplicate compact plate groups before removing spaces`,
+      collisionGroupCount: collisions.length,
+      conflictingSpacedVehicleCount,
+    });
+    return;
+  }
   if (candidates.length === 0) {
     res.json({ corrected: 0, residentIds: [] });
     return;

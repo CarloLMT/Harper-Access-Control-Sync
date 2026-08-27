@@ -482,6 +482,8 @@ interface BulkSyncProgress {
 
 interface TexasPlateCleanupPreview {
   count: number;
+  collisionGroupCount?: number;
+  conflictingSpacedVehicleCount?: number;
   vehicles: Array<{
     vehicleId: number;
     residentId: number;
@@ -489,6 +491,16 @@ interface TexasPlateCleanupPreview {
     originalPlate: string;
     correctedPlate: string;
     canSync: boolean;
+  }>;
+  collisions?: Array<{
+    compactPlate: string;
+    vehicles: Array<{
+      vehicleId: number;
+      residentId: number;
+      residentName: string;
+      storedPlate: string;
+      address: string | null;
+    }>;
   }>;
 }
 
@@ -711,10 +723,19 @@ export default function SyncCenter() {
 
   const fixPlateSpaces = async () => {
     const count = plateSpacingCleanup?.count ?? 0;
+    const collisionGroupCount = plateSpacingCleanup?.collisionGroupCount ?? 0;
     let residentIds = plateSpacingCorrection?.residentIds ?? [];
     let corrected = 0;
 
     if (count > 0) {
+      if (collisionGroupCount > 0) {
+        toast({
+          title: "Duplicate plates must be reviewed first",
+          description: `${collisionGroupCount} compact plate values are assigned to more than one vehicle.`,
+          variant: "destructive",
+        });
+        return;
+      }
       if (!window.confirm(
         `Remove all spaces from ${count} stored license plate values and re-sync the affected residents across every active UniFi site? The vehicle state field will not be changed.`,
       )) {
@@ -1036,21 +1057,25 @@ export default function SyncCenter() {
                     LPR plate spacing
                   </CardTitle>
                   <CardDescription className="mt-1.5">
-                    {(plateSpacingCleanup?.count ?? 0) > 0
-                      ? `${plateSpacingCleanup?.count} stored license plate values contain spaces that can prevent camera matching.`
+                    {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
+                      ? `${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} spaced plate records overlap ${plateSpacingCleanup?.collisionGroupCount ?? 0} duplicate compact plate values. Cleanup is blocked until they are reviewed.`
+                      : (plateSpacingCleanup?.count ?? 0) > 0
+                        ? `${plateSpacingCleanup?.count} stored license plate values contain spaces that can prevent camera matching.`
                       : `${plateSpacingCorrection?.correctedVehicleCount ?? 0} plate values were normalized across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
                   </CardDescription>
                 </div>
                 <Button
                   size="sm"
                   onClick={() => void fixPlateSpaces()}
-                  disabled={isFixingPlateSpaces || isSyncing}
+                  disabled={isFixingPlateSpaces || isSyncing || (plateSpacingCleanup?.collisionGroupCount ?? 0) > 0}
                   className="shrink-0"
                   data-testid="btn-fix-plate-spaces"
                 >
                   <RefreshCw className={`mr-2 h-4 w-4 ${isFixingPlateSpaces ? "animate-spin" : ""}`} />
                   {isFixingPlateSpaces
                     ? "Starting…"
+                    : (plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
+                      ? `Review ${plateSpacingCleanup?.collisionGroupCount} Duplicate Groups`
                     : (plateSpacingCleanup?.count ?? 0) > 0
                       ? `Remove Spaces & Re-sync ${plateSpacingCleanup?.count}`
                       : "Retry All Sites"}
@@ -1058,7 +1083,28 @@ export default function SyncCenter() {
               </div>
             </CardHeader>
             <CardContent className="pt-0">
-              {(plateSpacingCleanup?.count ?? 0) > 0 ? (
+              {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0 ? (
+                <div className="rounded-md border border-destructive/30 bg-background/80 divide-y">
+                  {plateSpacingCleanup?.collisions?.slice(0, 6).map((collision) => (
+                    <div key={collision.compactPlate} className="px-3 py-2 text-sm">
+                      <div className="font-mono font-semibold text-destructive">{collision.compactPlate}</div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {collision.vehicles.map((vehicle) =>
+                          `${vehicle.residentName} (${vehicle.storedPlate}${vehicle.address ? ` · ${vehicle.address}` : ""})`,
+                        ).join(" · ")}
+                      </div>
+                    </div>
+                  ))}
+                  {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 6 && (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">
+                      Plus {(plateSpacingCleanup?.collisionGroupCount ?? 0) - 6} more duplicate plate groups.
+                    </div>
+                  )}
+                  <div className="px-3 py-2 text-xs font-medium text-destructive">
+                    Search each compact plate in Residents and remove the incorrect duplicate vehicle assignment before running cleanup.
+                  </div>
+                </div>
+              ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (
                 <div className="rounded-md border bg-background/80 divide-y">
                   {plateSpacingCleanup?.vehicles.slice(0, 6).map((vehicle) => (
                     <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
