@@ -6,9 +6,95 @@ id = "XwCsc6N6TMWyXnTcPShwB"
 uri = "file://scripts/ldap-server/start.txt"
 type = "text"
 title = "start.js — LDAP Server (download, then rename to start.js on your PC)"
+logical_id = "6c828b63-a935-43fb-8833-c4e8125b69c5"
 
 [[outputs]]
 id = "-THgSQXv9cuxWjPbEUx59"
 uri = "file://scripts/startup/east-gate-nvr-scripts.tar.gz"
 type = "unspecified"
 title = "East Gate NVR — ngrok startup scripts"
+logical_id = "08272b68-9970-497b-bc97-09c2f3a0c4a5"
+
+[[outputs]]
+id = "JDwIyRu4JH0hwentvjfnK"
+uri = "file://reports/production-resident-duplicates.csv"
+type = "table"
+title = "Production resident duplicate report"
+description = "All duplicate normalized resident fields in production, including resident IDs, names, active/archive counts, and duplicate values."
+logical_id = "d920e7c2-bbb6-4abf-b0fd-32d90bf6c6a6"
+content_hash = "sha256:1f972e237e87eb113edfe08820bee0a74f4aa36d4a4fe275c6d086ab88653e2e"
+size = 233484
+mtime_ms = 1788297879281
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/d920e7c2-bbb6-4abf-b0fd-32d90bf6c6a6/9c452e65-7c2b-4c9d-9943-2371054a57dc"
+storage_version_token = "1788297888533863"
+content_type = "text/csv"
+
+[[outputs]]
+id = "_vF-ktJpgoJY6kT9JREYt"
+uri = "file://reports/production-vehicle-duplicates.csv"
+type = "table"
+title = "Production vehicle duplicate report"
+description = "All duplicate vehicle plates and tag fields in production. License plates are shown; access-tag values are redacted."
+logical_id = "e0579165-233f-40be-b62c-a5984e686ebf"
+content_hash = "sha256:3f821f0418dffe4ff6ae4d87acd0d02e96823a2b49233eb03117e6456b32dffd"
+size = 29744
+mtime_ms = 1788297879661
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/e0579165-233f-40be-b62c-a5984e686ebf/dadee454-dd21-4cfd-8c3b-c1bf6264ba5e"
+storage_version_token = "1788297889024261"
+content_type = "text/csv"
+
+[[outputs]]
+id = "DBf3RloaNzCSsyrkgc54l"
+uri = "file://reports/production-credential-duplicates-redacted.csv"
+type = "table"
+title = "Production credential duplicate report"
+description = "All duplicate PIN, NFC-token, and UniFi credential groups with affected residents and record IDs. Credential values are redacted."
+logical_id = "6178a220-9b14-47f3-90fc-0fd2fed143ea"
+content_hash = "sha256:f53ec7f44b9d4b8e7c9dc8f6f1bcad71b5a798224bc74ee386444c2cca0e89f3"
+size = 2015
+mtime_ms = 1788297879809
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/6178a220-9b14-47f3-90fc-0fd2fed143ea/f11f5449-b4be-4890-afa4-6fb44b8ceb71"
+storage_version_token = "1788297889541925"
+content_type = "text/csv"
+
+[[outputs]]
+id = "mDD-AYpqPhT6UXvG1zOvr"
+uri = "file://reports/production-pool-registration-duplicates.csv"
+type = "table"
+title = "Production pool registration duplicate report"
+description = "All duplicate pool-registration emails, phones, and normalized addresses."
+logical_id = "94730ce7-cce6-4977-ad6e-df1836a72506"
+content_hash = "sha256:9dfe7844d0e1dbc6df4cbc3deadbec8b9918bfa4589291c0de84185da3375d11"
+size = 13663
+mtime_ms = 1788297879965
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/94730ce7-cce6-4977-ad6e-df1836a72506/c23a50e8-40af-4af3-9376-478999354968"
+storage_version_token = "1788297889997331"
+content_type = "text/csv"
+
+[[outputs]]
+id = "r9-NorfT8qodxBpE9ZJ6m"
+uri = "file://reports/production-duplicate-audit-readme.txt"
+type = "text"
+title = "Duplicate audit definitions and safety notes"
+description = "Scope, normalization rules, interpretation guidance, and confirmation that production data was not changed."
+logical_id = "dd496333-39c2-4158-8339-eb8e3dbbffec"
+content_hash = "sha256:02fa2c7286cfd11763abacc4368f0bf7c7339d9cb81f754d53af94b5004a667b"
+size = 971
+mtime_ms = 1788297880121
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/dd496333-39c2-4158-8339-eb8e3dbbffec/b6f09167-7f9c-4b55-82f8-e6cf010c71f8"
+storage_version_token = "1788297890476465"
+content_type = "text/plain"
+
+[[outputs]]
+id = "YjWYyvYs9ogW3EsBRebUt"
+uri = "file://reports/production-secondary-resident-duplicates.csv"
+type = "table"
+title = "Production secondary resident duplicate report"
+description = "Duplicate secondary addresses and secondary names, with resident IDs and active/archive status."
+logical_id = "7699a3bf-e2f1-4d54-a4aa-21ccbc97e7ea"
+content_hash = "sha256:743a064b9592bd4eaee86334730cf4bd194c4999d9f29a6e40fd13978b160538"
+size = 2916
+mtime_ms = 1788297906933
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/7699a3bf-e2f1-4d54-a4aa-21ccbc97e7ea/74a3e6a6-0393-4f91-890c-6265eb3311e8"
+storage_version_token = "1788297907256955"
+content_type = "text/csv"
