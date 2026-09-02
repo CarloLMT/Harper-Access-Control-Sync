@@ -33,6 +33,7 @@ import {
   Square,
   WandSparkles,
   ScanLine,
+  UserCheck,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -522,6 +523,22 @@ interface TexasPlateCorrectionStatus {
   }>;
 }
 
+interface PlateCollisionReview {
+  count: number;
+  vehicleCount: number;
+  groups: Array<{
+    normalizedPlate: string;
+    vehicles: Array<{
+      vehicleId: number;
+      residentId: number;
+      residentName: string;
+      storedPlate: string;
+      address: string | null;
+      isMalformed: boolean;
+    }>;
+  }>;
+}
+
 export default function SyncCenter() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -536,6 +553,7 @@ export default function SyncCenter() {
   const [isStarting, setIsStarting] = useState(false);
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
   const [isFixingPlateSpaces, setIsFixingPlateSpaces] = useState(false);
+  const [resolvingPlateOwnerId, setResolvingPlateOwnerId] = useState<number | null>(null);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
   const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
   const [bothGateSite, setBothGateSite] = useState<string | null>(null);
@@ -578,6 +596,16 @@ export default function SyncCenter() {
       return res.json() as Promise<TexasPlateCorrectionStatus>;
     },
     staleTime: 30_000,
+  });
+
+  const { data: plateCollisions, isLoading: isPlateCollisionsLoading } = useQuery<PlateCollisionReview>({
+    queryKey: ["plate-collision-review"],
+    queryFn: async () => {
+      const res = await fetch("/api/vehicles/plate-collisions");
+      if (!res.ok) throw new Error("Failed to load plate ownership collisions");
+      return res.json() as Promise<PlateCollisionReview>;
+    },
+    staleTime: 15_000,
   });
 
   const { data: jobProgress } = useQuery<BulkSyncProgress>({
@@ -808,6 +836,47 @@ export default function SyncCenter() {
       queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    }
+  };
+
+  const confirmPlateOwner = async (
+    normalizedPlate: string,
+    vehicle: PlateCollisionReview["groups"][number]["vehicles"][number],
+    duplicateCount: number,
+  ) => {
+    if (!window.confirm(
+      `Confirm ${vehicle.residentName} as the owner of ${normalizedPlate}? This will remove the other ${duplicateCount} active vehicle ${duplicateCount === 1 ? "assignment" : "assignments"} and normalize the kept plate value. This cannot be undone from this screen.`,
+    )) {
+      return;
+    }
+
+    setResolvingPlateOwnerId(vehicle.vehicleId);
+    try {
+      const res = await fetch("/api/vehicles/plate-collisions/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ normalizedPlate, vehicleId: vehicle.vehicleId }),
+      });
+      const data = await res.json() as { removedVehicleIds?: number[]; error?: string };
+      if (!res.ok) {
+        toast({
+          title: data.error ?? "Could not confirm plate ownership",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: `${vehicle.residentName} confirmed as owner of ${normalizedPlate}`,
+        description: `${data.removedVehicleIds?.length ?? duplicateCount} duplicate vehicle assignments removed. The resident is pending sync.`,
+      });
+    } catch {
+      toast({ title: "Could not confirm plate ownership", variant: "destructive" });
+    } finally {
+      setResolvingPlateOwnerId(null);
+      queryClient.invalidateQueries({ queryKey: ["plate-collision-review"] });
+      queryClient.invalidateQueries({ queryKey: ["plate-spacing-cleanup-preview"] });
+      queryClient.invalidateQueries({ queryKey: ["texas-plate-cleanup-preview"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
     }
   };
 
@@ -1047,6 +1116,64 @@ export default function SyncCenter() {
           </div>
         </div>
 
+        {!isPlateCollisionsLoading && (plateCollisions?.count ?? 0) > 0 && (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <UserCheck className="h-4 w-4 text-destructive" />
+                Review license plate ownership
+              </CardTitle>
+              <CardDescription>
+                {plateCollisions?.vehicleCount} active vehicle records share {plateCollisions?.count} normalized license {plateCollisions?.count === 1 ? "plate" : "plates"}.
+                Choose the correct owner for each plate. No conflicting plate value will be rewritten until you confirm it here.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-0">
+              {plateCollisions?.groups.map((collision) => (
+                <div key={collision.normalizedPlate} className="rounded-md border border-destructive/30 bg-background/90">
+                  <div className="border-b px-3 py-2">
+                    <div className="font-mono font-semibold text-destructive">{collision.normalizedPlate}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Select the resident who owns this plate. The other assignments will be removed.
+                    </div>
+                  </div>
+                  <div className="divide-y">
+                    {collision.vehicles.map((vehicle) => (
+                      <div key={vehicle.vehicleId} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="font-medium">{vehicle.residentName}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {vehicle.storedPlate}
+                            {vehicle.address ? ` · ${vehicle.address}` : ""}
+                            {vehicle.isMalformed ? " · formatting will be normalized" : ""}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          disabled={resolvingPlateOwnerId !== null || isSyncing}
+                          onClick={() => void confirmPlateOwner(
+                            collision.normalizedPlate,
+                            vehicle,
+                            collision.vehicles.length - 1,
+                          )}
+                        >
+                          <UserCheck className="mr-2 h-4 w-4" />
+                          {resolvingPlateOwnerId === vehicle.vehicleId ? "Confirming…" : "Keep as owner"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <p className="text-xs text-muted-foreground">
+                Confirming an owner removes only the other active duplicate vehicle records. Archived resident records are left untouched.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         {!isPlateSpacingCleanupLoading && !isPlateSpacingCorrectionLoading &&
           ((plateSpacingCleanup?.count ?? 0) > 0 || (plateSpacingCorrection?.correctedVehicleCount ?? 0) > 0) && (
           <Card className="border-blue-400/70 bg-blue-50/50 dark:bg-blue-950/15">
@@ -1107,7 +1234,7 @@ export default function SyncCenter() {
                     </div>
                   )}
                   <div className="px-3 py-2 text-xs font-medium text-destructive">
-                    Search each compact plate in Residents and remove the incorrect duplicate vehicle assignment. Those duplicate records will remain unchanged until reviewed.
+                    Use the license plate ownership review above to choose the correct resident. These records remain unchanged until ownership is confirmed.
                   </div>
                 </div>
               ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (

@@ -2,7 +2,12 @@ import { Router, type IRouter } from "express";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import multer from "multer";
 import { toTitleCase, toLowerEmail } from "../lib/format";
-import { normalizeVehiclePlate } from "../lib/vehicle-plate-normalization";
+import {
+  assertVehiclePlateAvailable,
+  normalizeVehiclePlate,
+  VehiclePlateConflictError,
+  redactedVehiclePlateConflictResponse,
+} from "../lib/vehicle-plate-normalization";
 import { sendRenewalConfirmationEmail } from "../lib/email";
 import { uploadLeaseDocument, isAllowedMimeType } from "../lib/lease-storage";
 import {
@@ -192,22 +197,21 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
 
       const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
       if (validVehicles.length > 0) {
-        await tx.insert(vehiclesTable).values(
-          validVehicles.map((v, i) => {
-            const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
-            return {
-              residentId: resident.id,
-              licensePlate: normalized.licensePlate,
-              make: v.make?.trim() ?? null,
-              model: v.model?.trim() ?? null,
-              color: v.color?.trim() ?? null,
-              year: v.year?.trim() ?? null,
-              rfidTag: v.rfidTag?.trim() ?? null,
-              nfcCard: v.nfcCard?.trim() ?? null,
-              isPrimary: i === 0,
-            };
-          }),
-        );
+        for (const [i, v] of validVehicles.entries()) {
+          const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
+          await assertVehiclePlateAvailable(tx, normalized.licensePlate);
+          await tx.insert(vehiclesTable).values({
+            residentId: resident.id,
+            licensePlate: normalized.licensePlate,
+            make: v.make?.trim() ?? null,
+            model: v.model?.trim() ?? null,
+            color: v.color?.trim() ?? null,
+            year: v.year?.trim() ?? null,
+            rfidTag: v.rfidTag?.trim() ?? null,
+            nfcCard: v.nfcCard?.trim() ?? null,
+            isPrimary: i === 0,
+          });
+        }
       }
 
       await applyResidentDefaults(tx, resident.id);
@@ -239,7 +243,11 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     req.log.info(result, "Resident self-registration submitted");
     res.status(201).json({ ok: true });
   } catch (err) {
-    if (err instanceof ResidentIdentityConflictError) {
+    if (err instanceof ResidentIdentityConflictError || err instanceof VehiclePlateConflictError) {
+      if (err instanceof VehiclePlateConflictError) {
+        res.status(409).json(redactedVehiclePlateConflictResponse());
+        return;
+      }
       res.status(409).json({ code: err.code, error: err.message });
       return;
     }
@@ -583,22 +591,21 @@ router.post(
       // Insert vehicles if provided
       const validVehicles = vehiclesInput.filter((v) => v.licensePlate?.trim());
       if (validVehicles.length > 0) {
-        await tx.insert(vehiclesTable).values(
-          validVehicles.map((v, i) => {
-            const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
-            return {
-              residentId: resident!.id,
-              licensePlate: normalized.licensePlate,
-              make: v.make?.trim() ?? null,
-              model: v.model?.trim() ?? null,
-              color: v.color?.trim() ?? null,
-              year: v.year?.trim() ?? null,
-              rfidTag: v.rfidTag?.trim() ?? null,
-              nfcCard: v.nfcCard?.trim() ?? null,
-              isPrimary: i === 0,
-            };
-          }),
-        );
+        for (const [i, v] of validVehicles.entries()) {
+          const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
+          await assertVehiclePlateAvailable(tx, normalized.licensePlate);
+          await tx.insert(vehiclesTable).values({
+            residentId: resident!.id,
+            licensePlate: normalized.licensePlate,
+            make: v.make?.trim() ?? null,
+            model: v.model?.trim() ?? null,
+            color: v.color?.trim() ?? null,
+            year: v.year?.trim() ?? null,
+            rfidTag: v.rfidTag?.trim() ?? null,
+            nfcCard: v.nfcCard?.trim() ?? null,
+            isPrimary: i === 0,
+          });
+        }
       }
 
       req.log.info({ residentId: resident!.id, vehicleCount: validVehicles.length }, "Tenant self-registration submitted");
@@ -606,7 +613,11 @@ router.post(
 
     res.status(201).json({ ok: true });
   } catch (err) {
-    if (err instanceof ResidentIdentityConflictError) {
+    if (err instanceof ResidentIdentityConflictError || err instanceof VehiclePlateConflictError) {
+      if (err instanceof VehiclePlateConflictError) {
+        res.status(409).json(redactedVehiclePlateConflictResponse());
+        return;
+      }
       res.status(409).json({ code: err.code, error: err.message });
       return;
     }

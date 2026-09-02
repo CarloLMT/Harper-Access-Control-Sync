@@ -33,6 +33,12 @@ import {
   assertResidentIdentityAvailable,
   ResidentIdentityConflictError,
 } from "../lib/resident-identity";
+import {
+  assertVehiclePlateAvailable,
+  normalizeVehiclePlate,
+  VehiclePlateConflictError,
+  vehiclePlateConflictResponse,
+} from "../lib/vehicle-plate-normalization";
 
 const router: IRouter = Router();
 
@@ -698,7 +704,8 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
       const [current] = await tx
         .select()
         .from(residentsTable)
-        .where(eq(residentsTable.id, params.data.id));
+        .where(eq(residentsTable.id, params.data.id))
+        .for("update");
       if (!current) return undefined;
 
       const identityCheck = await assertResidentIdentityAvailable(tx, [{
@@ -713,6 +720,22 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
         exceptionReason,
       });
 
+      // Keep the resident archived while acquiring every plate lock and
+      // checking active owners. Sorting prevents deadlocks when two restores
+      // contain overlapping plate sets.
+      const residentVehicles = await tx
+        .select({ licensePlate: vehiclesTable.licensePlate })
+        .from(vehiclesTable)
+        .where(eq(vehiclesTable.residentId, current.id));
+      const normalizedPlates = [...new Set(
+        residentVehicles
+          .map((vehicle) => normalizeVehiclePlate(vehicle.licensePlate).licensePlate)
+          .filter(Boolean),
+      )].sort();
+      for (const normalizedPlate of normalizedPlates) {
+        await assertVehiclePlateAvailable(tx, normalizedPlate);
+      }
+
       const [restored] = await tx
         .update(residentsTable)
         .set({ archivedAt: null, syncStatus: "not_synced", syncError: null })
@@ -723,6 +746,10 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
   } catch (error) {
     if (error instanceof ResidentIdentityConflictError) {
       res.status(409).json({ code: error.code, error: error.message });
+      return;
+    }
+    if (error instanceof VehiclePlateConflictError) {
+      res.status(409).json(vehiclePlateConflictResponse(error));
       return;
     }
     throw error;

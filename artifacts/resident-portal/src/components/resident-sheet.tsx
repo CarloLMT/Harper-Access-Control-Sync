@@ -37,6 +37,15 @@ import {
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (!error || typeof error !== "object" || !("data" in error)) return fallback;
+  const data = (error as { data?: unknown }).data;
+  if (!data || typeof data !== "object" || !("error" in data)) return fallback;
+  return typeof (data as { error?: unknown }).error === "string"
+    ? (data as { error: string }).error
+    : fallback;
+}
+
 interface ResidentSheetProps {
   residentId: number | null;
   onClose: () => void;
@@ -401,8 +410,8 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
       setIsAddVehicleOpen(false);
       setAddVehicleEzTag("");
       toast({ title: "Vehicle added" });
-    } catch {
-      toast({ title: "Failed to add vehicle", variant: "destructive" });
+    } catch (error) {
+      toast({ title: getApiErrorMessage(error, "Failed to add vehicle"), variant: "destructive" });
     }
   };
 
@@ -1121,8 +1130,8 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                                 setEditingVehicle(null);
                                 setEditVehicleEzTag("");
                                 toast({ title: "Vehicle updated" });
-                              } catch {
-                                toast({ title: "Failed to update vehicle", variant: "destructive" });
+                              } catch (error) {
+                                toast({ title: getApiErrorMessage(error, "Failed to update vehicle"), variant: "destructive" });
                               }
                             }}>
                               <DialogHeader>

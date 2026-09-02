@@ -4,7 +4,12 @@ import { db, residentsTable, vehiclesTable } from "@workspace/db";
 import { createPortalToken, verifyPortalToken } from "../lib/auth-utils";
 import { logActivity } from "../lib/activity";
 import { logger } from "../lib/logger";
-import { normalizeVehiclePlate } from "../lib/vehicle-plate-normalization";
+import {
+  assertVehiclePlateAvailable,
+  normalizeVehiclePlate,
+  VehiclePlateConflictError,
+  redactedVehiclePlateConflictResponse,
+} from "../lib/vehicle-plate-normalization";
 import {
   PortalLookupBody,
   PortalUpdateResidentBody,
@@ -241,19 +246,40 @@ router.post("/portal/:id/vehicles", async (req, res): Promise<void> => {
   }
 
   const normalized = normalizeVehiclePlate(parsed.data.licensePlate);
-  const [vehicle] = await db
-    .insert(vehiclesTable)
-    .values({
-      residentId: id,
-      licensePlate: normalized.licensePlate,
-      state: parsed.data.state ?? null,
-      make: parsed.data.make ?? null,
-      model: parsed.data.model ?? null,
-      color: parsed.data.color ?? null,
-      year: parsed.data.year ?? null,
-      isPrimary: false,
-    })
-    .returning();
+  if (!normalized.licensePlate) {
+    res.status(400).json({ error: "License plate cannot be empty" });
+    return;
+  }
+
+  let vehicle: typeof vehiclesTable.$inferSelect | undefined;
+  try {
+    [vehicle] = await db.transaction(async (tx) => {
+      await assertVehiclePlateAvailable(tx, normalized.licensePlate);
+      return tx
+        .insert(vehiclesTable)
+        .values({
+          residentId: id,
+          licensePlate: normalized.licensePlate,
+          state: parsed.data.state ?? null,
+          make: parsed.data.make ?? null,
+          model: parsed.data.model ?? null,
+          color: parsed.data.color ?? null,
+          year: parsed.data.year ?? null,
+          isPrimary: false,
+        })
+        .returning();
+    });
+  } catch (error) {
+    if (error instanceof VehiclePlateConflictError) {
+      res.status(409).json(redactedVehiclePlateConflictResponse());
+      return;
+    }
+    throw error;
+  }
+  if (!vehicle) {
+    res.status(500).json({ error: "Could not add vehicle" });
+    return;
+  }
 
   // Mark resident as pending sync
   await db

@@ -35,6 +35,15 @@ import { Label } from "@/components/ui/label";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (!error || typeof error !== "object" || !("data" in error)) return fallback;
+  const data = (error as { data?: unknown }).data;
+  if (!data || typeof data !== "object" || !("error" in data)) return fallback;
+  return typeof (data as { error?: unknown }).error === "string"
+    ? (data as { error: string }).error
+    : fallback;
+}
+
 export default function ResidentDetail() {
   const { id: idStr } = useParams();
   const id = parseInt(idStr || "0", 10);
@@ -175,7 +184,7 @@ export default function ResidentDetail() {
       setAddVehicleEzTag("");
       toast({ title: "Vehicle added" });
     } catch (err) {
-      toast({ title: "Failed to add vehicle", variant: "destructive" });
+      toast({ title: getApiErrorMessage(err, "Failed to add vehicle"), variant: "destructive" });
     }
   };
 
@@ -257,7 +266,7 @@ export default function ResidentDetail() {
       setEditVehicleEzTag("");
       toast({ title: "Vehicle updated" });
     } catch (err) {
-      toast({ title: "Failed to update vehicle", variant: "destructive" });
+      toast({ title: getApiErrorMessage(err, "Failed to update vehicle"), variant: "destructive" });
     }
   };
 
