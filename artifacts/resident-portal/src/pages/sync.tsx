@@ -527,6 +527,7 @@ interface TexasPlateCorrectionStatus {
 interface AffectedPlateResident {
   residentId: number;
   residentName: string;
+  correctedAt: string;
   vehicles: Array<{
     vehicleId: number;
     licensePlate: string;

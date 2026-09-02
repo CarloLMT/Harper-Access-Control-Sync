@@ -179,6 +179,7 @@ async function getPlateCorrectionStatus(messagePattern: string) {
       storedPlate: vehiclesTable.licensePlate,
       residentType: residentsTable.residentType,
       archivedAt: residentsTable.archivedAt,
+      correctedAt: activityLogsTable.createdAt,
     })
     .from(activityLogsTable)
     .innerJoin(vehiclesTable, eq(activityLogsTable.entityId, vehiclesTable.id))
@@ -198,14 +199,19 @@ async function getPlateCorrectionStatus(messagePattern: string) {
   const affectedResidentsById = new Map<number, {
     residentId: number;
     residentName: string;
+    correctedAt: Date;
     vehicles: Map<number, { vehicleId: number; licensePlate: string }>;
   }>();
   for (const row of eligibleRows) {
     const resident = affectedResidentsById.get(row.residentId) ?? {
       residentId: row.residentId,
       residentName: `${row.firstName} ${row.lastName}`.trim(),
+      correctedAt: row.correctedAt,
       vehicles: new Map(),
     };
+    if (row.correctedAt > resident.correctedAt) {
+      resident.correctedAt = row.correctedAt;
+    }
     resident.vehicles.set(row.vehicleId, {
       vehicleId: row.vehicleId,
       licensePlate: row.storedPlate,
@@ -216,10 +222,14 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     .map((resident) => ({
       residentId: resident.residentId,
       residentName: resident.residentName,
+      correctedAt: resident.correctedAt,
       vehicles: [...resident.vehicles.values()],
     }))
     .sort((a, b) => a.residentName.localeCompare(b.residentName));
   const eligibleResidentIds = affectedResidents.map((resident) => resident.residentId);
+  const correctedAtByResidentId = new Map(
+    affectedResidents.map((resident) => [resident.residentId, resident.correctedAt]),
+  );
 
   const sites = await db
     .select({
@@ -256,11 +266,20 @@ async function getPlateCorrectionStatus(messagePattern: string) {
       let lastSyncAt: Date | null = null;
 
       for (const account of accounts) {
-        if (account.syncStatus === "synced") counts.synced++;
+        const correctedAt = correctedAtByResidentId.get(account.residentId);
+        const syncedAfterCorrection =
+          account.syncStatus === "synced" &&
+          account.syncedAt !== null &&
+          correctedAt !== undefined &&
+          account.syncedAt >= correctedAt;
+        if (syncedAfterCorrection) counts.synced++;
         else if (account.syncStatus === "pending") counts.pending++;
         else if (account.syncStatus === "error") {
           counts.error++;
           if (!lastError && account.syncError) lastError = account.syncError;
+        } else if (account.syncStatus === "synced") {
+          // A historical "synced" row does not verify a plate corrected later.
+          counts.pending++;
         } else counts.notSynced++;
         if (account.syncedAt && (!lastSyncAt || account.syncedAt > lastSyncAt)) {
           lastSyncAt = account.syncedAt;
