@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
+import { isResidentIdentityConflict, RegistrationError } from "@/components/registration-error";
 
 interface VehicleEntry {
   year: string;
@@ -60,6 +61,7 @@ export default function AccessRegistration() {
   const [vehicles, setVehicles] = useState<VehicleEntry[]>([emptyVehicle()]);
 
   const [error, setError] = useState("");
+  const [identityConflict, setIdentityConflict] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -69,6 +71,7 @@ export default function AccessRegistration() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setIdentityConflict(false);
     if (!firstName.trim() || !lastName.trim() || !address.trim() || !email.trim() || !phone.trim()) {
       setError("Please fill in all required fields.");
       return;
@@ -99,7 +102,9 @@ export default function AccessRegistration() {
         }),
       });
       if (!res.ok) {
-        setError(((await res.json()) as { error?: string }).error ?? "Registration failed. Please try again.");
+        const data = (await res.json()) as { code?: string; error?: string };
+        setIdentityConflict(isResidentIdentityConflict(data.code));
+        setError(data.error ?? "Registration failed. Please try again.");
         return;
       }
       setDone(true);
@@ -284,7 +289,7 @@ export default function AccessRegistration() {
                 </Button>
               </div>
 
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && <RegistrationError message={error} identityConflict={identityConflict} />}
 
               <Button type="submit" className="w-full" disabled={submitting}>
                 {submitting ? "Submitting…" : "Submit Registration"}

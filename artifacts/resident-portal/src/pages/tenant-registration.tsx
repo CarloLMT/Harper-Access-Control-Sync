@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
+import { isResidentIdentityConflict, RegistrationError } from "@/components/registration-error";
 
 type Step = "info" | "pool-rules" | "pool-waiver" | "pool" | "done";
 
@@ -196,6 +197,7 @@ export default function TenantRegistration() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [infoError, setInfoError] = useState("");
+  const [infoIdentityConflict, setInfoIdentityConflict] = useState(false);
   const [infoSubmitting, setInfoSubmitting] = useState(false);
 
   function updateVehicle(index: number, field: keyof VehicleEntry, value: string) {
@@ -227,6 +229,7 @@ export default function TenantRegistration() {
   async function handleInfoSubmit(e: React.FormEvent) {
     e.preventDefault();
     setInfoError("");
+    setInfoIdentityConflict(false);
 
     if (!firstName.trim() || !lastName.trim() || !address.trim() || !email.trim() || !phone.trim()) {
       setInfoError("Please fill in all required fields.");
@@ -275,7 +278,8 @@ export default function TenantRegistration() {
     try {
       const res = await fetch("/api/auth/tenants/register", { method: "POST", body: fd });
       if (!res.ok) {
-        const data = await res.json() as { error?: string };
+        const data = await res.json() as { code?: string; error?: string };
+        setInfoIdentityConflict(isResidentIdentityConflict(data.code));
         setInfoError(data.error ?? "Registration failed. Please try again.");
         return;
       }
@@ -682,9 +686,7 @@ export default function TenantRegistration() {
               </div>
 
               {infoError && (
-                <div className="rounded-md bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive">
-                  {infoError}
-                </div>
+                <RegistrationError message={infoError} identityConflict={infoIdentityConflict} />
               )}
 
               <Button type="submit" className="w-full gap-2" disabled={infoSubmitting}>

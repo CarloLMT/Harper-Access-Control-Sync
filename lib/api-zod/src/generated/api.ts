@@ -561,7 +561,9 @@ export const ListResidentsResponseItem = zod.object({
   erroredSiteNames: zod
     .array(zod.string())
     .optional()
-    .describe("Names of UniFi sites where this resident currently has a sync error."),
+    .describe(
+      "Names of UniFi sites where this resident currently has a sync error.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -597,6 +599,10 @@ export const CreateResidentBody = zod.object({
     .enum(["resident", "staff", "vendor", "guest"])
     .default(createResidentBodyRoleDefault),
   notes: zod.string().optional(),
+  householdExceptionReason: zod
+    .string()
+    .optional()
+    .describe("Staff-only reason for allowing a household identity exception"),
 });
 
 /**
@@ -627,7 +633,7 @@ export const BulkAssignPoliciesResponse = zod.object({
 });
 
 /**
- * @summary Assign groups to multiple residents
+ * @summary Remove access policies from multiple residents
  */
 
 export const BulkRemovePoliciesBody = zod.object({
@@ -646,6 +652,10 @@ export const DedupPoliciesResponse = zod.object({
   removed: zod.number(),
   affectedResidents: zod.number(),
 });
+
+/**
+ * @summary Assign groups to multiple residents
+ */
 
 export const BulkAssignGroupsBody = zod.object({
   residentIds: zod.array(zod.number()).min(1),
@@ -698,7 +708,9 @@ export const GetResidentResponse = zod
     erroredSiteNames: zod
       .array(zod.string())
       .optional()
-      .describe("Names of UniFi sites where this resident currently has a sync error."),
+      .describe(
+        "Names of UniFi sites where this resident currently has a sync error.",
+      ),
     archivedAt: zod.coerce.date().nullish(),
     residentType: zod
       .union([zod.literal("tenant"), zod.literal(null)])
@@ -805,6 +817,10 @@ export const UpdateResidentBody = zod.object({
   secAddress: zod.string().optional(),
   secEmail: zod.string().optional(),
   secPhone: zod.string().optional(),
+  householdExceptionReason: zod
+    .string()
+    .optional()
+    .describe("Staff-only reason for allowing a household identity exception"),
 });
 
 export const UpdateResidentResponse = zod.object({
@@ -838,7 +854,9 @@ export const UpdateResidentResponse = zod.object({
   erroredSiteNames: zod
     .array(zod.string())
     .optional()
-    .describe("Names of UniFi sites where this resident currently has a sync error."),
+    .describe(
+      "Names of UniFi sites where this resident currently has a sync error.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -917,7 +935,9 @@ export const ArchiveResidentResponse = zod.object({
   erroredSiteNames: zod
     .array(zod.string())
     .optional()
-    .describe("Names of UniFi sites where this resident currently has a sync error."),
+    .describe(
+      "Names of UniFi sites where this resident currently has a sync error.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -974,7 +994,9 @@ export const UnarchiveResidentResponse = zod.object({
   erroredSiteNames: zod
     .array(zod.string())
     .optional()
-    .describe("Names of UniFi sites where this resident currently has a sync error."),
+    .describe(
+      "Names of UniFi sites where this resident currently has a sync error.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])

@@ -121,6 +121,7 @@ export default function ResidentDetail() {
         secAddress: resident.secAddress || "",
         secEmail: resident.secEmail || "",
         secPhone: resident.secPhone || "",
+        householdExceptionReason: "",
       });
       setIsEditing(true);
     }
@@ -518,6 +519,19 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                         <Label>Address</Label>
                         <Input value={formData.address} onChange={e => setFormData({...formData, address: e.target.value.replace(/(?:^|\s)\S/g, c => c.toUpperCase())})} />
                       </div>
+                      {formData.role === "resident" && (
+                        <div className="space-y-2 md:col-span-2">
+                          <Label>Household exception reason <span className="text-muted-foreground text-xs">(only when needed)</span></Label>
+                          <Input
+                            value={formData.householdExceptionReason ?? ""}
+                            onChange={e => setFormData({ ...formData, householdExceptionReason: e.target.value })}
+                            placeholder="Required only to override a household identity conflict"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Any used exception is recorded in the activity log.
+                          </p>
+                        </div>
+                      )}
                       <div className="space-y-2 md:col-span-2">
                         <Label>Notes</Label>
                         <Input value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} />

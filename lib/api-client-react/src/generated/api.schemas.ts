@@ -153,6 +153,22 @@ export interface BulkAssignPoliciesBody {
   policyIds: number[];
 }
 
+export interface BulkRemovePoliciesBody {
+  /** @minItems 1 */
+  residentIds: number[];
+  /** @minItems 1 */
+  policyIds: number[];
+}
+
+export interface BulkRemovePoliciesResult {
+  removed: number;
+}
+
+export interface DedupPoliciesResult {
+  removed: number;
+  affectedResidents: number;
+}
+
 export interface BulkAssignGroupsBody {
   /** @minItems 1 */
   residentIds: number[];
@@ -224,10 +240,13 @@ export interface Resident {
   syncError?: string | null;
   /** @nullable */
   syncedAt?: string | null;
+  hasPendingChanges: boolean;
   /** Number of UniFi sites where this resident is currently marked as synced. */
   syncedSiteCount: number;
   /** Names of UniFi sites where this resident is currently synced. */
   syncedSiteNames: string[];
+  /** Names of UniFi sites where this resident currently has a sync error. */
+  erroredSiteNames?: string[];
   /** @nullable */
   archivedAt?: string | null;
   /**
@@ -360,6 +379,8 @@ export interface CreateResidentBody {
   phone?: string;
   role?: CreateResidentBodyRole;
   notes?: string;
+  /** Staff-only reason for allowing a household identity exception */
+  householdExceptionReason?: string;
 }
 
 export type UpdateResidentBodyRole =
@@ -403,6 +424,8 @@ export interface UpdateResidentBody {
   secAddress?: string;
   secEmail?: string;
   secPhone?: string;
+  /** Staff-only reason for allowing a household identity exception */
+  householdExceptionReason?: string;
 }
 
 export interface CreateVehicleBody {

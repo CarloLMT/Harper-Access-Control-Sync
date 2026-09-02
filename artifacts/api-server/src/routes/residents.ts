@@ -11,6 +11,7 @@ import {
   accessPoliciesTable,
   unifiSitesTable,
   residentUnifiAccountsTable,
+  activityLogsTable,
 } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
 import { logger } from "../lib/logger";
@@ -28,6 +29,10 @@ import {
 } from "@workspace/api-zod";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logActivity } from "../lib/activity";
+import {
+  assertResidentIdentityAvailable,
+  ResidentIdentityConflictError,
+} from "../lib/resident-identity";
 
 const router: IRouter = Router();
 
@@ -205,23 +210,61 @@ router.post("/residents", async (req, res): Promise<void> => {
   }
 
   const normalized = normalizeResidentFields(parsed.data);
-  const [resident] = await db.insert(residentsTable).values({
-    email: "",
-    phone: "",
-    ...normalized,
-    address: (normalized.address as string | undefined) ?? "",
-    unitNumber: (normalized.address as string | undefined) ?? "",
-  }).returning();
-  await logActivity(
-    "resident",
-    resident.id,
-    `${resident.firstName} ${resident.lastName}`,
-    "created",
-    "success",
-    undefined,
-    req.authUser?.displayName,
-  );
-  res.status(201).json(resident);
+  const rawExceptionReason =
+    typeof req.body?.householdExceptionReason === "string"
+      ? req.body.householdExceptionReason.trim()
+      : "";
+
+  try {
+    const resident = await db.transaction(async (tx) => {
+      const identityCheck = await assertResidentIdentityAvailable(tx, [{
+        firstName: normalized.firstName,
+        lastName: normalized.lastName,
+        address: normalized.address,
+        email: normalized.email,
+        role: normalized.role,
+      }], { exceptionReason: rawExceptionReason });
+
+      const [created] = await tx.insert(residentsTable).values({
+        email: "",
+        phone: "",
+        ...normalized,
+        address: (normalized.address as string | undefined) ?? "",
+        unitNumber: (normalized.address as string | undefined) ?? "",
+      }).returning();
+
+      if (identityCheck.exceptionUsed && rawExceptionReason) {
+        await tx.insert(activityLogsTable).values({
+          entityType: "resident",
+          entityId: created.id,
+          entityName: `${created.firstName} ${created.lastName}`,
+          action: "updated",
+          status: "info",
+          message: `Household capacity exception approved: ${rawExceptionReason}`,
+          performedBy: req.authUser?.displayName ?? req.authUser?.username ?? "staff",
+        });
+      }
+
+      return created;
+    });
+
+    await logActivity(
+      "resident",
+      resident.id,
+      `${resident.firstName} ${resident.lastName}`,
+      "created",
+      "success",
+      undefined,
+      req.authUser?.displayName,
+    );
+    res.status(201).json(resident);
+  } catch (err) {
+    if (err instanceof ResidentIdentityConflictError) {
+      res.status(409).json({ code: err.code, error: err.message });
+      return;
+    }
+    throw err;
+  }
 });
 
 router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
@@ -448,11 +491,66 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  let [resident] = await db
-    .update(residentsTable)
-    .set({ ...normalizeResidentFields(parsed.data), unitNumber: (normalizeResidentFields(parsed.data) as any).address ?? "", syncStatus: "pending" })
-    .where(eq(residentsTable.id, params.data.id))
-    .returning();
+  const normalized = normalizeResidentFields(parsed.data);
+  const rawExceptionReason =
+    typeof req.body?.householdExceptionReason === "string"
+      ? req.body.householdExceptionReason.trim()
+      : "";
+
+  let resident;
+  try {
+    resident = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(residentsTable)
+        .where(eq(residentsTable.id, params.data.id));
+      if (!current) return undefined;
+
+      const nextRole = normalized.role ?? current.role;
+      const nextAddress = normalized.address ?? current.address;
+      const identityCheck = await assertResidentIdentityAvailable(tx, [{
+        firstName: normalized.firstName ?? current.firstName,
+        lastName: normalized.lastName ?? current.lastName,
+        address: nextAddress,
+        email: normalized.email ?? current.email,
+        role: nextRole,
+        residentId: current.id,
+      }], {
+        excludeResidentId: current.id,
+        exceptionReason: rawExceptionReason,
+      });
+
+      const [updated] = await tx
+        .update(residentsTable)
+        .set({
+          ...normalized,
+          unitNumber: (normalized.address as string | undefined) ?? current.unitNumber ?? "",
+          syncStatus: "pending",
+        })
+        .where(eq(residentsTable.id, params.data.id))
+        .returning();
+
+      if (updated && identityCheck.exceptionUsed && rawExceptionReason) {
+        await tx.insert(activityLogsTable).values({
+          entityType: "resident",
+          entityId: updated.id,
+          entityName: `${updated.firstName} ${updated.lastName}`,
+          action: "updated",
+          status: "info",
+          message: `Household capacity exception approved: ${rawExceptionReason}`,
+          performedBy: req.authUser?.displayName ?? req.authUser?.username ?? "staff",
+        });
+      }
+
+      return updated;
+    });
+  } catch (err) {
+    if (err instanceof ResidentIdentityConflictError) {
+      res.status(409).json({ code: err.code, error: err.message });
+      return;
+    }
+    throw err;
+  }
 
   if (!resident) {
     res.status(404).json({ error: "Resident not found" });
@@ -589,16 +687,52 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
     return;
   }
 
-  const [resident] = await db
-    .update(residentsTable)
-    .set({ archivedAt: null, syncStatus: "not_synced", syncError: null })
-    .where(eq(residentsTable.id, params.data.id))
-    .returning();
+  const exceptionReason =
+    typeof req.body?.householdExceptionReason === "string"
+      ? req.body.householdExceptionReason.trim()
+      : "";
 
-  if (!resident) {
+  let restoreResult;
+  try {
+    restoreResult = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(residentsTable)
+        .where(eq(residentsTable.id, params.data.id));
+      if (!current) return undefined;
+
+      const identityCheck = await assertResidentIdentityAvailable(tx, [{
+        firstName: current.firstName,
+        lastName: current.lastName,
+        address: current.unitNumber || current.address,
+        email: current.email,
+        role: current.role,
+        residentId: current.id,
+      }], {
+        excludeResidentId: current.id,
+        exceptionReason,
+      });
+
+      const [restored] = await tx
+        .update(residentsTable)
+        .set({ archivedAt: null, syncStatus: "not_synced", syncError: null })
+        .where(eq(residentsTable.id, params.data.id))
+        .returning();
+      return { resident: restored, exceptionUsed: identityCheck.exceptionUsed };
+    });
+  } catch (error) {
+    if (error instanceof ResidentIdentityConflictError) {
+      res.status(409).json({ code: error.code, error: error.message });
+      return;
+    }
+    throw error;
+  }
+
+  if (!restoreResult) {
     res.status(404).json({ error: "Resident not found" });
     return;
   }
+  const { resident, exceptionUsed } = restoreResult;
 
   await logActivity(
     "resident",
@@ -609,6 +743,17 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
     "Resident restored to active status",
     req.authUser?.displayName,
   );
+  if (exceptionUsed && exceptionReason) {
+    await logActivity(
+      "resident",
+      resident.id,
+      `${resident.firstName} ${resident.lastName}`,
+      "updated",
+      "info",
+      `Household identity exception used while restoring resident: ${exceptionReason}`,
+      req.authUser?.displayName,
+    );
+  }
   res.json(resident);
 });
 

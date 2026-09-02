@@ -28,9 +28,10 @@ import type {
   BulkAssignGroupsBody,
   BulkAssignPoliciesBody,
   BulkAssignResult,
-  BulkRemovePoliciesBody,
   BulkDeleteResidentsBody,
   BulkDeleteResidentsResult,
+  BulkRemovePoliciesBody,
+  BulkRemovePoliciesResult,
   BulkSyncResult,
   CreateAccessPolicyBody,
   CreateCredentialBody,
@@ -43,6 +44,7 @@ import type {
   Credential,
   CredentialBreakdownReport,
   DashboardStats,
+  DedupPoliciesResult,
   ErrorResponse,
   ExportAuditLogParams,
   GateActivityReport,
@@ -1994,6 +1996,29 @@ export type BulkAssignPoliciesMutationBody = BodyType<BulkAssignPoliciesBody>;
 export type BulkAssignPoliciesMutationError = ErrorType<ErrorResponse>;
 
 /**
+ * @summary Assign access policies to multiple residents
+ */
+export const useBulkAssignPolicies = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkAssignPolicies>>,
+    TError,
+    { data: BodyType<BulkAssignPoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkAssignPolicies>>,
+  TError,
+  { data: BodyType<BulkAssignPoliciesBody> },
+  TContext
+> => {
+  return useMutation(getBulkAssignPoliciesMutationOptions(options));
+};
+
+/**
  * @summary Remove access policies from multiple residents
  */
 export const getBulkRemovePoliciesUrl = () => {
@@ -2003,8 +2028,8 @@ export const getBulkRemovePoliciesUrl = () => {
 export const bulkRemovePolicies = async (
   bulkRemovePoliciesBody: BulkRemovePoliciesBody,
   options?: RequestInit,
-): Promise<{ removed: number }> => {
-  return customFetch<{ removed: number }>(getBulkRemovePoliciesUrl(), {
+): Promise<BulkRemovePoliciesResult> => {
+  return customFetch<BulkRemovePoliciesResult>(getBulkRemovePoliciesUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -2043,32 +2068,60 @@ export const getBulkRemovePoliciesMutationOptions = <
     { data: BodyType<BulkRemovePoliciesBody> }
   > = (props) => {
     const { data } = props ?? {};
+
     return bulkRemovePolicies(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type BulkRemovePoliciesMutationResult = NonNullable<Awaited<ReturnType<typeof bulkRemovePolicies>>>;
+export type BulkRemovePoliciesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkRemovePolicies>>
+>;
 export type BulkRemovePoliciesMutationBody = BodyType<BulkRemovePoliciesBody>;
 export type BulkRemovePoliciesMutationError = ErrorType<ErrorResponse>;
 
 /**
+ * @summary Remove access policies from multiple residents
+ */
+export const useBulkRemovePolicies = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkRemovePolicies>>,
+    TError,
+    { data: BodyType<BulkRemovePoliciesBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkRemovePolicies>>,
+  TError,
+  { data: BodyType<BulkRemovePoliciesBody> },
+  TContext
+> => {
+  return useMutation(getBulkRemovePoliciesMutationOptions(options));
+};
+
+/**
  * @summary Remove duplicate policy assignments across all residents
  */
-export const getDedupPoliciesUrl = () => `/api/residents/dedup-policies`;
+export const getDedupPoliciesUrl = () => {
+  return `/api/residents/dedup-policies`;
+};
 
 export const dedupPolicies = async (
   options?: RequestInit,
-): Promise<{ removed: number; affectedResidents: number }> => {
-  return customFetch<{ removed: number; affectedResidents: number }>(getDedupPoliciesUrl(), {
+): Promise<DedupPoliciesResult> => {
+  return customFetch<DedupPoliciesResult>(getDedupPoliciesUrl(), {
     ...options,
     method: "POST",
   });
 };
 
 export const getDedupPoliciesMutationOptions = <
-  TError = ErrorType<ErrorResponse>,
+  TError = ErrorType<unknown>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2103,11 +2156,17 @@ export const getDedupPoliciesMutationOptions = <
   return { mutationFn, ...mutationOptions };
 };
 
-export type DedupPoliciesMutationResult = NonNullable<Awaited<ReturnType<typeof dedupPolicies>>>;
-export type DedupPoliciesMutationError = ErrorType<ErrorResponse>;
+export type DedupPoliciesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof dedupPolicies>>
+>;
 
+export type DedupPoliciesMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove duplicate policy assignments across all residents
+ */
 export const useDedupPolicies = <
-  TError = ErrorType<ErrorResponse>,
+  TError = ErrorType<unknown>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2124,49 +2183,6 @@ export const useDedupPolicies = <
   TContext
 > => {
   return useMutation(getDedupPoliciesMutationOptions(options));
-};
-
-export const useBulkRemovePolicies = <
-  TError = ErrorType<ErrorResponse>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof bulkRemovePolicies>>,
-    TError,
-    { data: BodyType<BulkRemovePoliciesBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<
-  Awaited<ReturnType<typeof bulkRemovePolicies>>,
-  TError,
-  { data: BodyType<BulkRemovePoliciesBody> },
-  TContext
-> => {
-  return useMutation(getBulkRemovePoliciesMutationOptions(options));
-};
-
-/**
- * @summary Assign access policies to multiple residents
- */
-export const useBulkAssignPolicies = <
-  TError = ErrorType<ErrorResponse>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof bulkAssignPolicies>>,
-    TError,
-    { data: BodyType<BulkAssignPoliciesBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<
-  Awaited<ReturnType<typeof bulkAssignPolicies>>,
-  TError,
-  { data: BodyType<BulkAssignPoliciesBody> },
-  TContext
-> => {
-  return useMutation(getBulkAssignPoliciesMutationOptions(options));
 };
 
 /**

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
+import { isResidentIdentityConflict, RegistrationError } from "@/components/registration-error";
 
 interface VehicleEntry {
   year: string;
@@ -200,6 +201,7 @@ export default function AmenitiesRegistration() {
   const [secPhone, setSecPhone] = useState("");
   const [vehicles, setVehicles] = useState<VehicleEntry[]>([emptyVehicle()]);
   const [accessError, setAccessError] = useState("");
+  const [accessIdentityConflict, setAccessIdentityConflict] = useState(false);
   const [accessSubmitting, setAccessSubmitting] = useState(false);
 
   function updateVehicle(index: number, field: keyof VehicleEntry, value: string) {
@@ -208,6 +210,7 @@ export default function AmenitiesRegistration() {
 
   async function handleAccessSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setAccessIdentityConflict(false);
     if (!firstName.trim() || !lastName.trim() || !address.trim() || !email.trim() || !phone.trim()) {
       setAccessError("Please fill in all required fields.");
       return;
@@ -233,7 +236,9 @@ export default function AmenitiesRegistration() {
         }),
       });
       if (!res.ok) {
-        setAccessError(((await res.json()) as { error?: string }).error ?? "Registration failed. Please try again.");
+        const data = (await res.json()) as { code?: string; error?: string };
+        setAccessIdentityConflict(isResidentIdentityConflict(data.code));
+        setAccessError(data.error ?? "Registration failed. Please try again.");
         return;
       }
       setStep("pool-rules");
@@ -536,7 +541,7 @@ export default function AmenitiesRegistration() {
                 </Button>
               </div>
 
-              {accessError && <p className="text-sm text-destructive">{accessError}</p>}
+              {accessError && <RegistrationError message={accessError} identityConflict={accessIdentityConflict} />}
 
               <Button type="submit" className="w-full gap-2" disabled={accessSubmitting}>
                 {accessSubmitting ? "Submitting…" : (

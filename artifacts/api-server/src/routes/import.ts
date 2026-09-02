@@ -12,6 +12,10 @@ import {
   residentAccessPoliciesTable,
 } from "@workspace/db";
 import { createSiteClient, type UnifiUser, type UnifiSiteClient } from "../lib/unifi";
+import {
+  assertResidentIdentityAvailable,
+  ResidentIdentityConflictError,
+} from "../lib/resident-identity";
 
 const router: IRouter = Router();
 
@@ -342,29 +346,40 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     }
 
     try {
-      const [resident] = await db
-        .insert(residentsTable)
-        .values({
+      const resident = await db.transaction(async (tx) => {
+        await assertResidentIdentityAvailable(tx, [{
           firstName: entry.firstName,
           lastName: entry.lastName,
-          unitNumber: entry.unitNumber,
-          address: entry.address,
-          email: entry.email || "",
-          phone: "",
+          address: entry.unitNumber || entry.address,
+          email: entry.email,
           role: "resident",
-          source: "unifi_import",
+        }]);
+
+        const [created] = await tx
+          .insert(residentsTable)
+          .values({
+            firstName: entry.firstName,
+            lastName: entry.lastName,
+            unitNumber: entry.unitNumber,
+            address: entry.address,
+            email: entry.email || "",
+            phone: "",
+            role: "resident",
+            source: "unifi_import",
+            unifiUserId: entry.unifiUserId,
+            syncStatus: "synced",
+            syncedAt: new Date(),
+          })
+          .returning();
+
+        await tx.insert(residentUnifiAccountsTable).values({
+          residentId: created.id,
+          siteId: entry.siteId,
           unifiUserId: entry.unifiUserId,
           syncStatus: "synced",
           syncedAt: new Date(),
-        })
-        .returning();
-
-      await db.insert(residentUnifiAccountsTable).values({
-        residentId: resident.id,
-        siteId: entry.siteId,
-        unifiUserId: entry.unifiUserId,
-        syncStatus: "synced",
-        syncedAt: new Date(),
+        });
+        return created;
       });
 
       // ── Pull full user details from UniFi and sync credentials/policies ──
@@ -381,6 +396,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
 
       imported++;
     } catch (err) {
+      if (err instanceof ResidentIdentityConflictError) skipped++;
       errors.push(
         `${entry.firstName} ${entry.lastName}: ${err instanceof Error ? err.message : String(err)}`
       );

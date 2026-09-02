@@ -23,6 +23,7 @@ import {
   poolRegistrationsTable,
   poolAccessPersonsTable,
   tenantRegistrationsTable,
+  activityLogsTable,
 } from "@workspace/db";
 import {
   hashPassword,
@@ -32,6 +33,10 @@ import {
   TOKEN_EXPIRY_MS,
 } from "../lib/auth-utils";
 import { requireAuth, requireStaff } from "../middleware/auth";
+import {
+  assertResidentIdentityAvailable,
+  ResidentIdentityConflictError,
+} from "../lib/resident-identity";
 
 const router: IRouter = Router();
 
@@ -69,24 +74,26 @@ interface VehicleInput {
 }
 
 // Helper: assign "Residents" group + all "Residents Access*" policies to a resident row
-async function applyResidentDefaults(residentId: number) {
-  const [residentsGroup] = await db
+type ResidentDefaultsExecutor = Pick<typeof db, "select" | "insert">;
+
+async function applyResidentDefaults(executor: ResidentDefaultsExecutor, residentId: number) {
+  const [residentsGroup] = await executor
     .select({ id: groupsTable.id })
     .from(groupsTable)
     .where(eq(groupsTable.name, "Residents"))
     .limit(1);
   if (residentsGroup) {
-    await db
+    await executor
       .insert(residentGroupsTable)
       .values({ residentId, groupId: residentsGroup.id })
       .onConflictDoNothing();
   }
-  const residentsPolicies = await db
+  const residentsPolicies = await executor
     .select({ id: accessPoliciesTable.id })
     .from(accessPoliciesTable)
     .where(ilike(accessPoliciesTable.name, "Residents Access%"));
   if (residentsPolicies.length > 0) {
-    await db
+    await executor
       .insert(residentAccessPoliciesTable)
       .values(residentsPolicies.map((p) => ({ residentId, policyId: p.id })))
       .onConflictDoNothing();
@@ -115,17 +122,6 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
     return;
   }
 
-  // Reject duplicate primary email
-  const [existing] = await db
-    .select({ id: residentsTable.id })
-    .from(residentsTable)
-    .where(eq(residentsTable.email, email))
-    .limit(1);
-  if (existing) {
-    res.status(409).json({ error: "An account with this email already exists" });
-    return;
-  }
-
   const sec = body["secondaryContact"] as Record<string, string> | undefined;
   const secFirstName = sec?.["firstName"] ? toTitleCase(sec["firstName"].trim()) : null;
   const secLastName = sec?.["lastName"] ? toTitleCase(sec["lastName"].trim()) : null;
@@ -133,50 +129,70 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
   const secEmail = sec?.["email"] ? toLowerEmail(sec["email"].trim()) : null;
   const secPhone = sec?.["phone"]?.trim() || null;
 
-  // Reject duplicate secondary email if provided
-  if (secEmail) {
-    const [secExisting] = await db
-      .select({ id: residentsTable.id })
-      .from(residentsTable)
-      .where(eq(residentsTable.email, secEmail))
-      .limit(1);
-    if (secExisting) {
-      res.status(409).json({ error: "An account with the secondary contact email already exists" });
-      return;
-    }
-  }
-
   const vehicles = Array.isArray(body["vehicles"])
     ? (body["vehicles"] as VehicleInput[])
     : [];
 
   try {
-    // Insert primary resident (sec* columns kept for overview display)
-    const [resident] = await db
-      .insert(residentsTable)
-      .values({
-        firstName,
-        lastName,
-        unitNumber: address,
-        address,
-        email,
-        phone,
-        role: "resident",
-        source: "resisync",
-        syncStatus: "pending",
-        selfRegistered: true,
-        secFirstName,
-        secLastName,
-        secAddress,
-        secEmail,
-        secPhone,
-      })
-      .returning({ id: residentsTable.id });
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(eq(residentsTable.email, email))
+        .limit(1);
+      if (existing) {
+        throw new ResidentIdentityConflictError(
+          "RESIDENT_EMAIL_EXISTS",
+          "An account with this email already exists",
+        );
+      }
 
-    if (resident && vehicles.length > 0) {
+      if (secEmail) {
+        const [secExisting] = await tx
+          .select({ id: residentsTable.id })
+          .from(residentsTable)
+          .where(eq(residentsTable.email, secEmail))
+          .limit(1);
+        if (secExisting) {
+          throw new ResidentIdentityConflictError(
+            "RESIDENT_SECONDARY_EMAIL_EXISTS",
+            "An account with the secondary contact email already exists",
+          );
+        }
+      }
+
+      const secondaryCreatesRow = !!secFirstName && !!secEmail && secEmail !== email;
+      await assertResidentIdentityAvailable(tx, [
+        { firstName, lastName, address, email, role: "resident" },
+        ...(secondaryCreatesRow
+          ? [{ firstName: secFirstName!, lastName: secLastName ?? "", address: secAddress ?? address, email: secEmail, role: "resident" }]
+          : []),
+      ]);
+
+      const [resident] = await tx
+        .insert(residentsTable)
+        .values({
+          firstName,
+          lastName,
+          unitNumber: address,
+          address,
+          email,
+          phone,
+          role: "resident",
+          source: "resisync",
+          syncStatus: "pending",
+          selfRegistered: true,
+          secFirstName,
+          secLastName,
+          secAddress,
+          secEmail,
+          secPhone,
+        })
+        .returning({ id: residentsTable.id });
+
       const validVehicles = vehicles.filter((v) => v.licensePlate?.trim());
       if (validVehicles.length > 0) {
-        await db.insert(vehiclesTable).values(
+        await tx.insert(vehiclesTable).values(
           validVehicles.map((v, i) => {
             const normalized = normalizeVehiclePlate(v.licensePlate ?? "");
             return {
@@ -193,40 +209,40 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
           }),
         );
       }
-    }
 
-    if (resident) {
-      await applyResidentDefaults(resident.id);
-    }
+      await applyResidentDefaults(tx, resident.id);
 
-    // Secondary contact also gets its own resident row for UniFi sync.
-    // Guard: skip if secondary email matches primary (would create a shared-email pair).
-    let secResidentId: number | undefined;
-    if (secFirstName && secEmail && secEmail !== email) {
-      const [secResident] = await db
-        .insert(residentsTable)
-        .values({
-          firstName: secFirstName,
-          lastName: secLastName ?? "",
-          unitNumber: secAddress ?? address,
-          address: secAddress ?? address,
-          email: secEmail,
-          phone: secPhone ?? "",
-          role: "resident",
-          source: "resisync",
-          syncStatus: "pending",
-          selfRegistered: true,
-        })
-        .returning({ id: residentsTable.id });
-      if (secResident) {
-        secResidentId = secResident.id;
-        await applyResidentDefaults(secResident.id);
+      let secResidentId: number | undefined;
+      if (secondaryCreatesRow) {
+        const [secResident] = await tx
+          .insert(residentsTable)
+          .values({
+            firstName: secFirstName!,
+            lastName: secLastName ?? "",
+            unitNumber: secAddress ?? address,
+            address: secAddress ?? address,
+            email: secEmail!,
+            phone: secPhone ?? "",
+            role: "resident",
+            source: "resisync",
+            syncStatus: "pending",
+            selfRegistered: true,
+          })
+          .returning({ id: residentsTable.id });
+        secResidentId = secResident?.id;
+        if (secResident) await applyResidentDefaults(tx, secResident.id);
       }
-    }
 
-    req.log.info({ residentId: resident?.id, secResidentId }, "Resident self-registration submitted");
+      return { residentId: resident.id, secResidentId };
+    });
+
+    req.log.info(result, "Resident self-registration submitted");
     res.status(201).json({ ok: true });
   } catch (err) {
+    if (err instanceof ResidentIdentityConflictError) {
+      res.status(409).json({ code: err.code, error: err.message });
+      return;
+    }
     req.log.error({ err }, "Resident self-registration failed");
     res.status(500).json({ error: "Registration failed. Please try again." });
   }
@@ -457,7 +473,7 @@ router.post(
     .where(eq(residentsTable.email, email))
     .limit(1);
   if (existing) {
-    res.status(409).json({ error: "An account with this email already exists" });
+    res.status(409).json({ code: "RESIDENT_EMAIL_EXISTS", error: "An account with this email already exists" });
     return;
   }
 
@@ -469,39 +485,12 @@ router.post(
   let leaseDocumentPath: string;
   let leaseDocumentOriginalName: string;
 
-  try {
-    const result = await uploadLeaseDocument(
-      req.file.buffer,
-      req.file.mimetype,
-      req.file.originalname,
-    );
-    leaseDocumentPath = result.storagePath;
-    leaseDocumentOriginalName = result.originalName;
-  } catch (uploadErr) {
-    req.log.error({ err: uploadErr }, "Lease document upload failed");
-    res.status(500).json({ error: "Failed to upload lease document. Please try again." });
-    return;
-  }
-
   // Parse secondary contact from FormData fields
   const secFirstName = str("secFirstName") ? toTitleCase(str("secFirstName")) : null;
   const secLastName = str("secLastName") ? toTitleCase(str("secLastName")) : null;
   const secAddress = str("secAddress") || null;
   const secEmail = str("secEmail") ? toLowerEmail(str("secEmail")) : null;
   const secPhone = str("secPhone") || null;
-
-  // Reject duplicate secondary email if provided
-  if (secEmail) {
-    const [secExisting] = await db
-      .select({ id: residentsTable.id })
-      .from(residentsTable)
-      .where(eq(residentsTable.email, secEmail))
-      .limit(1);
-    if (secExisting) {
-      res.status(409).json({ error: "An account with the secondary contact email already exists" });
-      return;
-    }
-  }
 
   // Parse vehicles from JSON string in FormData
   let vehiclesInput: VehicleInput[] = [];
@@ -515,6 +504,46 @@ router.post(
 
   try {
     await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(eq(residentsTable.email, email))
+        .limit(1);
+      if (existing) {
+        throw new ResidentIdentityConflictError(
+          "RESIDENT_EMAIL_EXISTS",
+          "An account with this email already exists",
+        );
+      }
+      if (secEmail) {
+        const [secExisting] = await tx
+          .select({ id: residentsTable.id })
+          .from(residentsTable)
+          .where(eq(residentsTable.email, secEmail))
+          .limit(1);
+        if (secExisting) {
+          throw new ResidentIdentityConflictError(
+            "RESIDENT_SECONDARY_EMAIL_EXISTS",
+            "An account with the secondary contact email already exists",
+          );
+        }
+      }
+      await assertResidentIdentityAvailable(tx, [{
+        firstName,
+        lastName,
+        address: propertyAddress ?? address,
+        email,
+        role: "resident",
+      }]);
+
+      const result = await uploadLeaseDocument(
+        req.file!.buffer,
+        req.file!.mimetype,
+        req.file!.originalname,
+      );
+      leaseDocumentPath = result.storagePath;
+      leaseDocumentOriginalName = result.originalName;
+
       const [resident] = await tx
         .insert(residentsTable)
         .values({
@@ -577,6 +606,10 @@ router.post(
 
     res.status(201).json({ ok: true });
   } catch (err) {
+    if (err instanceof ResidentIdentityConflictError) {
+      res.status(409).json({ code: err.code, error: err.message });
+      return;
+    }
     req.log.error({ err }, "Tenant self-registration failed");
     res.status(500).json({ error: "Registration failed. Please try again." });
   }

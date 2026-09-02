@@ -635,6 +635,44 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /residents/bulk-remove-policies:
+    post:
+      operationId: bulkRemovePolicies
+      tags: [residents, access-policies]
+      summary: Remove access policies from multiple residents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkRemovePoliciesBody"
+      responses:
+        "200":
+          description: Removal result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkRemovePoliciesResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /residents/dedup-policies:
+    post:
+      operationId: dedupPolicies
+      tags: [residents, access-policies]
+      summary: Remove duplicate policy assignments across all residents
+      responses:
+        "200":
+          description: Deduplication result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DedupPoliciesResult"
+
   /residents/bulk-assign-groups:
     post:
       operationId: bulkAssignGroups
@@ -2554,6 +2592,42 @@ components:
         - residentIds
         - policyIds
 
+    BulkRemovePoliciesBody:
+      type: object
+      properties:
+        residentIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+        policyIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+      required:
+        - residentIds
+        - policyIds
+
+    BulkRemovePoliciesResult:
+      type: object
+      properties:
+        removed:
+          type: integer
+      required:
+        - removed
+
+    DedupPoliciesResult:
+      type: object
+      properties:
+        removed:
+          type: integer
+        affectedResidents:
+          type: integer
+      required:
+        - removed
+        - affectedResidents
+
     BulkAssignGroupsBody:
       type: object
       properties:
@@ -2625,6 +2699,8 @@ components:
         syncedAt:
           type: ["string", "null"]
           format: date-time
+        hasPendingChanges:
+          type: boolean
         syncedSiteCount:
           type: integer
           description: Number of UniFi sites where this resident is currently marked as synced.
@@ -2633,6 +2709,11 @@ components:
           items:
             type: string
           description: Names of UniFi sites where this resident is currently synced.
+        erroredSiteNames:
+          type: array
+          items:
+            type: string
+          description: Names of UniFi sites where this resident currently has a sync error.
         archivedAt:
           type: ["string", "null"]
           format: date-time
@@ -2662,6 +2743,7 @@ components:
         - phone
         - role
         - syncStatus
+        - hasPendingChanges
         - syncedSiteCount
         - syncedSiteNames
         - createdAt
@@ -2710,6 +2792,9 @@ components:
           default: resident
         notes:
           type: string
+        householdExceptionReason:
+          type: string
+          description: Staff-only reason for allowing a household identity exception
       required:
         - firstName
         - lastName
@@ -2749,6 +2834,9 @@ components:
           type: string
         secPhone:
           type: string
+        householdExceptionReason:
+          type: string
+          description: Staff-only reason for allowing a household identity exception
 
     # ─── Vehicle ───────────────────────────────────────────────────────────────
     Vehicle:

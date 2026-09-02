@@ -36,6 +36,7 @@ const formSchema = z.object({
   address: z.string().optional(),
   role: z.enum(["resident", "staff", "vendor", "guest"]),
   notes: z.string().optional(),
+  householdExceptionReason: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -84,7 +85,7 @@ export default function NewResident() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       firstName: "", lastName: "", email: "", phone: "",
-      address: "", role: "resident", notes: "",
+      address: "", role: "resident", notes: "", householdExceptionReason: "",
     },
   });
 
@@ -175,6 +176,7 @@ export default function NewResident() {
           address: values.address || "",
           role: values.role,
           notes: values.notes || "",
+          householdExceptionReason: values.householdExceptionReason?.trim() || undefined,
         },
       });
 
@@ -315,6 +317,25 @@ export default function NewResident() {
                       <FormMessage />
                     </FormItem>
                   )} />
+                {role === "resident" && (
+                  <FormField control={form.control} name="householdExceptionReason" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        Household exception reason <span className="text-muted-foreground text-xs">(only when needed)</span>
+                      </FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="Required only to intentionally allow a likely duplicate or more than two active residents at this address"
+                        />
+                      </FormControl>
+                      <p className="text-xs text-muted-foreground">
+                        This reason is recorded in the activity log. Leave it blank for normal households.
+                      </p>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
                   <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem className="md:col-span-2">
                       <FormLabel>Notes <span className="text-muted-foreground text-xs">(optional)</span></FormLabel>
