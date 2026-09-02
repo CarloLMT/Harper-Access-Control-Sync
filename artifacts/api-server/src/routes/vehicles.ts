@@ -244,11 +244,9 @@ router.post("/vehicles/texas-prefix-cleanup", async (req, res): Promise<void> =>
 router.get("/vehicles/plate-spacing-cleanup", async (_req, res): Promise<void> => {
   const cleanup = await findPlateSpacingCleanup();
   const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
-  const conflictingVehicleIds = await findAllNormalizedCollisionVehicleIds();
-  const safeCandidates = candidates.filter((candidate) => !conflictingVehicleIds.has(candidate.vehicleId));
   res.json({
     count: candidates.length,
-    safeCount: safeCandidates.length,
+    safeCount: candidates.length,
     collisionGroupCount: collisions.length,
     conflictingSpacedVehicleCount,
     vehicles: candidates.map((candidate) => ({
@@ -280,35 +278,21 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
 
   const cleanup = await findPlateSpacingCleanup();
   const { candidates, collisions, conflictingSpacedVehicleCount } = cleanup;
-  const conflictingVehicleIds = await findAllNormalizedCollisionVehicleIds();
-  const safeCandidates = candidates.filter((candidate) => !conflictingVehicleIds.has(candidate.vehicleId));
   if (candidates.length === 0) {
     res.json({ corrected: 0, residentIds: [] });
     return;
   }
-  if (safeCandidates.length === 0) {
-    res.json({
-      corrected: 0,
-      skipped: candidates.length,
-      residentIds: [],
-      collisionGroupCount: collisions.length,
-      conflictingSpacedVehicleCount,
-    });
-    return;
-  }
-
   const residentIds = [...new Set(
-    safeCandidates
+    candidates
       .filter((candidate) => candidate.archivedAt === null && candidate.residentType !== "tenant")
       .map((candidate) => candidate.residentId),
   )];
 
   await db.transaction(async (tx) => {
-    for (const candidate of safeCandidates) {
-      await assertVehiclePlateAvailable(tx, candidate.correctedPlate.toUpperCase(), candidate.vehicleId);
+    for (const candidate of candidates) {
       await tx
         .update(vehiclesTable)
-        .set({ licensePlate: candidate.correctedPlate })
+        .set({ licensePlate: candidate.correctedPlate.toUpperCase() })
         .where(eq(vehiclesTable.id, candidate.vehicleId));
     }
 
@@ -321,7 +305,7 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
   });
 
   await Promise.all(
-    safeCandidates.map((candidate) =>
+    candidates.map((candidate) =>
       logActivity(
         "vehicle",
         candidate.vehicleId,
@@ -335,12 +319,11 @@ router.post("/vehicles/plate-spacing-cleanup", async (req, res): Promise<void> =
   );
 
   req.log.info(
-    { corrected: safeCandidates.length, skipped: candidates.length - safeCandidates.length, eligibleResidentCount: residentIds.length },
+    { corrected: candidates.length, eligibleResidentCount: residentIds.length },
     "License plate formatting normalized",
   );
   res.json({
-    corrected: safeCandidates.length,
-    skipped: candidates.length - safeCandidates.length,
+    corrected: candidates.length,
     residentIds,
     collisionGroupCount: collisions.length,
     conflictingSpacedVehicleCount,

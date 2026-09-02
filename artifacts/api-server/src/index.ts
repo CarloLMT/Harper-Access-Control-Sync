@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { startEventPuller } from "./lib/event-puller";
 import { cleanupDuplicatesOnce } from "./lib/cleanup-duplicates";
 import { cleanupDuplicatesPhase2 } from "./lib/cleanup-phase2";
+import { normalizeVehiclePlatesOnce } from "./lib/normalize-vehicle-plates";
 import { startBackupScheduler } from "./lib/backup";
 import { startLeaseExpiryEnforcer } from "./lib/lease-expiry-enforcer";
 import { syncSiteDefaults } from "./lib/sync-site-defaults";
@@ -36,6 +37,9 @@ app.listen(port, (err) => {
   );
   cleanupDuplicatesPhase2().catch((e) =>
     logger.error({ err: e }, "cleanup-phase2: unexpected error")
+  );
+  normalizeVehiclePlatesOnce().catch((e) =>
+    logger.error({ err: e }, "normalize-vehicle-plates: unexpected error")
   );
   syncSiteDefaults().catch((e) =>
     logger.error({ err: e }, "sync-site-defaults: unexpected error")

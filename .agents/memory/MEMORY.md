@@ -2,3 +2,4 @@
 - [Targeted NVR resync sequencing](targeted-nvr-resync.md) — multi-site selected-resident retries must run one site at a time and wait for progress completion
 - [Required per-site access policy verification](required-access-policy-verification.md) — a site is synced only after one site-specific resident policy is assigned and confirmed
 - [Active-parent uniqueness](active-parent-uniqueness.md) — child identifiers unique only for active parents need locked checks on writes and parent reactivation
+- [Plate formatting cleanup](plate-formatting-cleanup.md) — normalize every stored plate even in collision groups; representation cleanup never chooses or changes ownership
