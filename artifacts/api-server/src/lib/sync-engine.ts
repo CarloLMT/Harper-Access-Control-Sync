@@ -13,6 +13,11 @@ import { createSiteClient, isRealEmail } from "./unifi";
 import { ezTagToWiegand26Hex } from "./wiegand";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
+import {
+  findVehiclePlateConflicts,
+  normalizeVehiclePlate,
+  VehiclePlateConflictError,
+} from "./vehicle-plate-normalization";
 import type { Logger } from "pino";
 
 export interface SiteSyncOutcome {
@@ -31,6 +36,42 @@ export interface ResidentSyncResult {
   message: string;
   syncedAt: Date;
   siteResults: SiteSyncOutcome[];
+}
+
+async function findResidentPlateSyncConflict(
+  residentId: number,
+): Promise<VehiclePlateConflictError | null> {
+  try {
+    await db.transaction(async (tx) => {
+      const residentVehicles = await tx
+        .select({ id: vehiclesTable.id, licensePlate: vehiclesTable.licensePlate })
+        .from(vehiclesTable)
+        .where(eq(vehiclesTable.residentId, residentId));
+
+      const sortedVehicles = residentVehicles
+        .map((vehicle) => ({
+          ...vehicle,
+          normalizedPlate: normalizeVehiclePlate(vehicle.licensePlate).licensePlate,
+        }))
+        .filter((vehicle) => vehicle.normalizedPlate.length > 0)
+        .sort((a, b) => a.normalizedPlate.localeCompare(b.normalizedPlate));
+
+      const normalizedPlates = [...new Set(
+        sortedVehicles.map((vehicle) => vehicle.normalizedPlate),
+      )];
+      for (const normalizedPlate of normalizedPlates) {
+        const conflicts = (await findVehiclePlateConflicts(tx, normalizedPlate))
+          .filter((conflict) => conflict.residentId !== residentId);
+        if (conflicts.length > 0) {
+          throw new VehiclePlateConflictError(normalizedPlate, conflicts);
+        }
+      }
+    });
+    return null;
+  } catch (error) {
+    if (error instanceof VehiclePlateConflictError) return error;
+    throw error;
+  }
 }
 
 // ─── Upsert a per-site account row ───────────────────────────────────────────
@@ -289,9 +330,14 @@ async function syncResidentToSite(
       }
     }
 
-    if (vehicles.length > 0) {
+    const uniqueLicensePlates = [...new Set(
+      vehicles
+        .map((vehicle) => normalizeVehiclePlate(vehicle.licensePlate).licensePlate)
+        .filter(Boolean),
+    )];
+    if (uniqueLicensePlates.length > 0) {
       try {
-        await client.assignLicensePlates(unifiUserId, vehicles.map((v) => v.licensePlate));
+        await client.assignLicensePlates(unifiUserId, uniqueLicensePlates);
       } catch (err) {
         warnings.push(`LPR: ${err instanceof Error ? err.message : String(err)}`);
         log.warn({ site: site.slug, unifiUserId, err }, "License plate sync failed (non-fatal)");
@@ -411,6 +457,38 @@ export async function syncResidentFull(
       residentId,
       unifiUserId: null,
       message: "Resident is archived — sync skipped",
+      syncedAt,
+      siteResults: [],
+    };
+  }
+
+  const plateConflict = await findResidentPlateSyncConflict(residentId);
+  if (plateConflict) {
+    const syncedAt = new Date();
+    const conflictMessage =
+      `Duplicate license plate ownership must be resolved before UniFi sync: ${plateConflict.normalizedPlate}`;
+    await db
+      .update(residentsTable)
+      .set({
+        syncStatus: "error",
+        syncError: conflictMessage,
+        syncedAt,
+        hasPendingChanges: true,
+      })
+      .where(eq(residentsTable.id, residentId));
+    log.error(
+      {
+        residentId,
+        normalizedPlate: plateConflict.normalizedPlate,
+        conflictingResidentIds: plateConflict.conflicts.map((conflict) => conflict.residentId),
+      },
+      "Resident sync blocked because a license plate has multiple active owners",
+    );
+    return {
+      success: false,
+      residentId,
+      unifiUserId: null,
+      message: conflictMessage,
       syncedAt,
       siteResults: [],
     };
