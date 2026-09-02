@@ -510,14 +510,7 @@ interface TexasPlateCorrectionStatus {
   correctedVehicleCount: number;
   affectedResidentCount: number;
   residentIds: number[];
-  affectedResidents: Array<{
-    residentId: number;
-    residentName: string;
-    vehicles: Array<{
-      vehicleId: number;
-      licensePlate: string;
-    }>;
-  }>;
+  affectedResidents: AffectedPlateResident[];
   sites: Array<{
     siteId: number;
     siteName: string;
@@ -529,6 +522,68 @@ interface TexasPlateCorrectionStatus {
     lastError: string | null;
     lastSyncAt: string | null;
   }>;
+}
+
+interface AffectedPlateResident {
+  residentId: number;
+  residentName: string;
+  vehicles: Array<{
+    vehicleId: number;
+    licensePlate: string;
+  }>;
+}
+
+function AffectedPlateResidentsList({
+  residents,
+  isSyncing,
+  syncingResidentId,
+  onSync,
+}: {
+  residents: AffectedPlateResident[];
+  isSyncing: boolean;
+  syncingResidentId: number | null;
+  onSync: (resident: AffectedPlateResident) => void;
+}) {
+  return (
+    <div className="rounded-md border bg-background/80 divide-y">
+      <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        All affected residents ({residents.length})
+      </div>
+      {residents.length === 0 ? (
+        <div className="px-3 py-3 text-sm text-muted-foreground">
+          No eligible active residents are currently available to sync.
+        </div>
+      ) : (
+        residents.map((resident) => (
+          <div
+            key={resident.residentId}
+            className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0">
+              <div className="font-medium">{resident.residentName}</div>
+              <div className="text-xs text-muted-foreground">
+                Resident #{resident.residentId} · Plates:{" "}
+                <span className="font-mono text-foreground">
+                  {resident.vehicles.map((vehicle) => vehicle.licensePlate).join(", ")}
+                </span>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              disabled={isSyncing || syncingResidentId !== null}
+              onClick={() => onSync(resident)}
+              data-testid={`btn-sync-plate-resident-${resident.residentId}`}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId ? "animate-spin" : ""}`} />
+              {syncingResidentId === resident.residentId ? "Starting…" : "Sync resident"}
+            </Button>
+          </div>
+        ))
+      )}
+    </div>
+  );
 }
 
 interface PlateCollisionReview {
@@ -1301,35 +1356,12 @@ export default function SyncCenter() {
                       </div>
                     ))}
                   </div>
-                  <div className="rounded-md border bg-background/80 divide-y">
-                    {plateSpacingCorrection?.affectedResidents.map((resident) => (
-                      <div
-                        key={resident.residentId}
-                        className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium">{resident.residentName}</div>
-                          <div className="text-xs text-muted-foreground">
-                            Resident #{resident.residentId} · Plates:{" "}
-                            <span className="font-mono text-foreground">
-                              {resident.vehicles.map((vehicle) => vehicle.licensePlate).join(", ")}
-                            </span>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="shrink-0"
-                          disabled={isSyncing || syncingPlateResidentId !== null}
-                          onClick={() => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
-                          data-testid={`btn-sync-plate-resident-${resident.residentId}`}
-                        >
-                          <RefreshCw className={`mr-2 h-4 w-4 ${syncingPlateResidentId === resident.residentId ? "animate-spin" : ""}`} />
-                          {syncingPlateResidentId === resident.residentId ? "Starting…" : "Sync resident"}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
+                   <AffectedPlateResidentsList
+                     residents={plateSpacingCorrection?.affectedResidents ?? []}
+                     isSyncing={isSyncing}
+                     syncingResidentId={syncingPlateResidentId}
+                     onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                   />
                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground">
@@ -1415,16 +1447,24 @@ export default function SyncCenter() {
                   )}
                 </div>
               ) : (
-                <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
-                  The malformed values are corrected. Use Retry Both Gates to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate and West Gate.
-                  {texasPlateCorrection?.sites
-                    .filter((site) => site.siteSlug === "east-gate-nvr" || site.siteSlug === "west-gate-nvr")
-                    .map((site) => (
-                      <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
-                        {site.siteName.replace(/ NVR$/, "")}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
-                      </div>
-                    ))}
-                </div>
+                 <div className="space-y-3">
+                   <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
+                     The malformed values are corrected. Use an individual action below, or Retry Both Gates to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate and West Gate.
+                     {texasPlateCorrection?.sites
+                       .filter((site) => site.siteSlug === "east-gate-nvr" || site.siteSlug === "west-gate-nvr")
+                       .map((site) => (
+                         <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
+                           {site.siteName.replace(/ NVR$/, "")}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
+                         </div>
+                       ))}
+                   </div>
+                   <AffectedPlateResidentsList
+                     residents={texasPlateCorrection?.affectedResidents ?? []}
+                     isSyncing={isSyncing}
+                     syncingResidentId={syncingPlateResidentId}
+                     onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                   />
+                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground">
                 Only TX followed by a space or hyphen is changed. Real plates that begin with TX remain untouched.
