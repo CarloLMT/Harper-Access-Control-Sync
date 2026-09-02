@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, residentsTable, vehiclesTable } from "@workspace/db";
 import { normalizeVehiclePlate } from "./vehicle-plate-normalization";
 import { logger } from "./logger";
+import { logActivity } from "./activity";
 
 /**
  * Normalize stored plate formatting without changing ownership.
@@ -55,6 +56,20 @@ export async function normalizeVehiclePlatesOnce(): Promise<void> {
         .where(inArray(residentsTable.id, residentIdsToSync));
     }
   });
+
+  await Promise.all(
+    candidates.map((candidate) =>
+      logActivity(
+        "vehicle",
+        candidate.vehicleId,
+        candidate.normalizedPlate,
+        "updated",
+        "success",
+        `Normalized license plate formatting: ${candidate.licensePlate} → ${candidate.normalizedPlate}`,
+        "System cleanup",
+      ),
+    ),
+  );
 
   logger.info(
     { corrected: candidates.length, residentIdsToSync },

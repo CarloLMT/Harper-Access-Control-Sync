@@ -510,6 +510,14 @@ interface TexasPlateCorrectionStatus {
   correctedVehicleCount: number;
   affectedResidentCount: number;
   residentIds: number[];
+  affectedResidents: Array<{
+    residentId: number;
+    residentName: string;
+    vehicles: Array<{
+      vehicleId: number;
+      licensePlate: string;
+    }>;
+  }>;
   sites: Array<{
     siteId: number;
     siteName: string;
@@ -553,6 +561,7 @@ export default function SyncCenter() {
   const [isStarting, setIsStarting] = useState(false);
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
   const [isFixingPlateSpaces, setIsFixingPlateSpaces] = useState(false);
+  const [syncingPlateResidentId, setSyncingPlateResidentId] = useState<number | null>(null);
   const [resolvingPlateOwnerId, setResolvingPlateOwnerId] = useState<number | null>(null);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
   const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
@@ -754,13 +763,13 @@ export default function SyncCenter() {
     const count = plateSpacingCleanup?.count ?? 0;
     const collisionGroupCount = plateSpacingCleanup?.collisionGroupCount ?? 0;
     const conflictingSpacedVehicleCount = plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0;
-    const safeCount = plateSpacingCleanup?.safeCount ?? Math.max(0, count - conflictingSpacedVehicleCount);
+    const safeCount = plateSpacingCleanup?.safeCount ?? count;
     let residentIds = plateSpacingCorrection?.residentIds ?? [];
     let corrected = 0;
 
     if (safeCount > 0) {
       if (!window.confirm(
-        `Remove spaces and hyphens from ${safeCount} non-conflicting stored license plate values and re-sync the affected residents across every active UniFi site? ${conflictingSpacedVehicleCount > 0 ? `${conflictingSpacedVehicleCount} duplicate records will be left unchanged.` : ""} The vehicle state field will not be changed.`,
+        `Remove spaces and hyphens from ${safeCount} stored license plate values and re-sync the affected residents across every active UniFi site? ${conflictingSpacedVehicleCount > 0 ? `${conflictingSpacedVehicleCount} records are also in ownership-collision groups; their formatting will be corrected without changing ownership.` : ""} The vehicle state field will not be changed.`,
       )) {
         return;
       }
@@ -836,6 +845,35 @@ export default function SyncCenter() {
       queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+    }
+  };
+
+  const syncAffectedPlateResident = async (residentId: number, residentName: string) => {
+    setSyncingPlateResidentId(residentId);
+    try {
+      const res = await fetch("/api/sync/residents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds: [residentId] }),
+      });
+      const data = await res.json() as BulkSyncProgress & { error?: string };
+      if (!res.ok) {
+        toast({ title: data.error ?? `Could not sync ${residentName}`, variant: "destructive" });
+        return;
+      }
+      setIsForce(false);
+      setJobActive(true);
+      toast({
+        title: `Syncing ${residentName}`,
+        description: "The corrected plate is being sent to every active UniFi site.",
+      });
+    } catch {
+      toast({ title: `Could not sync ${residentName}`, variant: "destructive" });
+    } finally {
+      setSyncingPlateResidentId(null);
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
     }
   };
 
@@ -1186,7 +1224,7 @@ export default function SyncCenter() {
                   </CardTitle>
                   <CardDescription className="mt-1.5">
                     {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
-                      ? `${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} plate records would create duplicates after formatting. ${plateSpacingCleanup?.safeCount ?? 0} non-conflicting records can be fixed now; duplicate records will be left unchanged.`
+                      ? `${plateSpacingCleanup?.count ?? 0} stored plate values contain spaces or hyphens. ${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} are also in ownership-collision groups; formatting can be corrected without choosing or changing an owner.`
                       : (plateSpacingCleanup?.count ?? 0) > 0
                         ? `${plateSpacingCleanup?.count} stored license plate values contain spaces or hyphens that can prevent camera matching.`
                       : `${plateSpacingCorrection?.correctedVehicleCount ?? 0} plate values were normalized across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
@@ -1199,7 +1237,7 @@ export default function SyncCenter() {
                     isFixingPlateSpaces ||
                     isSyncing ||
                     ((plateSpacingCleanup?.count ?? 0) > 0 &&
-                      (plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))) === 0)
+                      (plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)) === 0)
                   }
                   className="shrink-0"
                   data-testid="btn-fix-plate-spaces"
@@ -1207,10 +1245,8 @@ export default function SyncCenter() {
                   <RefreshCw className={`mr-2 h-4 w-4 ${isFixingPlateSpaces ? "animate-spin" : ""}`} />
                   {isFixingPlateSpaces
                     ? "Starting…"
-                    : (plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))) > 0
-                      ? `Fix Plates & Re-sync ${plateSpacingCleanup?.safeCount ?? Math.max(0, (plateSpacingCleanup?.count ?? 0) - (plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0))}`
-                    : (plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
-                      ? "All Remaining Plates Are Duplicates"
+                    : (plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)) > 0
+                      ? `Fix Plates & Re-sync ${plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)}`
                       : "Retry All Sites"}
                 </Button>
               </div>
@@ -1234,7 +1270,7 @@ export default function SyncCenter() {
                     </div>
                   )}
                   <div className="px-3 py-2 text-xs font-medium text-destructive">
-                    Use the license plate ownership review above to choose the correct resident. These records remain unchanged until ownership is confirmed.
+                    Formatting can be corrected without changing ownership. Use the ownership review above separately to choose the correct resident.
                   </div>
                 </div>
               ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (
@@ -1256,17 +1292,48 @@ export default function SyncCenter() {
                   )}
                 </div>
               ) : (
-                <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
-                  Spaces have been removed. Retry All Sites sends the corrected residents and their complete vehicle lists to every active UniFi site.
-                  {plateSpacingCorrection?.sites.map((site) => (
-                    <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
-                      {site.siteName}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
-                    </div>
-                  ))}
+                <div className="space-y-3">
+                  <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
+                    Spaces and hyphens have been removed. Choose a resident below to send their corrected plate and complete vehicle list to every active UniFi site.
+                    {plateSpacingCorrection?.sites.map((site) => (
+                      <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
+                        {site.siteName}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-md border bg-background/80 divide-y">
+                    {plateSpacingCorrection?.affectedResidents.map((resident) => (
+                      <div
+                        key={resident.residentId}
+                        className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium">{resident.residentName}</div>
+                          <div className="text-xs text-muted-foreground">
+                            Resident #{resident.residentId} · Plates:{" "}
+                            <span className="font-mono text-foreground">
+                              {resident.vehicles.map((vehicle) => vehicle.licensePlate).join(", ")}
+                            </span>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          disabled={isSyncing || syncingPlateResidentId !== null}
+                          onClick={() => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                          data-testid={`btn-sync-plate-resident-${resident.residentId}`}
+                        >
+                          <RefreshCw className={`mr-2 h-4 w-4 ${syncingPlateResidentId === resident.residentId ? "animate-spin" : ""}`} />
+                          {syncingPlateResidentId === resident.residentId ? "Starting…" : "Sync resident"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               <p className="mt-3 text-xs text-muted-foreground">
-                Spaces and hyphens are removed from plate values. Vehicle state values are left unchanged. Duplicate results are skipped.
+                Spaces and hyphens are removed from plate values. Vehicle state and ownership are left unchanged.
               </p>
             </CardContent>
           </Card>

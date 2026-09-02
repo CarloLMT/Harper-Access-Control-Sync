@@ -174,9 +174,15 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     .select({
       vehicleId: activityLogsTable.entityId,
       residentId: vehiclesTable.residentId,
+      firstName: residentsTable.firstName,
+      lastName: residentsTable.lastName,
+      storedPlate: vehiclesTable.licensePlate,
+      residentType: residentsTable.residentType,
+      archivedAt: residentsTable.archivedAt,
     })
     .from(activityLogsTable)
     .innerJoin(vehiclesTable, eq(activityLogsTable.entityId, vehiclesTable.id))
+    .innerJoin(residentsTable, eq(vehiclesTable.residentId, residentsTable.id))
     .where(
       and(
         eq(activityLogsTable.entityType, "vehicle"),
@@ -186,21 +192,34 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     );
 
   const correctedVehicleIds = new Set(correctionRows.map((row) => row.vehicleId));
-  const correctedResidentIds = new Set(correctionRows.map((row) => row.residentId));
-  const correctedResidents =
-    correctedResidentIds.size > 0
-      ? await db
-          .select({ id: residentsTable.id })
-          .from(residentsTable)
-          .where(
-            and(
-              isNull(residentsTable.archivedAt),
-              or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")),
-              inArray(residentsTable.id, [...correctedResidentIds]),
-            ),
-          )
-      : [];
-  const eligibleResidentIds = correctedResidents.map((resident) => resident.id);
+  const eligibleRows = correctionRows.filter(
+    (row) => row.archivedAt === null && row.residentType !== "tenant",
+  );
+  const affectedResidentsById = new Map<number, {
+    residentId: number;
+    residentName: string;
+    vehicles: Map<number, { vehicleId: number; licensePlate: string }>;
+  }>();
+  for (const row of eligibleRows) {
+    const resident = affectedResidentsById.get(row.residentId) ?? {
+      residentId: row.residentId,
+      residentName: `${row.firstName} ${row.lastName}`.trim(),
+      vehicles: new Map(),
+    };
+    resident.vehicles.set(row.vehicleId, {
+      vehicleId: row.vehicleId,
+      licensePlate: row.storedPlate,
+    });
+    affectedResidentsById.set(row.residentId, resident);
+  }
+  const affectedResidents = [...affectedResidentsById.values()]
+    .map((resident) => ({
+      residentId: resident.residentId,
+      residentName: resident.residentName,
+      vehicles: [...resident.vehicles.values()],
+    }))
+    .sort((a, b) => a.residentName.localeCompare(b.residentName));
+  const eligibleResidentIds = affectedResidents.map((resident) => resident.residentId);
 
   const sites = await db
     .select({
@@ -256,6 +275,7 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     correctedVehicleCount: correctedVehicleIds.size,
     affectedResidentCount: eligibleResidentIds.length,
     residentIds: eligibleResidentIds,
+    affectedResidents,
     sites: siteStatuses,
   };
 }
