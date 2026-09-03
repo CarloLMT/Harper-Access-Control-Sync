@@ -508,6 +508,8 @@ interface TexasPlateCleanupPreview {
 
 interface TexasPlateCorrectionStatus {
   correctedVehicleCount: number;
+  pendingVehicleCount: number;
+  totalVehicleCount: number;
   affectedResidentCount: number;
   residentIds: number[];
   affectedResidents: AffectedPlateResident[];
@@ -527,10 +529,14 @@ interface TexasPlateCorrectionStatus {
 interface AffectedPlateResident {
   residentId: number;
   residentName: string;
-  correctedAt: string;
+  correctedAt: string | null;
+  readyToSync: boolean;
   vehicles: Array<{
     vehicleId: number;
     licensePlate: string;
+    originalPlate: string | null;
+    correctedPlate: string;
+    isCorrected: boolean;
   }>;
 }
 
@@ -567,18 +573,25 @@ function AffectedPlateResidentsList({
                 <span className="font-mono text-foreground">
                   {resident.vehicles.map((vehicle) => vehicle.licensePlate).join(", ")}
                 </span>
+                {!resident.readyToSync && (
+                  <span className="ml-2 text-amber-700 dark:text-amber-400">· fix formatting first</span>
+                )}
               </div>
             </div>
             <Button
               size="sm"
               variant="outline"
               className="shrink-0"
-              disabled={isSyncing || syncingResidentId !== null}
+              disabled={!resident.readyToSync || isSyncing || syncingResidentId !== null}
               onClick={() => onSync(resident)}
               data-testid={`btn-sync-plate-resident-${resident.residentId}`}
             >
               <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId ? "animate-spin" : ""}`} />
-              {syncingResidentId === resident.residentId ? "Starting…" : "Sync resident"}
+              {syncingResidentId === resident.residentId
+                ? "Starting…"
+                : resident.readyToSync
+                  ? "Sync resident"
+                  : "Fix formatting first"}
             </Button>
           </div>
         ))
@@ -1279,11 +1292,7 @@ export default function SyncCenter() {
                     LPR plate spacing
                   </CardTitle>
                   <CardDescription className="mt-1.5">
-                    {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0
-                      ? `${plateSpacingCleanup?.count ?? 0} stored plate values contain spaces or hyphens. ${plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0} are also in ownership-collision groups; formatting can be corrected without choosing or changing an owner.`
-                      : (plateSpacingCleanup?.count ?? 0) > 0
-                        ? `${plateSpacingCleanup?.count} stored license plate values contain spaces or hyphens that can prevent camera matching.`
-                      : `${plateSpacingCorrection?.correctedVehicleCount ?? 0} plate values were normalized across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
+                    {`${plateSpacingCorrection?.totalVehicleCount ?? 0} total plate records in this correction batch: ${plateSpacingCorrection?.correctedVehicleCount ?? 0} corrected and ${plateSpacingCorrection?.pendingVehicleCount ?? 0} still needing formatting cleanup across ${plateSpacingCorrection?.affectedResidentCount ?? 0} residents.`}
                   </CardDescription>
                 </div>
                 <Button
@@ -1309,43 +1318,49 @@ export default function SyncCenter() {
             </CardHeader>
             <CardContent className="pt-0">
               {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 0 ? (
-                <div className="rounded-md border border-destructive/30 bg-background/80 divide-y">
-                  {plateSpacingCleanup?.collisions?.slice(0, 6).map((collision) => (
-                    <div key={collision.compactPlate} className="px-3 py-2 text-sm">
-                      <div className="font-mono font-semibold text-destructive">{collision.compactPlate}</div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {collision.vehicles.map((vehicle) =>
-                          `${vehicle.residentName} (${vehicle.storedPlate}${vehicle.address ? ` · ${vehicle.address}` : ""})`,
-                        ).join(" · ")}
+                <div className="space-y-3">
+                  <div className="rounded-md border border-destructive/30 bg-background/80 divide-y">
+                    {plateSpacingCleanup?.collisions?.map((collision) => (
+                      <div key={collision.compactPlate} className="px-3 py-2 text-sm">
+                        <div className="font-mono font-semibold text-destructive">{collision.compactPlate}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {collision.vehicles.map((vehicle) =>
+                            `${vehicle.residentName} (${vehicle.storedPlate}${vehicle.address ? ` · ${vehicle.address}` : ""})`,
+                          ).join(" · ")}
+                        </div>
                       </div>
+                    ))}
+                    <div className="px-3 py-2 text-xs font-medium text-destructive">
+                      Formatting will be corrected without changing ownership. Use the ownership review above separately to choose the correct resident.
                     </div>
-                  ))}
-                  {(plateSpacingCleanup?.collisionGroupCount ?? 0) > 6 && (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">
-                      Plus {(plateSpacingCleanup?.collisionGroupCount ?? 0) - 6} more duplicate plate groups.
-                    </div>
-                  )}
-                  <div className="px-3 py-2 text-xs font-medium text-destructive">
-                    Formatting can be corrected without changing ownership. Use the ownership review above separately to choose the correct resident.
                   </div>
+                  <AffectedPlateResidentsList
+                    residents={plateSpacingCorrection?.affectedResidents ?? []}
+                    isSyncing={isSyncing}
+                    syncingResidentId={syncingPlateResidentId}
+                    onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                  />
                 </div>
               ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (
-                <div className="rounded-md border bg-background/80 divide-y">
-                  {plateSpacingCleanup?.vehicles.slice(0, 6).map((vehicle) => (
-                    <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                      <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
-                      <span className="shrink-0 font-mono">
-                        <span className="text-destructive line-through">{vehicle.originalPlate}</span>
-                        <span className="mx-2 text-muted-foreground">→</span>
-                        <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
-                      </span>
-                    </div>
-                  ))}
-                  {(plateSpacingCleanup?.count ?? 0) > 6 && (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">
-                      Plus {(plateSpacingCleanup?.count ?? 0) - 6} more affected vehicle records.
-                    </div>
-                  )}
+                <div className="space-y-3">
+                  <div className="rounded-md border bg-background/80 divide-y">
+                    {plateSpacingCleanup?.vehicles.map((vehicle) => (
+                      <div key={vehicle.vehicleId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                        <span className="min-w-0 truncate text-muted-foreground">{vehicle.residentName}</span>
+                        <span className="shrink-0 font-mono">
+                          <span className="text-destructive line-through">{vehicle.originalPlate}</span>
+                          <span className="mx-2 text-muted-foreground">→</span>
+                          <span className="font-semibold text-green-700 dark:text-green-400">{vehicle.correctedPlate}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <AffectedPlateResidentsList
+                    residents={plateSpacingCorrection?.affectedResidents ?? []}
+                    isSyncing={isSyncing}
+                    syncingResidentId={syncingPlateResidentId}
+                    onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                  />
                 </div>
               ) : (
                 <div className="space-y-3">

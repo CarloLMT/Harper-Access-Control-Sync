@@ -169,8 +169,21 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
   });
 });
 
+type PlateCorrectionRow = {
+  vehicleId: number;
+  residentId: number;
+  firstName: string;
+  lastName: string;
+  storedPlate: string;
+  residentType: string | null;
+  archivedAt: Date | null;
+  correctedAt: Date | null;
+  originalPlate: string | null;
+  isCorrected: boolean;
+};
+
 async function getPlateCorrectionStatus(messagePattern: string) {
-  const correctionRows = await db
+  const auditRows = await db
     .select({
       vehicleId: activityLogsTable.entityId,
       residentId: vehiclesTable.residentId,
@@ -180,6 +193,7 @@ async function getPlateCorrectionStatus(messagePattern: string) {
       residentType: residentsTable.residentType,
       archivedAt: residentsTable.archivedAt,
       correctedAt: activityLogsTable.createdAt,
+      message: activityLogsTable.message,
     })
     .from(activityLogsTable)
     .innerJoin(vehiclesTable, eq(activityLogsTable.entityId, vehiclesTable.id))
@@ -192,7 +206,62 @@ async function getPlateCorrectionStatus(messagePattern: string) {
       ),
     );
 
-  const correctedVehicleIds = new Set(correctionRows.map((row) => row.vehicleId));
+  const rowsByVehicleId = new Map<number, PlateCorrectionRow>();
+  for (const row of auditRows) {
+    const prefix = "Normalized license plate formatting:";
+    const message = row.message ?? "";
+    const originalPlate = message.startsWith(prefix)
+      ? message.slice(prefix.length).split(" → ")[0]?.trim() ?? null
+      : null;
+    rowsByVehicleId.set(row.vehicleId, {
+      vehicleId: row.vehicleId,
+      residentId: row.residentId,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      storedPlate: row.storedPlate,
+      residentType: row.residentType,
+      archivedAt: row.archivedAt,
+      correctedAt: row.correctedAt,
+      originalPlate,
+      isCorrected: true,
+    });
+  }
+
+  // Before the cleanup is applied, include the still-formatted records in the
+  // same batch. This makes the front end show the complete production scope
+  // (historically corrected + still pending) instead of only the audit rows.
+  if (messagePattern === "Normalized license plate formatting:%") {
+    const pendingRows = await db
+      .select({
+        vehicleId: vehiclesTable.id,
+        residentId: vehiclesTable.residentId,
+        firstName: residentsTable.firstName,
+        lastName: residentsTable.lastName,
+        storedPlate: vehiclesTable.licensePlate,
+        residentType: residentsTable.residentType,
+        archivedAt: residentsTable.archivedAt,
+      })
+      .from(vehiclesTable)
+      .innerJoin(residentsTable, eq(vehiclesTable.residentId, residentsTable.id))
+      .where(sql`${vehiclesTable.licensePlate} ~ '[[:space:]-]'`);
+
+    for (const row of pendingRows) {
+      rowsByVehicleId.set(row.vehicleId, {
+        ...row,
+        correctedAt: null,
+        originalPlate: row.storedPlate,
+        isCorrected: false,
+      });
+    }
+  }
+
+  const correctionRows = [...rowsByVehicleId.values()];
+  const correctedVehicleIds = new Set(
+    correctionRows.filter((row) => row.isCorrected).map((row) => row.vehicleId),
+  );
+  const pendingVehicleIds = new Set(
+    correctionRows.filter((row) => !row.isCorrected).map((row) => row.vehicleId),
+  );
   const eligibleRows = correctionRows.filter(
     (row) => row.archivedAt === null && row.residentType !== "tenant",
   );
@@ -200,21 +269,32 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     residentId: number;
     residentName: string;
     correctedAt: Date;
-    vehicles: Map<number, { vehicleId: number; licensePlate: string }>;
+    vehicles: Map<number, {
+      vehicleId: number;
+      licensePlate: string;
+      originalPlate: string | null;
+      correctedPlate: string;
+      isCorrected: boolean;
+    }>;
   }>();
   for (const row of eligibleRows) {
     const resident = affectedResidentsById.get(row.residentId) ?? {
       residentId: row.residentId,
       residentName: `${row.firstName} ${row.lastName}`.trim(),
-      correctedAt: row.correctedAt,
+      correctedAt: row.correctedAt ?? new Date(0),
       vehicles: new Map(),
     };
-    if (row.correctedAt > resident.correctedAt) {
+    if (row.correctedAt && row.correctedAt > resident.correctedAt) {
       resident.correctedAt = row.correctedAt;
     }
     resident.vehicles.set(row.vehicleId, {
       vehicleId: row.vehicleId,
       licensePlate: row.storedPlate,
+      originalPlate: row.originalPlate,
+      correctedPlate: row.isCorrected ? row.storedPlate : row.storedPlate
+        .toUpperCase()
+        .replace(/[\s-]/g, ""),
+      isCorrected: row.isCorrected,
     });
     affectedResidentsById.set(row.residentId, resident);
   }
@@ -222,7 +302,8 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     .map((resident) => ({
       residentId: resident.residentId,
       residentName: resident.residentName,
-      correctedAt: resident.correctedAt,
+      correctedAt: resident.correctedAt.getTime() === 0 ? null : resident.correctedAt,
+      readyToSync: [...resident.vehicles.values()].every((vehicle) => vehicle.isCorrected),
       vehicles: [...resident.vehicles.values()],
     }))
     .sort((a, b) => a.residentName.localeCompare(b.residentName));
@@ -270,6 +351,7 @@ async function getPlateCorrectionStatus(messagePattern: string) {
         const syncedAfterCorrection =
           account.syncStatus === "synced" &&
           account.syncedAt !== null &&
+          correctedAt !== null &&
           correctedAt !== undefined &&
           account.syncedAt >= correctedAt;
         if (syncedAfterCorrection) counts.synced++;
@@ -292,6 +374,8 @@ async function getPlateCorrectionStatus(messagePattern: string) {
 
   return {
     correctedVehicleCount: correctedVehicleIds.size,
+    pendingVehicleCount: pendingVehicleIds.size,
+    totalVehicleCount: correctedVehicleIds.size + pendingVehicleIds.size,
     affectedResidentCount: eligibleResidentIds.length,
     residentIds: eligibleResidentIds,
     affectedResidents,
