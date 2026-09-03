@@ -542,14 +542,18 @@ interface AffectedPlateResident {
 
 function AffectedPlateResidentsList({
   residents,
+  sites,
   isSyncing,
   syncingResidentId,
+  syncingSiteSlug,
   onSync,
 }: {
   residents: AffectedPlateResident[];
+  sites: Array<Pick<SiteSyncStatus, "siteName" | "siteSlug">>;
   isSyncing: boolean;
   syncingResidentId: number | null;
-  onSync: (resident: AffectedPlateResident) => void;
+  syncingSiteSlug: string | null;
+  onSync: (resident: AffectedPlateResident, siteSlug?: string) => void;
 }) {
   return (
     <div className="rounded-md border bg-background/80 divide-y">
@@ -578,21 +582,37 @@ function AffectedPlateResidentsList({
                 )}
               </div>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              disabled={!resident.readyToSync || isSyncing || syncingResidentId !== null}
-              onClick={() => onSync(resident)}
-              data-testid={`btn-sync-plate-resident-${resident.residentId}`}
-            >
-              <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId ? "animate-spin" : ""}`} />
-              {syncingResidentId === resident.residentId
-                ? "Starting…"
-                : resident.readyToSync
-                  ? "Sync resident"
-                  : "Fix formatting first"}
-            </Button>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!resident.readyToSync || isSyncing || syncingResidentId !== null}
+                onClick={() => onSync(resident)}
+                data-testid={`btn-sync-plate-resident-${resident.residentId}`}
+              >
+                <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId && syncingSiteSlug === null ? "animate-spin" : ""}`} />
+                {syncingResidentId === resident.residentId && syncingSiteSlug === null
+                  ? "Starting…"
+                  : resident.readyToSync
+                    ? "All sites"
+                    : "Fix formatting first"}
+              </Button>
+              {resident.readyToSync && sites.map((site) => (
+                <Button
+                  key={site.siteSlug}
+                  size="sm"
+                  variant="ghost"
+                  className="border border-input"
+                  disabled={isSyncing || syncingResidentId !== null}
+                  onClick={() => onSync(resident, site.siteSlug)}
+                  title={`Sync ${resident.residentName} to ${site.siteName} only`}
+                  data-testid={`btn-sync-plate-resident-${resident.residentId}-${site.siteSlug}`}
+                >
+                  <RefreshCw className={`mr-2 h-3.5 w-3.5 ${syncingResidentId === resident.residentId && syncingSiteSlug === site.siteSlug ? "animate-spin" : ""}`} />
+                  {site.siteName.replace(/ NVR$/, "")}
+                </Button>
+              ))}
+            </div>
           </div>
         ))
       )}
@@ -631,6 +651,7 @@ export default function SyncCenter() {
   const [isFixingTexasPlates, setIsFixingTexasPlates] = useState(false);
   const [isFixingPlateSpaces, setIsFixingPlateSpaces] = useState(false);
   const [syncingPlateResidentId, setSyncingPlateResidentId] = useState<number | null>(null);
+  const [syncingPlateSiteSlug, setSyncingPlateSiteSlug] = useState<string | null>(null);
   const [resolvingPlateOwnerId, setResolvingPlateOwnerId] = useState<number | null>(null);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
   const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
@@ -917,10 +938,16 @@ export default function SyncCenter() {
     }
   };
 
-  const syncAffectedPlateResident = async (residentId: number, residentName: string) => {
+  const syncAffectedPlateResident = async (
+    residentId: number,
+    residentName: string,
+    siteSlug?: string,
+  ) => {
     setSyncingPlateResidentId(residentId);
+    setSyncingPlateSiteSlug(siteSlug ?? null);
     try {
-      const res = await fetch("/api/sync/residents", {
+      const query = siteSlug ? `?siteSlug=${encodeURIComponent(siteSlug)}` : "";
+      const res = await fetch(`/api/sync/residents${query}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ residentIds: [residentId] }),
@@ -934,12 +961,15 @@ export default function SyncCenter() {
       setJobActive(true);
       toast({
         title: `Syncing ${residentName}`,
-        description: "The corrected plate is being sent to every active UniFi site.",
+        description: siteSlug
+          ? `The corrected plate is being sent to ${status?.sites.find((site) => site.siteSlug === siteSlug)?.siteName ?? "the selected UniFi site"} only.`
+          : "The corrected plate is being sent to every active UniFi site.",
       });
     } catch {
       toast({ title: `Could not sync ${residentName}`, variant: "destructive" });
     } finally {
       setSyncingPlateResidentId(null);
+      setSyncingPlateSiteSlug(null);
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
       queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
@@ -1336,9 +1366,11 @@ export default function SyncCenter() {
                   </div>
                   <AffectedPlateResidentsList
                     residents={plateSpacingCorrection?.affectedResidents ?? []}
+                    sites={status?.sites ?? []}
                     isSyncing={isSyncing}
                     syncingResidentId={syncingPlateResidentId}
-                    onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                    syncingSiteSlug={syncingPlateSiteSlug}
+                    onSync={(resident, siteSlug) => void syncAffectedPlateResident(resident.residentId, resident.residentName, siteSlug)}
                   />
                 </div>
               ) : (plateSpacingCleanup?.count ?? 0) > 0 ? (
@@ -1357,9 +1389,11 @@ export default function SyncCenter() {
                   </div>
                   <AffectedPlateResidentsList
                     residents={plateSpacingCorrection?.affectedResidents ?? []}
+                    sites={status?.sites ?? []}
                     isSyncing={isSyncing}
                     syncingResidentId={syncingPlateResidentId}
-                    onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                    syncingSiteSlug={syncingPlateSiteSlug}
+                    onSync={(resident, siteSlug) => void syncAffectedPlateResident(resident.residentId, resident.residentName, siteSlug)}
                   />
                 </div>
               ) : (
@@ -1374,9 +1408,11 @@ export default function SyncCenter() {
                   </div>
                    <AffectedPlateResidentsList
                      residents={plateSpacingCorrection?.affectedResidents ?? []}
+                     sites={status?.sites ?? []}
                      isSyncing={isSyncing}
                      syncingResidentId={syncingPlateResidentId}
-                     onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                     syncingSiteSlug={syncingPlateSiteSlug}
+                     onSync={(resident, siteSlug) => void syncAffectedPlateResident(resident.residentId, resident.residentName, siteSlug)}
                    />
                 </div>
               )}
@@ -1476,9 +1512,11 @@ export default function SyncCenter() {
                    </div>
                    <AffectedPlateResidentsList
                      residents={texasPlateCorrection?.affectedResidents ?? []}
+                     sites={status?.sites ?? []}
                      isSyncing={isSyncing}
                      syncingResidentId={syncingPlateResidentId}
-                     onSync={(resident) => void syncAffectedPlateResident(resident.residentId, resident.residentName)}
+                     syncingSiteSlug={syncingPlateSiteSlug}
+                     onSync={(resident, siteSlug) => void syncAffectedPlateResident(resident.residentId, resident.residentName, siteSlug)}
                    />
                  </div>
               )}
