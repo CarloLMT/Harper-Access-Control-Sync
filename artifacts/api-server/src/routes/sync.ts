@@ -182,7 +182,7 @@ type PlateCorrectionRow = {
   isCorrected: boolean;
 };
 
-async function getPlateCorrectionStatus(messagePattern: string) {
+async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?: string[]) {
   const auditRows = await db
     .select({
       vehicleId: activityLogsTable.entityId,
@@ -312,6 +312,10 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     affectedResidents.map((resident) => [resident.residentId, resident.correctedAt]),
   );
 
+  const siteFilter =
+    targetSiteSlugs && targetSiteSlugs.length > 0
+      ? and(eq(unifiSitesTable.isActive, true), inArray(unifiSitesTable.slug, targetSiteSlugs))
+      : eq(unifiSitesTable.isActive, true);
   const sites = await db
     .select({
       siteId: unifiSitesTable.id,
@@ -319,8 +323,16 @@ async function getPlateCorrectionStatus(messagePattern: string) {
       siteSlug: unifiSitesTable.slug,
     })
     .from(unifiSitesTable)
-    .where(eq(unifiSitesTable.isActive, true));
+    .where(siteFilter);
 
+  const residentIdsNeedingSync = new Set(
+    affectedResidents
+      .filter((resident) => !resident.readyToSync)
+      .map((resident) => resident.residentId),
+  );
+  if (sites.length === 0) {
+    eligibleResidentIds.forEach((residentId) => residentIdsNeedingSync.add(residentId));
+  }
   const siteStatuses = await Promise.all(
     sites.map(async (site) => {
       const accounts =
@@ -341,10 +353,25 @@ async function getPlateCorrectionStatus(messagePattern: string) {
               )
           : [];
 
-      const accountedIds = new Set(accounts.map((account) => account.residentId));
+      const accountByResidentId = new Map(accounts.map((account) => [account.residentId, account]));
+      const accountedIds = new Set(accountByResidentId.keys());
       const counts = { synced: 0, pending: 0, error: 0, notSynced: eligibleResidentIds.length - accountedIds.size };
       let lastError: string | null = null;
       let lastSyncAt: Date | null = null;
+
+      for (const residentId of eligibleResidentIds) {
+        const account = accountByResidentId.get(residentId);
+        const correctedAt = correctedAtByResidentId.get(residentId);
+        const syncedAfterCorrection =
+          account?.syncStatus === "synced" &&
+          account.syncedAt !== null &&
+          correctedAt !== null &&
+          correctedAt !== undefined &&
+          account.syncedAt >= correctedAt;
+        if (!syncedAfterCorrection) {
+          residentIdsNeedingSync.add(residentId);
+        }
+      }
 
       for (const account of accounts) {
         const correctedAt = correctedAtByResidentId.get(account.residentId);
@@ -372,13 +399,19 @@ async function getPlateCorrectionStatus(messagePattern: string) {
     }),
   );
 
+  const pendingResidentIds = eligibleResidentIds.filter((residentId) =>
+    residentIdsNeedingSync.has(residentId),
+  );
   return {
     correctedVehicleCount: correctedVehicleIds.size,
     pendingVehicleCount: pendingVehicleIds.size,
     totalVehicleCount: correctedVehicleIds.size + pendingVehicleIds.size,
     affectedResidentCount: eligibleResidentIds.length,
-    residentIds: eligibleResidentIds,
-    affectedResidents,
+    pendingResidentCount: pendingResidentIds.length,
+    residentIds: pendingResidentIds,
+    affectedResidents: affectedResidents.filter((resident) =>
+      residentIdsNeedingSync.has(resident.residentId),
+    ),
     sites: siteStatuses,
   };
 }
@@ -388,7 +421,10 @@ async function getPlateCorrectionStatus(messagePattern: string) {
 // staff can retry any UniFi site that was unavailable during the first sync.
 
 router.get("/sync/texas-plate-correction", async (_req, res): Promise<void> => {
-  res.json(await getPlateCorrectionStatus("Corrected Texas state prefix:%"));
+  res.json(await getPlateCorrectionStatus(
+    "Corrected Texas state prefix:%",
+    ["east-gate-nvr", "west-gate-nvr"],
+  ));
 });
 
 router.get("/sync/plate-spacing-correction", async (_req, res): Promise<void> => {

@@ -511,6 +511,7 @@ interface TexasPlateCorrectionStatus {
   pendingVehicleCount: number;
   totalVehicleCount: number;
   affectedResidentCount: number;
+  pendingResidentCount: number;
   residentIds: number[];
   affectedResidents: AffectedPlateResident[];
   sites: Array<{
@@ -558,11 +559,11 @@ function AffectedPlateResidentsList({
   return (
     <div className="rounded-md border bg-background/80 divide-y">
       <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        All affected residents ({residents.length})
+        Residents still needing sync ({residents.length})
       </div>
       {residents.length === 0 ? (
-        <div className="px-3 py-3 text-sm text-muted-foreground">
-          No eligible active residents are currently available to sync.
+        <div className="px-3 py-3 text-sm font-medium text-green-700 dark:text-green-400">
+          All affected residents are synced to the required sites.
         </div>
       ) : (
         residents.map((resident) => (
@@ -725,6 +726,7 @@ export default function SyncCenter() {
     setJobActive(false);
     queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
     queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
+    queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
     if (jobProgress.alreadySynced || jobProgress.total === 0) {
       toast({
         title: "Nothing to sync",
@@ -1366,7 +1368,7 @@ export default function SyncCenter() {
                   </div>
                   <AffectedPlateResidentsList
                     residents={plateSpacingCorrection?.affectedResidents ?? []}
-                    sites={status?.sites ?? []}
+                    sites={plateSpacingCorrection?.sites ?? []}
                     isSyncing={isSyncing}
                     syncingResidentId={syncingPlateResidentId}
                     syncingSiteSlug={syncingPlateSiteSlug}
@@ -1389,7 +1391,7 @@ export default function SyncCenter() {
                   </div>
                   <AffectedPlateResidentsList
                     residents={plateSpacingCorrection?.affectedResidents ?? []}
-                    sites={status?.sites ?? []}
+                    sites={plateSpacingCorrection?.sites ?? []}
                     isSyncing={isSyncing}
                     syncingResidentId={syncingPlateResidentId}
                     syncingSiteSlug={syncingPlateSiteSlug}
@@ -1399,7 +1401,7 @@ export default function SyncCenter() {
               ) : (
                 <div className="space-y-3">
                   <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
-                    Spaces and hyphens have been removed. Choose a resident below to send their corrected plate and complete vehicle list to every active UniFi site.
+                    Spaces and hyphens have been removed. The list below now contains only residents still waiting or failed after correction. Send each resident to one site or all sites.
                     {plateSpacingCorrection?.sites.map((site) => (
                       <div key={site.siteSlug} className="mt-2 font-medium text-foreground">
                         {site.siteName}: {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
@@ -1408,7 +1410,7 @@ export default function SyncCenter() {
                   </div>
                    <AffectedPlateResidentsList
                      residents={plateSpacingCorrection?.affectedResidents ?? []}
-                     sites={status?.sites ?? []}
+                     sites={plateSpacingCorrection?.sites ?? []}
                      isSyncing={isSyncing}
                      syncingResidentId={syncingPlateResidentId}
                      syncingSiteSlug={syncingPlateSiteSlug}
@@ -1501,7 +1503,7 @@ export default function SyncCenter() {
               ) : (
                  <div className="space-y-3">
                    <div className="rounded-md border bg-background/80 p-3 text-sm text-muted-foreground">
-                     The malformed values are corrected. Use an individual action below, or Retry Both Gates to send all {texasPlateCorrection?.affectedResidentCount ?? 0} affected residents and their complete vehicle lists to East Gate and West Gate.
+                     The correction record stays here permanently. The list below contains only the {texasPlateCorrection?.pendingResidentCount ?? 0} residents still waiting or failed on East Gate or West Gate.
                      {texasPlateCorrection?.sites
                        .filter((site) => site.siteSlug === "east-gate-nvr" || site.siteSlug === "west-gate-nvr")
                        .map((site) => (
@@ -1512,7 +1514,7 @@ export default function SyncCenter() {
                    </div>
                    <AffectedPlateResidentsList
                      residents={texasPlateCorrection?.affectedResidents ?? []}
-                     sites={status?.sites ?? []}
+                     sites={texasPlateCorrection?.sites ?? []}
                      isSyncing={isSyncing}
                      syncingResidentId={syncingPlateResidentId}
                      syncingSiteSlug={syncingPlateSiteSlug}
