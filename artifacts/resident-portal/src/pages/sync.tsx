@@ -13,6 +13,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -653,6 +662,9 @@ export default function SyncCenter() {
   const [isFixingPlateSpaces, setIsFixingPlateSpaces] = useState(false);
   const [syncingPlateResidentId, setSyncingPlateResidentId] = useState<number | null>(null);
   const [syncingPlateSiteSlug, setSyncingPlateSiteSlug] = useState<string | null>(null);
+  const [showPlateSpacingSyncPicker, setShowPlateSpacingSyncPicker] = useState(false);
+  const [plateSpacingSyncAllSites, setPlateSpacingSyncAllSites] = useState(true);
+  const [selectedPlateSpacingSiteSlugs, setSelectedPlateSpacingSiteSlugs] = useState<Set<string>>(new Set());
   const [resolvingPlateOwnerId, setResolvingPlateOwnerId] = useState<number | null>(null);
   const [isRetryingEastGate, setIsRetryingEastGate] = useState(false);
   const [isRetryingBothGates, setIsRetryingBothGates] = useState(false);
@@ -860,7 +872,7 @@ export default function SyncCenter() {
     }
   };
 
-  const fixPlateSpaces = async () => {
+  const fixPlateSpaces = async (siteSlugs?: string[], destinationConfirmed = false) => {
     const count = plateSpacingCleanup?.count ?? 0;
     const collisionGroupCount = plateSpacingCleanup?.collisionGroupCount ?? 0;
     const conflictingSpacedVehicleCount = plateSpacingCleanup?.conflictingSpacedVehicleCount ?? 0;
@@ -874,7 +886,7 @@ export default function SyncCenter() {
       )) {
         return;
       }
-    } else if (count === 0) {
+    } else if (count === 0 && !destinationConfirmed) {
       if (residentIds.length === 0) {
         toast({ title: "No plate formatting corrections need to be synced" });
         return;
@@ -917,7 +929,8 @@ export default function SyncCenter() {
         return;
       }
 
-      const syncRes = await fetch("/api/sync/residents", {
+      const siteQuery = siteSlugs?.map((slug) => `siteSlug=${encodeURIComponent(slug)}`).join("&");
+      const syncRes = await fetch(`/api/sync/residents${siteQuery ? `?${siteQuery}` : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ residentIds }),
@@ -936,7 +949,11 @@ export default function SyncCenter() {
       setJobActive(true);
       toast({
         title: corrected > 0 ? `${corrected} plate values normalized` : "Plate re-sync started",
-        description: `Re-syncing ${residentIds.length} affected residents across every active UniFi site.`,
+        description: siteSlugs && siteSlugs.length > 0
+          ? `Re-syncing ${residentIds.length} affected residents to ${siteSlugs.length === 1
+            ? plateSpacingCorrection?.sites.find((site) => site.siteSlug === siteSlugs[0])?.siteName ?? "the selected site"
+            : `${siteSlugs.length} selected sites`}.`
+          : `Re-syncing ${residentIds.length} affected residents across every active UniFi site.`,
       });
     } catch {
       toast({ title: "Could not normalize license plate formatting", variant: "destructive" });
@@ -947,6 +964,20 @@ export default function SyncCenter() {
       queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
     }
+  };
+
+  const openPlateSpacingSyncPicker = () => {
+    setPlateSpacingSyncAllSites(true);
+    setSelectedPlateSpacingSiteSlugs(new Set());
+    setShowPlateSpacingSyncPicker(true);
+  };
+
+  const confirmPlateSpacingSync = () => {
+    const siteSlugs = plateSpacingSyncAllSites
+      ? undefined
+      : Array.from(selectedPlateSpacingSiteSlugs);
+    setShowPlateSpacingSyncPicker(false);
+    void fixPlateSpaces(siteSlugs, true);
   };
 
   const syncAffectedPlateResident = async (
@@ -1338,12 +1369,18 @@ export default function SyncCenter() {
                 </div>
                 <Button
                   size="sm"
-                  onClick={() => void fixPlateSpaces()}
+                  onClick={() => {
+                    const remainingCleanup = plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0);
+                    if (remainingCleanup > 0) void fixPlateSpaces();
+                    else openPlateSpacingSyncPicker();
+                  }}
                   disabled={
                     isFixingPlateSpaces ||
                     isSyncing ||
                     ((plateSpacingCleanup?.count ?? 0) > 0 &&
-                      (plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)) === 0)
+                      (plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)) === 0) ||
+                    ((plateSpacingCleanup?.count ?? 0) === 0 &&
+                      (plateSpacingCorrection?.residentIds.length ?? 0) === 0)
                   }
                   className="shrink-0"
                   data-testid="btn-fix-plate-spaces"
@@ -1353,7 +1390,12 @@ export default function SyncCenter() {
                     ? "Starting…"
                     : (plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)) > 0
                       ? `Fix Plates & Re-sync ${plateSpacingCleanup?.safeCount ?? (plateSpacingCleanup?.count ?? 0)}`
-                      : "Retry All Sites"}
+                      : (
+                        <>
+                          Sync All
+                          <ChevronDown className="ml-2 h-4 w-4" />
+                        </>
+                      )}
                 </Button>
               </div>
             </CardHeader>
@@ -1713,6 +1755,82 @@ export default function SyncCenter() {
         {/* Cloudflare Tunnel Setup Guide */}
         <CloudflareTunnelGuide />
       </div>
+
+      <Dialog open={showPlateSpacingSyncPicker} onOpenChange={setShowPlateSpacingSyncPicker}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Choose LPR sync destinations</DialogTitle>
+            <DialogDescription>
+              Select where to send the {plateSpacingCorrection?.residentIds.length ?? 0} residents still waiting or failed after plate correction.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 py-1">
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50">
+              <Checkbox
+                checked={plateSpacingSyncAllSites}
+                onCheckedChange={(checked) => {
+                  setPlateSpacingSyncAllSites(!!checked);
+                  if (checked) setSelectedPlateSpacingSiteSlugs(new Set());
+                }}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold">All Sites</div>
+                <div className="text-xs text-muted-foreground">Push every remaining resident to every active UniFi site</div>
+              </div>
+            </label>
+
+            {!plateSpacingSyncAllSites && (
+              <div className="space-y-1.5 pt-1">
+                {(plateSpacingCorrection?.sites ?? []).map((site) => {
+                  const checked = selectedPlateSpacingSiteSlugs.has(site.siteSlug);
+                  return (
+                    <label
+                      key={site.siteSlug}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(value) => {
+                          setSelectedPlateSpacingSiteSlugs((previous) => {
+                            const next = new Set(previous);
+                            if (value) next.add(site.siteSlug);
+                            else next.delete(site.siteSlug);
+                            return next;
+                          });
+                        }}
+                      />
+                      <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium">{site.siteName}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {site.synced} synced · {site.error} errors · {site.pending + site.notSynced} waiting
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPlateSpacingSyncPicker(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={confirmPlateSpacingSync}
+              disabled={
+                (!plateSpacingSyncAllSites && selectedPlateSpacingSiteSlugs.size === 0) ||
+                (plateSpacingCorrection?.residentIds.length ?? 0) === 0
+              }
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Start Sync
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
