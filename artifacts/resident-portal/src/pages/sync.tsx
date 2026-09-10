@@ -740,6 +740,15 @@ export default function SyncCenter() {
     }
   }, [jobProgress?.running]);
 
+  // Refresh correction lists after each resident finishes so successful
+  // all-site syncs disappear immediately while failures remain actionable.
+  useEffect(() => {
+    if (!jobProgress?.running || (jobProgress.completed ?? 0) === 0) return;
+    queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
+    queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
+    queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+  }, [jobProgress?.completed, jobProgress?.running]);
+
   // Auto-activate when we detect a running job we didn't start in this session.
   useEffect(() => {
     if (jobProgress?.running && !jobActive) {
