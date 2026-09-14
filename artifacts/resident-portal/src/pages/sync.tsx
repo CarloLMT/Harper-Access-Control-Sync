@@ -700,6 +700,22 @@ interface PlateCollisionReview {
   }>;
 }
 
+interface FailedSyncRun {
+  runId: string;
+  startedAt: string;
+  finishedAt: string;
+  failedAttemptCount: number;
+  failedResidentCount: number;
+  failedResidents: Array<{
+    residentId: number;
+    residentName: string;
+    firstFailedAt: string;
+    lastFailedAt: string;
+    attemptCount: number;
+    errors: string[];
+  }>;
+}
+
 export default function SyncCenter() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -772,6 +788,16 @@ export default function SyncCenter() {
       return res.json() as Promise<PlateCollisionReview>;
     },
     staleTime: 15_000,
+  });
+
+  const { data: failedPlateSyncRun, isLoading: isFailedPlateSyncRunLoading } = useQuery<FailedSyncRun>({
+    queryKey: ["failed-plate-sync-run"],
+    queryFn: async () => {
+      const res = await fetch("/api/sync/failure-runs/plate-correction");
+      if (!res.ok) throw new Error("Failed to load the plate-correction sync record");
+      return res.json() as Promise<FailedSyncRun>;
+    },
+    staleTime: 60_000,
   });
 
   const { data: jobProgress } = useQuery<BulkSyncProgress>({
@@ -1633,6 +1659,65 @@ export default function SyncCenter() {
             </CardContent>
           </Card>
         )}
+
+        <Card className="border-red-300/70 dark:border-red-800/70">
+          <CardHeader className="pb-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <AlertCircle className="h-4 w-4 text-destructive" />
+                  Plate-correction sync failures
+                </CardTitle>
+                <CardDescription className="mt-1.5">
+                  Permanent record of residents that failed during the completed plate-correction sync.
+                </CardDescription>
+              </div>
+              {failedPlateSyncRun && (
+                <Badge variant="outline" className="w-fit shrink-0 border-red-300 bg-red-50 font-mono text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+                  {failedPlateSyncRun.runId}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {isFailedPlateSyncRunLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-52" />
+                <Skeleton className="h-28 w-full" />
+              </div>
+            ) : failedPlateSyncRun ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+                  <span><strong className="text-foreground">{failedPlateSyncRun.failedResidentCount}</strong> residents</span>
+                  <span><strong className="text-foreground">{failedPlateSyncRun.failedAttemptCount}</strong> failed attempts</span>
+                  <span>{new Date(failedPlateSyncRun.startedAt).toLocaleString()} – {new Date(failedPlateSyncRun.finishedAt).toLocaleString()}</span>
+                </div>
+                <div className="max-h-96 divide-y overflow-y-auto rounded-md border">
+                  {failedPlateSyncRun.failedResidents.map((resident) => (
+                    <div key={resident.residentId} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
+                      <div className="min-w-0">
+                        <div className="font-medium">{resident.residentName}</div>
+                        <div className="text-xs text-muted-foreground">
+                          Resident #{resident.residentId}
+                          {resident.attemptCount > 1 ? ` · ${resident.attemptCount} failed attempts` : ""}
+                        </div>
+                      </div>
+                      <Badge
+                        variant="destructive"
+                        className="shrink-0"
+                        title={resident.errors.join("\n")}
+                      >
+                        Failed
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">The sync-run record is unavailable.</p>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Site Health Panel */}
         <div>

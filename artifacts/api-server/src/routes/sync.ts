@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, lt, asc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import {
   db,
@@ -166,6 +166,76 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
     unifiConnected: siteStatuses.some((s) => s.tokenConfigured),
     lastSyncAt,
     sites: siteStatuses,
+  });
+});
+
+// This identifier preserves the completed plate-correction sync as a stable,
+// filterable record. It is derived from the immutable activity-log interval,
+// so later retries cannot remove residents from the original failure set.
+const PLATE_CORRECTION_SYNC_RUN = {
+  id: "SYNC-20260914-1525",
+  startedAt: new Date("2026-09-14T15:25:00.000Z"),
+  finishedAt: new Date("2026-09-14T19:06:00.000Z"),
+};
+
+router.get("/sync/failure-runs/plate-correction", async (_req, res): Promise<void> => {
+  const failedAttempts = await db
+    .select({
+      residentId: activityLogsTable.entityId,
+      residentName: activityLogsTable.entityName,
+      failedAt: activityLogsTable.createdAt,
+      error: activityLogsTable.message,
+    })
+    .from(activityLogsTable)
+    .where(
+      and(
+        eq(activityLogsTable.entityType, "resident"),
+        eq(activityLogsTable.action, "sync_failed"),
+        gte(activityLogsTable.createdAt, PLATE_CORRECTION_SYNC_RUN.startedAt),
+        lt(activityLogsTable.createdAt, PLATE_CORRECTION_SYNC_RUN.finishedAt),
+      ),
+    )
+    .orderBy(asc(activityLogsTable.createdAt));
+
+  const residentsById = new Map<number, {
+    residentId: number;
+    residentName: string;
+    firstFailedAt: Date;
+    lastFailedAt: Date;
+    attemptCount: number;
+    errors: string[];
+  }>();
+
+  for (const attempt of failedAttempts) {
+    const existing = residentsById.get(attempt.residentId);
+    if (existing) {
+      existing.lastFailedAt = attempt.failedAt;
+      existing.attemptCount += 1;
+      if (attempt.error && !existing.errors.includes(attempt.error)) {
+        existing.errors.push(attempt.error);
+      }
+      continue;
+    }
+    residentsById.set(attempt.residentId, {
+      residentId: attempt.residentId,
+      residentName: attempt.residentName,
+      firstFailedAt: attempt.failedAt,
+      lastFailedAt: attempt.failedAt,
+      attemptCount: 1,
+      errors: attempt.error ? [attempt.error] : [],
+    });
+  }
+
+  const failedResidents = [...residentsById.values()]
+    .sort((a, b) => a.residentName.localeCompare(b.residentName));
+
+  res.json({
+    runId: PLATE_CORRECTION_SYNC_RUN.id,
+    startedAt: PLATE_CORRECTION_SYNC_RUN.startedAt,
+    finishedAt: PLATE_CORRECTION_SYNC_RUN.finishedAt,
+    failedAttemptCount: failedAttempts.length,
+    failedResidentCount: failedResidents.length,
+    failedResidents,
   });
 });
 

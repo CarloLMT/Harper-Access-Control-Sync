@@ -3,3 +3,4 @@
 - [Required per-site access policy verification](required-access-policy-verification.md) — a site is synced only after one site-specific resident policy is assigned and confirmed
 - [Active-parent uniqueness](active-parent-uniqueness.md) — child identifiers unique only for active parents need locked checks on writes and parent reactivation
 - [Plate formatting cleanup](plate-formatting-cleanup.md) — normalize every stored plate even in collision groups; representation cleanup never chooses or changes ownership
+- [Sync-run identification](sync-run-identification.md) — identify historical bulk failures by immutable activity-log intervals so retries cannot erase run membership
