@@ -541,6 +541,14 @@ interface AffectedPlateResident {
   residentName: string;
   correctedAt: string | null;
   readyToSync: boolean;
+  siteStatuses: Array<{
+    siteId: number;
+    siteName: string;
+    siteSlug: string;
+    status: "synced" | "pending" | "error" | "not_synced";
+    syncError: string | null;
+    syncedAt: string | null;
+  }>;
   vehicles: Array<{
     vehicleId: number;
     licensePlate: string;
@@ -575,11 +583,27 @@ function AffectedPlateResidentsList({
           All affected residents are synced to the required sites.
         </div>
       ) : (
-        residents.map((resident) => (
-          <div
-            key={resident.residentId}
-            className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-          >
+        residents.map((resident) => {
+          const residentSiteStatuses = resident.siteStatuses ?? [];
+          const allSitesSynced =
+            sites.length > 0 &&
+            sites.every((site) =>
+              residentSiteStatuses.some(
+                (status) => status.siteSlug === site.siteSlug && status.status === "synced",
+              ),
+            );
+          const anySiteFailed = residentSiteStatuses.some((status) => status.status === "error");
+          const allSitesClassName = allSitesSynced
+            ? "border-green-600 bg-green-50 text-green-800 hover:bg-green-100 dark:border-green-500 dark:bg-green-950/40 dark:text-green-300"
+            : anySiteFailed
+              ? "border-red-600 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300"
+              : "";
+
+          return (
+            <div
+              key={resident.residentId}
+              className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
             <div className="min-w-0">
               <div className="font-medium">{resident.residentName}</div>
               <div className="text-xs text-muted-foreground">
@@ -596,35 +620,65 @@ function AffectedPlateResidentsList({
               <Button
                 size="sm"
                 variant="outline"
+                className={allSitesClassName}
                 disabled={!resident.readyToSync || isSyncing || syncingResidentId !== null}
                 onClick={() => onSync(resident)}
                 data-testid={`btn-sync-plate-resident-${resident.residentId}`}
               >
-                <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId && syncingSiteSlug === null ? "animate-spin" : ""}`} />
+                {allSitesSynced ? (
+                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                ) : anySiteFailed ? (
+                  <AlertCircle className="mr-2 h-4 w-4" />
+                ) : (
+                  <RefreshCw className={`mr-2 h-4 w-4 ${syncingResidentId === resident.residentId && syncingSiteSlug === null ? "animate-spin" : ""}`} />
+                )}
                 {syncingResidentId === resident.residentId && syncingSiteSlug === null
                   ? "Starting…"
                   : resident.readyToSync
                     ? "All sites"
                     : "Fix formatting first"}
               </Button>
-              {resident.readyToSync && sites.map((site) => (
-                <Button
-                  key={site.siteSlug}
-                  size="sm"
-                  variant="ghost"
-                  className="border border-input"
-                  disabled={isSyncing || syncingResidentId !== null}
-                  onClick={() => onSync(resident, site.siteSlug)}
-                  title={`Sync ${resident.residentName} to ${site.siteName} only`}
-                  data-testid={`btn-sync-plate-resident-${resident.residentId}-${site.siteSlug}`}
-                >
-                  <RefreshCw className={`mr-2 h-3.5 w-3.5 ${syncingResidentId === resident.residentId && syncingSiteSlug === site.siteSlug ? "animate-spin" : ""}`} />
-                  {site.siteName.replace(/ NVR$/, "")}
-                </Button>
-              ))}
+              {resident.readyToSync && sites.map((site) => {
+                const siteStatus = residentSiteStatuses.find((status) => status.siteSlug === site.siteSlug);
+                const succeeded = siteStatus?.status === "synced";
+                const failed = siteStatus?.status === "error";
+                const statusClassName = succeeded
+                  ? "border-green-600 bg-green-50 text-green-800 hover:bg-green-100 dark:border-green-500 dark:bg-green-950/40 dark:text-green-300"
+                  : failed
+                    ? "border-red-600 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300"
+                    : "border-input";
+                const title = failed && siteStatus.syncError
+                  ? `${site.siteName}: ${siteStatus.syncError}`
+                  : succeeded
+                    ? `${site.siteName}: successfully synced`
+                    : `Sync ${resident.residentName} to ${site.siteName} only`;
+
+                return (
+                  <Button
+                    key={site.siteSlug}
+                    size="sm"
+                    variant="ghost"
+                    className={`border ${statusClassName}`}
+                    disabled={isSyncing || syncingResidentId !== null}
+                    onClick={() => onSync(resident, site.siteSlug)}
+                    title={title}
+                    data-testid={`btn-sync-plate-resident-${resident.residentId}-${site.siteSlug}`}
+                  >
+                    {succeeded ? (
+                      <CheckCircle2 className="mr-2 h-3.5 w-3.5" />
+                    ) : failed ? (
+                      <AlertCircle className="mr-2 h-3.5 w-3.5" />
+                    ) : (
+                      <RefreshCw className={`mr-2 h-3.5 w-3.5 ${syncingResidentId === resident.residentId && syncingSiteSlug === site.siteSlug ? "animate-spin" : ""}`} />
+                    )}
+                    {site.siteName.replace(/ NVR$/, "")}
+                  </Button>
+                );
+              })}
             </div>
           </div>
-        ))
+          );
+        })
       )}
     </div>
   );

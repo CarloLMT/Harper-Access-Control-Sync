@@ -333,7 +333,7 @@ async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?
   if (sites.length === 0) {
     eligibleResidentIds.forEach((residentId) => residentIdsNeedingSync.add(residentId));
   }
-  const siteStatuses = await Promise.all(
+  const siteStatusResults = await Promise.all(
     sites.map(async (site) => {
       const accounts =
         eligibleResidentIds.length > 0
@@ -358,6 +358,12 @@ async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?
       const counts = { synced: 0, pending: 0, error: 0, notSynced: eligibleResidentIds.length - accountedIds.size };
       let lastError: string | null = null;
       let lastSyncAt: Date | null = null;
+      const residentStatuses: Array<{
+        residentId: number;
+        status: "synced" | "pending" | "error" | "not_synced";
+        syncError: string | null;
+        syncedAt: Date | null;
+      }> = [];
 
       for (const residentId of eligibleResidentIds) {
         const account = accountByResidentId.get(residentId);
@@ -371,6 +377,18 @@ async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?
         if (!syncedAfterCorrection) {
           residentIdsNeedingSync.add(residentId);
         }
+        residentStatuses.push({
+          residentId,
+          status: syncedAfterCorrection
+            ? "synced"
+            : account?.syncStatus === "error"
+              ? "error"
+              : account?.syncStatus === "pending" || account?.syncStatus === "synced"
+                ? "pending"
+                : "not_synced",
+          syncError: account?.syncError ?? null,
+          syncedAt: account?.syncedAt ?? null,
+        });
       }
 
       for (const account of accounts) {
@@ -395,9 +413,32 @@ async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?
         }
       }
 
-      return { ...site, ...counts, lastError, lastSyncAt };
+      return { ...site, ...counts, lastError, lastSyncAt, residentStatuses };
     }),
   );
+  const siteStatuses = siteStatusResults.map(({ residentStatuses: _residentStatuses, ...site }) => site);
+  const residentSiteStatusesById = new Map<number, Array<{
+    siteId: number;
+    siteName: string;
+    siteSlug: string;
+    status: "synced" | "pending" | "error" | "not_synced";
+    syncError: string | null;
+    syncedAt: Date | null;
+  }>>();
+  for (const site of siteStatusResults) {
+    for (const residentStatus of site.residentStatuses) {
+      const statuses = residentSiteStatusesById.get(residentStatus.residentId) ?? [];
+      statuses.push({
+        siteId: site.siteId,
+        siteName: site.siteName,
+        siteSlug: site.siteSlug,
+        status: residentStatus.status,
+        syncError: residentStatus.syncError,
+        syncedAt: residentStatus.syncedAt,
+      });
+      residentSiteStatusesById.set(residentStatus.residentId, statuses);
+    }
+  }
 
   const pendingResidentIds = eligibleResidentIds.filter((residentId) =>
     residentIdsNeedingSync.has(residentId),
@@ -409,9 +450,12 @@ async function getPlateCorrectionStatus(messagePattern: string, targetSiteSlugs?
     affectedResidentCount: eligibleResidentIds.length,
     pendingResidentCount: pendingResidentIds.length,
     residentIds: pendingResidentIds,
-    affectedResidents: affectedResidents.filter((resident) =>
-      residentIdsNeedingSync.has(resident.residentId),
-    ),
+    affectedResidents: affectedResidents
+      .filter((resident) => residentIdsNeedingSync.has(resident.residentId))
+      .map((resident) => ({
+        ...resident,
+        siteStatuses: residentSiteStatusesById.get(resident.residentId) ?? [],
+      })),
     sites: siteStatuses,
   };
 }
