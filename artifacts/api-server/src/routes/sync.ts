@@ -42,9 +42,9 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
   // triggers 5-10 API calls through the ngrok bridge; running many concurrently causes
   // the controller to become unresponsive). After every CHUNK_SIZE residents we pause
   // briefly to give the console a moment to breathe.
-  const CHUNK_SIZE = 2;
-  const INTER_RESIDENT_DELAY_MS = 2000;  // pause between each resident
-  const INTER_CHUNK_DELAY_MS    = 10_000; // longer pause after every 10
+  const CHUNK_SIZE = 10;
+  const INTER_RESIDENT_DELAY_MS = 250;  // small pacing delay between residents
+  const INTER_CHUNK_DELAY_MS    = 2_000; // brief cooldown after every 10
 
   for (let i = 0; i < residents.length; i++) {
     if (!activeJob || activeJob.id !== jobId || !activeJob.running) break; // superseded or cancelled
