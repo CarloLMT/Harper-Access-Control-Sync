@@ -64,6 +64,7 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
+  const [syncBatchFilter, setSyncBatchFilter] = useState<string>("all");
   const [policyFilters, setPolicyFilters] = useState<Set<number>>(new Set());
   const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
@@ -99,6 +100,23 @@ export default function Residents() {
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
     policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
     syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
+    syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
+  });
+
+  const { data: syncBatches = [] } = useQuery({
+    queryKey: ["/api/sync/batches"],
+    queryFn: async () => {
+      const response = await fetch("/api/sync/batches");
+      if (!response.ok) throw new Error("Failed to load sync batches");
+      return response.json() as Promise<Array<{
+        id: string;
+        status: string;
+        siteSlugs: string[];
+        residentCount: number;
+        createdAt: string;
+        finishedAt: string | null;
+      }>>;
+    },
   });
 
   const { data: allPolicies } = useListAccessPolicies();
@@ -122,12 +140,12 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
   // Clear selection when any filter changes (avoids stale selections from a different result set)
   useEffect(() => {
     setCheckedIds(new Set());
-  }, [role, syncStatus, hasFilter, residentTypeFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
+  }, [role, syncStatus, hasFilter, residentTypeFilter, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
 
   // Prune selected IDs that no longer appear in the current result set
   useEffect(() => {
@@ -368,7 +386,7 @@ export default function Residents() {
     setIsSyncingAll(true);
     try {
       const res = await fetch(buildSyncUrl(slugs), { method: "POST" });
-      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string };
+      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string; batchId?: string | null };
       if (!res.ok) {
         toast({ title: data.error ?? "Sync failed", variant: "destructive" });
         return;
@@ -377,8 +395,9 @@ export default function Residents() {
         toast({ title: "Nothing to sync", description: "All residents are already up to date." });
       } else {
         queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["/api/sync/batches"] });
         toast({
-          title: "Sync started",
+          title: data.batchId ? `Batch ${data.batchId} started` : "Sync started",
           description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
         });
       }
@@ -398,7 +417,7 @@ export default function Residents() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ residentIds }),
       });
-      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string };
+      const data = await res.json() as { total?: number; running?: boolean; alreadySynced?: boolean; error?: string; batchId?: string | null };
       if (!res.ok) {
         toast({ title: data.error ?? "Sync failed", variant: "destructive" });
         return;
@@ -407,9 +426,14 @@ export default function Residents() {
         toast({ title: "Nothing to sync", description: "Selected residents are already up to date." });
       } else {
         queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["/api/sync/batches"] });
+        if (data.batchId) {
+          setCheckedIds(new Set());
+          setSyncBatchFilter("unassigned");
+        }
         toast({
-          title: "Sync started",
-          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
+          title: data.batchId ? `Batch ${data.batchId} started` : "Sync started",
+          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}${data.batchId ? ". The list now shows residents not assigned to a batch." : ""}`,
         });
       }
     } catch {
@@ -454,6 +478,7 @@ export default function Residents() {
     setCheckedIds(new Set());
     setSelectedId(null);
     setSearch("");
+    setSyncBatchFilter("all");
     setSyncStatus("all");
     setHasFilter("all");
   };
@@ -639,6 +664,22 @@ export default function Residents() {
               <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
+          {!showArchived && (
+            <Select value={syncBatchFilter} onValueChange={setSyncBatchFilter}>
+              <SelectTrigger className="w-full sm:w-[230px]" data-testid="select-sync-batch-filter">
+                <SelectValue placeholder="All Sync Batches" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Sync Batches</SelectItem>
+                <SelectItem value="unassigned">Not assigned to a batch</SelectItem>
+                {syncBatches.map((batch) => (
+                  <SelectItem key={batch.id} value={batch.id}>
+                    {batch.id} ({batch.residentCount})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {allPolicies && allPolicies.length > 0 && (
             <Popover>
               <PopoverTrigger asChild>
@@ -963,6 +1004,13 @@ export default function Residents() {
                           return null;
                         })()}
                       </div>
+                      {resident.syncBatchId && (
+                        <div className="mt-1">
+                          <Badge variant="outline" className="h-5 text-[10px] font-mono font-normal">
+                            {resident.syncBatchId}
+                          </Badge>
+                        </div>
+                      )}
                       <div className="text-sm text-muted-foreground">
                         {resident.email}
                         {resident.residentType === "tenant" && resident.leaseExpiresAt && (

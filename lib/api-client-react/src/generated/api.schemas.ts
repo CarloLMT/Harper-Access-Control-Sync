@@ -241,6 +241,11 @@ export interface Resident {
   /** @nullable */
   syncedAt?: string | null;
   hasPendingChanges: boolean;
+  /**
+   * Persistent identifier of the controlled sync batch containing this resident.
+   * @nullable
+   */
+  syncBatchId?: string | null;
   /** Number of UniFi sites where this resident is currently marked as synced. */
   syncedSiteCount: number;
   /** Names of UniFi sites where this resident is currently synced. */
@@ -670,6 +675,26 @@ export interface ResidentSiteAccess {
   /** @nullable */
   syncedAt?: string | null;
   site: UnifiSite;
+}
+
+export type SyncBatchStatus =
+  (typeof SyncBatchStatus)[keyof typeof SyncBatchStatus];
+
+export const SyncBatchStatus = {
+  running: "running",
+  completed: "completed",
+  cancelled: "cancelled",
+  failed: "failed",
+} as const;
+
+export interface SyncBatch {
+  id: string;
+  status: SyncBatchStatus;
+  siteSlugs: string[];
+  residentCount: number;
+  createdAt: string;
+  /** @nullable */
+  finishedAt?: string | null;
 }
 
 export interface SyncResult {
@@ -1340,6 +1365,10 @@ export type ListResidentsParams = {
    * When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug.
    */
   syncedSiteExclusive?: ListResidentsSyncedSiteExclusive;
+  /**
+   * Filter by a specific persistent sync batch identifier, or use 'unassigned' for residents not yet assigned to a batch.
+   */
+  syncBatch?: string;
 };
 
 export type ListResidentsRole =

@@ -49,7 +49,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyIds, syncedSite, syncedSiteExclusive } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyIds, syncedSite, syncedSiteExclusive, syncBatch } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -73,8 +73,14 @@ router.get("/residents", async (req, res): Promise<void> => {
       and rua.sync_status = 'error'
   )`.as("errored_site_names");
 
+  const syncBatchId = sql<string | null>`(
+    select sbm.batch_id from sync_batch_members sbm
+    where sbm.resident_id = ${residentsTable.id}
+    limit 1
+  )`.as("sync_batch_id");
+
   let query = db
-    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames, erroredSiteNames })
+    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames, erroredSiteNames, syncBatchId })
     .from(residentsTable)
     .$dynamic();
 
@@ -198,6 +204,18 @@ router.get("/residents", async (req, res): Promise<void> => {
         )`,
       );
     }
+  }
+  if (syncBatch === "unassigned") {
+    conditions.push(sql`not exists (
+      select 1 from sync_batch_members sbm
+      where sbm.resident_id = ${residentsTable.id}
+    )`);
+  } else if (syncBatch) {
+    conditions.push(sql`exists (
+      select 1 from sync_batch_members sbm
+      where sbm.resident_id = ${residentsTable.id}
+        and sbm.batch_id = ${syncBatch}
+    )`);
   }
 
   if (conditions.length > 0) {

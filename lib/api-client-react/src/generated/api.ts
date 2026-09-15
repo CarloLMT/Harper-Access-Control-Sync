@@ -94,6 +94,7 @@ import type {
   SitePullStatus,
   SyncAccessPoliciesResult,
   SyncAllResidentsParams,
+  SyncBatch,
   SyncGroupsResult,
   SyncResult,
   SyncStatus,
@@ -4850,6 +4851,81 @@ export const useRemoveResidentFromGroup = <
 > => {
   return useMutation(getRemoveResidentFromGroupMutationOptions(options));
 };
+
+/**
+ * @summary List persistent resident sync batches
+ */
+export const getListSyncBatchesUrl = () => {
+  return `/api/sync/batches`;
+};
+
+export const listSyncBatches = async (
+  options?: RequestInit,
+): Promise<SyncBatch[]> => {
+  return customFetch<SyncBatch[]>(getListSyncBatchesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSyncBatchesQueryKey = () => {
+  return [`/api/sync/batches`] as const;
+};
+
+export const getListSyncBatchesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSyncBatches>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listSyncBatches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSyncBatchesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSyncBatches>>> = ({
+    signal,
+  }) => listSyncBatches({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSyncBatches>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSyncBatchesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSyncBatches>>
+>;
+export type ListSyncBatchesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List persistent resident sync batches
+ */
+
+export function useListSyncBatches<
+  TData = Awaited<ReturnType<typeof listSyncBatches>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listSyncBatches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSyncBatchesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access

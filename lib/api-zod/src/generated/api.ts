@@ -528,6 +528,12 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug.",
     ),
+  syncBatch: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Filter by a specific persistent sync batch identifier, or use 'unassigned' for residents not yet assigned to a batch.",
+    ),
 });
 
 export const ListResidentsResponseItem = zod.object({
@@ -550,6 +556,12 @@ export const ListResidentsResponseItem = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   hasPendingChanges: zod.boolean(),
+  syncBatchId: zod
+    .string()
+    .nullish()
+    .describe(
+      "Persistent identifier of the controlled sync batch containing this resident.",
+    ),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -695,6 +707,12 @@ export const GetResidentResponse = zod
     syncError: zod.string().nullish(),
     syncedAt: zod.coerce.date().nullish(),
     hasPendingChanges: zod.boolean(),
+    syncBatchId: zod
+      .string()
+      .nullish()
+      .describe(
+        "Persistent identifier of the controlled sync batch containing this resident.",
+      ),
     syncedSiteCount: zod
       .number()
       .describe(
@@ -843,6 +861,12 @@ export const UpdateResidentResponse = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   hasPendingChanges: zod.boolean(),
+  syncBatchId: zod
+    .string()
+    .nullish()
+    .describe(
+      "Persistent identifier of the controlled sync batch containing this resident.",
+    ),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -924,6 +948,12 @@ export const ArchiveResidentResponse = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   hasPendingChanges: zod.boolean(),
+  syncBatchId: zod
+    .string()
+    .nullish()
+    .describe(
+      "Persistent identifier of the controlled sync batch containing this resident.",
+    ),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -983,6 +1013,12 @@ export const UnarchiveResidentResponse = zod.object({
   syncError: zod.string().nullish(),
   syncedAt: zod.coerce.date().nullish(),
   hasPendingChanges: zod.boolean(),
+  syncBatchId: zod
+    .string()
+    .nullish()
+    .describe(
+      "Persistent identifier of the controlled sync batch containing this resident.",
+    ),
   syncedSiteCount: zod
     .number()
     .describe(
@@ -1471,6 +1507,19 @@ export const RemoveResidentFromGroupParams = zod.object({
   id: zod.coerce.number(),
   groupId: zod.coerce.number(),
 });
+
+/**
+ * @summary List persistent resident sync batches
+ */
+export const ListSyncBatchesResponseItem = zod.object({
+  id: zod.string(),
+  status: zod.enum(["running", "completed", "cancelled", "failed"]),
+  siteSlugs: zod.array(zod.string()),
+  residentCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  finishedAt: zod.coerce.date().nullish(),
+});
+export const ListSyncBatchesResponse = zod.array(ListSyncBatchesResponseItem);
 
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access

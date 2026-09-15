@@ -551,6 +551,11 @@ paths:
             type: string
             enum: ["true"]
           description: "When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug."
+        - name: syncBatch
+          in: query
+          schema:
+            type: string
+          description: "Filter by a specific persistent sync batch identifier, or use 'unassigned' for residents not yet assigned to a batch."
       responses:
         "200":
           description: List of residents
@@ -1421,6 +1426,21 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   # ─── Sync ────────────────────────────────────────────────────────────────────
+  /sync/batches:
+    get:
+      operationId: listSyncBatches
+      tags: [sync]
+      summary: List persistent resident sync batches
+      responses:
+        "200":
+          description: Sync batches, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SyncBatch"
+
   /sync/residents:
     post:
       operationId: syncAllResidents
@@ -2701,6 +2721,9 @@ components:
           format: date-time
         hasPendingChanges:
           type: boolean
+        syncBatchId:
+          type: ["string", "null"]
+          description: Persistent identifier of the controlled sync batch containing this resident.
         syncedSiteCount:
           type: integer
           description: Number of UniFi sites where this resident is currently marked as synced.
@@ -3375,6 +3398,28 @@ components:
         - site
 
     # ─── Sync ──────────────────────────────────────────────────────────────────
+    SyncBatch:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, cancelled, failed]
+        siteSlugs:
+          type: array
+          items:
+            type: string
+        residentCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [id, status, siteSlugs, residentCount, createdAt]
+
     SyncResult:
       type: object
       properties:
