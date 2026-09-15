@@ -696,7 +696,7 @@ export default function Residents() {
           )}
           <div className="flex items-center gap-1.5 border-l pl-4 ml-1">
             <span className="text-sm text-muted-foreground whitespace-nowrap">Per page:</span>
-            {(["25", "50", "100", "1000", "all"] as const).map((size) => (
+            {(["25", "50", "100", "500", "1000", "all"] as const).map((size) => (
               <button
                 key={size}
                 onClick={() => setPageSize(size)}
@@ -866,7 +866,7 @@ export default function Residents() {
                           This page ({pageIds.length})
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        {[25, 50, 100].map((n) => (
+                        {[25, 50, 100, 500].map((n) => (
                           totalResidents >= n && (
                             <DropdownMenuItem key={n} onSelect={() => selectN(n)}>
                               Select {n}
