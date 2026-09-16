@@ -98,3 +98,17 @@ mtime_ms = 1788297906933
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/7699a3bf-e2f1-4d54-a4aa-21ccbc97e7ea/74a3e6a6-0393-4f91-890c-6265eb3311e8"
 storage_version_token = "1788297907256955"
 content_type = "text/csv"
+
+[[outputs]]
+id = "8ur66Hl7Za8hFjbS-4xzU"
+uri = "file://docs/board-sync-status-2026-09-17.md"
+type = "text"
+title = "Resident–UniFi Synchronization Technical Status"
+description = "Board-ready technical briefing with current production counts, confirmed error categories, batch history, architecture details, and remediation priorities."
+logical_id = "4b565cca-dd4b-4a7a-8ef5-4da2d54bf4e2"
+content_hash = "sha256:e6cab819ad684782809ef0b4d078e5a2917de0295da257f1d20f22c01a39bb58"
+size = 10949
+mtime_ms = 1789590335981
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/4b565cca-dd4b-4a7a-8ef5-4da2d54bf4e2/8410bca1-f1f6-4e1c-875d-20e5d7648df0"
+storage_version_token = "1789590342088596"
+content_type = "text/markdown"
