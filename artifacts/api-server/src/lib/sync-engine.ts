@@ -13,6 +13,7 @@ import { createSiteClient, isRealEmail } from "./unifi";
 import { ezTagToWiegand26Hex } from "./wiegand";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
+import { resolveSyncOperationResult } from "./sync-operation-result";
 import {
   findVehiclePlateConflicts,
   normalizeVehiclePlate,
@@ -331,7 +332,8 @@ async function syncResidentToSite(
 
     await upsertAccountRow(resident.id, site.id, unifiUserId, "pending", null);
 
-    const warnings: string[] = [];
+    const optionalWarnings: string[] = [];
+    const requiredFailures: string[] = [];
 
     // Assign resident to the appropriate group on this site (name-based lookup).
     if (targetGroupName) {
@@ -346,7 +348,7 @@ async function syncResidentToSite(
           log.info({ site: site.slug, targetGroupName }, "No matching group found on this site — skipping group assignment");
         }
       } catch (err) {
-        warnings.push(`Group: ${err instanceof Error ? err.message : String(err)}`);
+        optionalWarnings.push(`Group: ${err instanceof Error ? err.message : String(err)}`);
         log.warn({ site: site.slug, unifiUserId, targetGroupName, err }, "Group assignment failed (non-fatal)");
       }
     }
@@ -360,27 +362,35 @@ async function syncResidentToSite(
       try {
         await client.assignLicensePlates(unifiUserId, uniqueLicensePlates);
       } catch (err) {
-        warnings.push(`LPR: ${err instanceof Error ? err.message : String(err)}`);
-        log.warn({ site: site.slug, unifiUserId, err }, "License plate sync failed (non-fatal)");
+        requiredFailures.push(`LPR: ${err instanceof Error ? err.message : String(err)}`);
+        log.error({ site: site.slug, unifiUserId, err }, "Required license plate sync failed");
       }
     }
 
     log.info({ site: site.slug, unifiUserId, credCount: creds.length }, "Assigning credentials to site");
     for (const cred of creds) {
-      if (cred.type === "pin" && cred.pinValue) {
-        try {
-          await client.assignPinToUser(unifiUserId, cred.pinValue);
-        } catch (err) {
-          warnings.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
-          log.warn({ site: site.slug, unifiUserId, err }, "PIN sync failed (non-fatal)");
+      if (cred.type === "pin") {
+        if (!cred.pinValue) {
+          requiredFailures.push("PIN: local credential has no PIN value");
+        } else {
+          try {
+            await client.assignPinToUser(unifiUserId, cred.pinValue);
+          } catch (err) {
+            requiredFailures.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
+            log.error({ site: site.slug, unifiUserId, err }, "Required PIN sync failed");
+          }
         }
       }
-      if (cred.type === "nfc" && cred.nfcToken) {
-        try {
-          await client.assignNfcToUser(unifiUserId, cred.nfcToken);
-        } catch (err) {
-          warnings.push(`NFC: ${err instanceof Error ? err.message : String(err)}`);
-          log.warn({ site: site.slug, unifiUserId, err }, "NFC sync failed (non-fatal)");
+      if (cred.type === "nfc") {
+        if (!cred.nfcToken) {
+          requiredFailures.push("NFC: local credential has no NFC token");
+        } else {
+          try {
+            await client.assignNfcToUser(unifiUserId, cred.nfcToken);
+          } catch (err) {
+            requiredFailures.push(`NFC: ${err instanceof Error ? err.message : String(err)}`);
+            log.error({ site: site.slug, unifiUserId, err }, "Required NFC sync failed");
+          }
         }
       }
       // mobile_app credentials are tracked in ResiSync but cannot be provisioned via the
@@ -393,30 +403,41 @@ async function syncResidentToSite(
       if (!vehicle.rfidTag) continue;
       const nfcToken = ezTagToWiegand26Hex(vehicle.rfidTag);
       if (!nfcToken) {
-        log.warn({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag }, "EZ tag Wiegand conversion failed — skipping");
+        requiredFailures.push(`EZ Tag NFC: invalid EZ tag ${vehicle.rfidTag}`);
+        log.error({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag }, "Required EZ tag Wiegand conversion failed");
         continue;
       }
       try {
         await client.assignNfcToUser(unifiUserId, nfcToken);
       } catch (err) {
-        warnings.push(`EZ Tag NFC: ${err instanceof Error ? err.message : String(err)}`);
-        log.warn({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag, err }, "EZ tag NFC sync failed (non-fatal)");
+        requiredFailures.push(`EZ Tag NFC: ${err instanceof Error ? err.message : String(err)}`);
+        log.error({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag, err }, "Required EZ tag NFC sync failed");
       }
     }
 
     try {
       await syncAndVerifyAccessPolicies(client, unifiUserId, site, policyRows, log);
     } catch (err) {
-      const policyError = `Access policy sync failed: ${err instanceof Error ? err.message : String(err)}`;
-      await upsertAccountRow(resident.id, site.id, unifiUserId, "error", policyError);
+      requiredFailures.push(`Access policy: ${err instanceof Error ? err.message : String(err)}`);
       log.error({ site: site.slug, unifiUserId, err }, "Required access policy sync failed");
+    }
+
+    const operationResult = resolveSyncOperationResult(requiredFailures, optionalWarnings);
+    if (!operationResult.success) {
+      await upsertAccountRow(
+        resident.id,
+        site.id,
+        unifiUserId,
+        "error",
+        operationResult.syncError,
+      );
       return {
         siteId: site.id,
         siteName: site.name,
         siteSlug: site.slug,
         success: false,
         unifiUserId,
-        message: policyError,
+        message: operationResult.message,
       };
     }
 
@@ -428,7 +449,7 @@ async function syncResidentToSite(
       siteSlug: site.slug,
       success: true,
       unifiUserId,
-      message: warnings.length > 0 ? `Synced (warnings: ${warnings.join("; ")})` : "Synced",
+      message: operationResult.message,
     };
   } catch (err) {
     const siteErr = err instanceof Error ? err.message : String(err);

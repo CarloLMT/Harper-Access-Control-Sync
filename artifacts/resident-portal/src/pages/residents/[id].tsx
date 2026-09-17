@@ -150,13 +150,31 @@ export default function ResidentDetail() {
 
   const handleSync = async () => {
     try {
-      await syncMutation.mutateAsync({ id });
+      const result = await syncMutation.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-      toast({ title: "Resident synced to UniFi" });
+      if (!result.success) {
+        toast({
+          title: "Failed to sync resident",
+          description: result.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "Resident synced to UniFi",
+        description: result.message,
+      });
     } catch (e) {
-      toast({ title: "Failed to sync resident", variant: "destructive" });
+      queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      toast({
+        title: "Failed to sync resident",
+        description: getApiErrorMessage(e, "The sync request could not be completed"),
+        variant: "destructive",
+      });
     }
   };
 

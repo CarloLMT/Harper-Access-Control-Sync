@@ -1,5 +1,7 @@
 import { logger } from "./logger";
 import https from "node:https";
+import { syncVerifiedLicensePlates } from "./unifi-license-plates";
+import { confirmsExpectedNfcToken, confirmsExpectedPinToken } from "./unifi-credential-guards";
 
 const UNIFI_HOST      = process.env.UNIFI_HOST;
 const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
@@ -251,7 +253,14 @@ export async function siteRequest<T>(
     ...extraHeaders,
   }, bodyStr, bridgeHost);
 
-  logger.info({ siteSlug, method, path, status: res.status, body: res.body.slice(0, 300) }, "UniFi site response");
+  // User read-back includes credentials and contact data. Log protocol status,
+  // not response bodies, while retaining controller codes for diagnosis.
+  let responseCode: unknown;
+  try { responseCode = JSON.parse(res.body)?.code; } catch { /* Non-JSON handled below. */ }
+  logger.info({
+    siteSlug, method, path, status: res.status,
+    code: typeof responseCode === "string" ? responseCode : undefined,
+  }, "UniFi site response");
 
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`UniFi [${siteSlug}] ${method} ${path} → ${res.status}: ${res.body}`);
@@ -753,18 +762,21 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           pin_code: pin,
         });
       }
-      // Throw on any firmware error code so the caller can surface it as a warning.
+      // Throw on any firmware error code so the caller marks this sync incomplete.
       // Previously only CODE_PARAMS_INVALID was checked; other codes (CODE_SYSTEM_ERROR,
       // RESOURCE_NOT_FOUND, etc.) were silently swallowed, making credentials appear
       // synced when they were actually rejected by the controller.
       const pinCode = result.code;
-      if (pinCode && pinCode !== "SUCCESS") {
-        // PIN already set on this account — treat as success, same as NFC/group duplicates.
-        if (pinCode.includes("DUPLICATE") || pinCode.includes("EXIST") || pinCode.includes("ALREADY")) {
-          logger.info({ siteSlug, unifiUserId }, "PIN already set in UniFi — skipping");
-          return;
+      if (pinCode !== "SUCCESS") {
+        if (typeof pinCode === "string" && /DUPLICATE|EXIST|ALREADY/.test(pinCode)) {
+          const current = await req("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
+          if (confirmsExpectedPinToken(current, unifiUserId, pin)) {
+            logger.info({ siteSlug, unifiUserId }, "Existing PIN confirmed on this user");
+            return;
+          }
+          throw new Error("PIN assignment was rejected; the expected PIN could not be confirmed on this user");
         }
-        throw new Error(`PIN assignment rejected by controller: ${pinCode}`);
+        throw new Error(`PIN assignment not confirmed by controller: ${pinCode ?? "missing response code"}`);
       }
       logger.info({ siteSlug, unifiUserId }, "PIN assigned to user");
     },
@@ -779,65 +791,41 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           token: nfcToken,
         });
       } catch (err) {
-        // Card already exists in UniFi (e.g. imported) — treat as success
+        // A duplicate/409 may belong to someone else. Read this exact user.
         const msg = err instanceof Error ? err.message : String(err);
         if (!msg.includes("DUPLICATE") && !msg.includes("already") && !msg.includes("409")) throw err;
-        logger.info({ siteSlug, unifiUserId }, "NFC card already exists in UniFi — skipping create");
-        return;
-      }
-      const nfcCode = result.code;
-      if (nfcCode && nfcCode !== "SUCCESS") {
-        // Duplicate in body (some firmware uses code instead of HTTP 409)
-        if (nfcCode.includes("DUPLICATE") || nfcCode.includes("EXIST")) {
-          logger.info({ siteSlug, unifiUserId }, "NFC card already exists in UniFi — skipping create");
+        const current = await req("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
+        if (confirmsExpectedNfcToken(current, unifiUserId, nfcToken)) {
+          logger.info({ siteSlug, unifiUserId }, "Existing NFC card confirmed on this user");
           return;
         }
-        throw new Error(`NFC card assignment rejected by controller: ${nfcCode}`);
+        throw new Error("NFC assignment was rejected; the expected card could not be confirmed on this user");
+      }
+      const nfcCode = result.code;
+      if (nfcCode !== "SUCCESS") {
+        // Duplicate in body (some firmware uses code instead of HTTP 409)
+        if (typeof nfcCode === "string" && /DUPLICATE|EXIST|ALREADY/.test(nfcCode)) {
+          const current = await req("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
+          if (confirmsExpectedNfcToken(current, unifiUserId, nfcToken)) {
+            logger.info({ siteSlug, unifiUserId }, "Existing NFC card confirmed on this user");
+            return;
+          }
+          throw new Error("NFC assignment was rejected; the expected card could not be confirmed on this user");
+        }
+        throw new Error(`NFC card assignment not confirmed by controller: ${nfcCode ?? "missing response code"}`);
       }
       logger.info({ siteSlug, unifiUserId }, "NFC card assigned to user");
     },
 
     async assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void> {
-      // Try the dedicated sub-resource endpoint first (most firmware)
-      let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
-        license_plate_numbers: plates,
+      const userPath = `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`;
+      await syncVerifiedLicensePlates(unifiUserId, plates, {
+        readUser: () => req("GET", userPath),
+        // Documented format is a raw array, not license_plate_numbers or a
+        // user-profile update (which can ignore unrecognized credential fields).
+        assignPlate: (plate) => req("PUT", `${userPath}/license_plates`, [plate]),
       });
-
-      if (result.code === "CODE_PARAMS_INVALID") {
-        // Some firmware versions use "license_plates" as the field name
-        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: license_plate_numbers rejected — retrying with license_plates field");
-        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
-          license_plates: plates,
-        });
-      }
-
-      if (result.code === "CODE_PARAMS_INVALID") {
-        // Some firmware expects an array of objects instead of an array of strings
-        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: license_plates array rejected — retrying with array of objects");
-        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, {
-          license_plates: plates.map((p) => ({ license_plate_number: p })),
-        });
-      }
-
-      if (result.code === "CODE_PARAMS_INVALID") {
-        // Try sending just the raw array as the body (no wrapper object)
-        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: object formats rejected — retrying with raw array body");
-        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}/license_plates`, plates as unknown as Record<string, unknown>);
-      }
-
-      if (result.code === "CODE_PARAMS_INVALID") {
-        // Final fallback: update via the user endpoint with array of objects
-        logger.warn({ siteSlug, unifiUserId }, "assignLicensePlates: sub-resource endpoint rejected all formats — retrying via user update endpoint");
-        result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
-          license_plates: plates.map((p) => ({ license_plate_number: p })),
-        });
-      }
-
-      const lprCode = result.code;
-      if (lprCode && lprCode !== "SUCCESS") {
-        throw new Error(`License plate assignment rejected by controller: ${lprCode}`);
-      }
-      logger.info({ siteSlug, unifiUserId, count: plates.length }, "License plates assigned to user");
+      logger.info({ siteSlug, unifiUserId, expectedCount: plates.length }, "Expected license plates verified active on user");
     },
 
     async sendEndpointInvite(unifiUserId: string, email: string): Promise<void> {

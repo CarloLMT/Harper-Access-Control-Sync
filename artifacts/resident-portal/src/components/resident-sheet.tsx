@@ -16,6 +16,7 @@ import {
   useListGroups,
   useAddResidentToGroup,
   useRemoveResidentFromGroup,
+  getListResidentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
@@ -313,12 +314,28 @@ export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
 
   const handleSync = async () => {
     try {
-      await syncMutation.mutateAsync({ id });
+      const result = await syncMutation.mutateAsync({ id });
       qc.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       qc.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
-      toast({ title: "Synced to UniFi" });
-    } catch {
-      toast({ title: "Sync failed", variant: "destructive" });
+      qc.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      if (!result.success) {
+        toast({
+          title: "Sync failed",
+          description: result.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Synced to UniFi", description: result.message });
+    } catch (error) {
+      qc.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
+      qc.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
+      qc.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      toast({
+        title: "Sync failed",
+        description: getApiErrorMessage(error, "The sync request could not be completed"),
+        variant: "destructive",
+      });
     }
   };
 
