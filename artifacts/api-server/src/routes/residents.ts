@@ -49,7 +49,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, policyIds, syncedSite, syncedSiteExclusive, syncBatch } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, residentGroup, policyIds, syncedSite, syncedSiteExclusive, syncBatch } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -164,6 +164,27 @@ router.get("/residents", async (req, res): Promise<void> => {
     conditions.push(eq(residentsTable.residentType, "tenant"));
   } else if (residentType === "non_tenant") {
     conditions.push(or(isNull(residentsTable.residentType), ne(residentsTable.residentType, "tenant")));
+  }
+  if (residentGroup === "sync_eligible") {
+    conditions.push(
+      and(
+        ne(residentsTable.selfRegistered, true),
+        or(
+          isNull(residentsTable.residentType),
+          ne(residentsTable.residentType, "tenant"),
+          isNotNull(residentsTable.leaseExpiresAt),
+        ),
+      ),
+    );
+  } else if (residentGroup === "unverified_tenants") {
+    conditions.push(
+      and(
+        eq(residentsTable.residentType, "tenant"),
+        isNull(residentsTable.leaseExpiresAt),
+      ),
+    );
+  } else if (residentGroup === "new_registrations") {
+    conditions.push(eq(residentsTable.selfRegistered, true));
   }
   if (policyIds) {
     const ids = policyIds.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isFinite(n));

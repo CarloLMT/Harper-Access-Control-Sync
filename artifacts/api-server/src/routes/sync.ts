@@ -649,29 +649,41 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   // Build the pool of residents to operate on.
   //
-  // Bulk sync (no explicit IDs) excludes self-registered residents (awaiting staff
-  // review) to prevent accidental UniFi sync before approval.  Explicit per-resident
-  // or "sync selected" operations are unaffected — staff have intentionally chosen
-  // those residents and can sync them regardless of self-registered status.
-  //
-  // Tenants are included here; the sync engine enforces the leaseExpiresAt gate
-  // and returns a descriptive error for tenants without an approved / non-expired lease.
+  // Every bulk path excludes residents who are not ready for UniFi: self-registered
+  // residents awaiting staff review and tenants without an approved lease date.
+  // They remain available in separate Residents-page views.
+  const syncEligible = and(
+    isNull(residentsTable.archivedAt),
+    ne(residentsTable.selfRegistered, true),
+    or(
+      isNull(residentsTable.residentType),
+      ne(residentsTable.residentType, "tenant"),
+      isNotNull(residentsTable.leaseExpiresAt),
+    ),
+  );
   let allResidentIds: number[];
   if (residentIdFilter !== null && residentIdFilter.length > 0) {
-    // Explicit selection — allow any non-archived resident the staff chose
+    // Explicit selection still enforces eligibility so stale clients cannot queue
+    // pending registrations or unverified tenants.
     allResidentIds = (
       await db
         .select({ id: residentsTable.id })
         .from(residentsTable)
-        .where(and(isNull(residentsTable.archivedAt), inArray(residentsTable.id, residentIdFilter)))
+        .where(and(syncEligible, inArray(residentsTable.id, residentIdFilter)))
     ).map((r) => r.id);
+    if (allResidentIds.length !== new Set(residentIdFilter).size) {
+      res.status(400).json({
+        error: "Selection includes a new registration or an unverified tenant. Review and approve them before syncing.",
+      });
+      return;
+    }
   } else {
-    // Bulk mode — exclude self-registered (pending staff review) residents
+    // Bulk mode uses the same eligibility rule as the Residents page.
     allResidentIds = (
       await db
         .select({ id: residentsTable.id })
         .from(residentsTable)
-        .where(and(isNull(residentsTable.archivedAt), ne(residentsTable.selfRegistered, true)))
+        .where(syncEligible)
     ).map((r) => r.id);
   }
 

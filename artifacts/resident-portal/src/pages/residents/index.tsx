@@ -59,6 +59,9 @@ interface BulkSyncProgress {
 
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
+  const [residentGroup, setResidentGroup] = useState<"sync_eligible" | "unverified_tenants" | "new_registrations">(
+    initialSelfRegistered ? "new_registrations" : "sync_eligible",
+  );
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<string>("all");
   const [syncStatus, setSyncStatus] = useState<string>("all");
@@ -96,8 +99,9 @@ export default function Residents() {
     syncStatus: !showArchived && syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
     archived: showArchived ? "true" : undefined,
-    selfRegistered: selfRegisteredOnly ? "true" : undefined,
+    selfRegistered: undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
+    residentGroup,
     policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
     syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
     syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
@@ -140,12 +144,12 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
 
   // Clear selection when any filter changes (avoids stale selections from a different result set)
   useEffect(() => {
     setCheckedIds(new Set());
-  }, [role, syncStatus, hasFilter, residentTypeFilter, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
+  }, [role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
 
   // Prune selected IDs that no longer appear in the current result set
   useEffect(() => {
@@ -483,6 +487,15 @@ export default function Residents() {
     setHasFilter("all");
   };
 
+  const switchResidentGroup = (group: "sync_eligible" | "unverified_tenants" | "new_registrations") => {
+    setShowArchived(false);
+    setResidentGroup(group);
+    setSelfRegisteredOnly(group === "new_registrations");
+    setCheckedIds(new Set());
+    setSelectedId(null);
+    setSyncBatchFilter("all");
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case "synced": return "bg-green-100 text-green-800";
@@ -521,7 +534,7 @@ export default function Residents() {
               <Download className="w-4 h-4 mr-2" />
               Export CSV
             </Button>
-            {!showArchived && (
+            {!showArchived && residentGroup === "sync_eligible" && (
               <Button
                 variant="outline"
                 onClick={openSyncPicker}
@@ -573,17 +586,37 @@ export default function Residents() {
           </div>
         )}
 
-        {/* Active / Archived tabs */}
+        {/* Operational resident views */}
         <div className="flex gap-1 border-b">
           <button
-            onClick={() => switchTab(false)}
+            onClick={() => switchResidentGroup("sync_eligible")}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              !showArchived
+              !showArchived && residentGroup === "sync_eligible"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Active
+            Residents
+          </button>
+          <button
+            onClick={() => switchResidentGroup("unverified_tenants")}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              !showArchived && residentGroup === "unverified_tenants"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Unverified Tenants
+          </button>
+          <button
+            onClick={() => switchResidentGroup("new_registrations")}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+              !showArchived && residentGroup === "new_registrations"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            New Registrations
           </button>
           <button
             onClick={() => switchTab(true)}
@@ -776,7 +809,7 @@ export default function Residents() {
           </div>
         )}
 
-        {selfRegisteredOnly && (
+        {residentGroup === "new_registrations" && !showArchived && (
           <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
             <ClipboardList className="h-4 w-4 text-amber-700 shrink-0" />
             <p className="flex-1 text-sm font-medium text-amber-900">
@@ -786,7 +819,24 @@ export default function Residents() {
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-amber-700 hover:bg-amber-100 hover:text-amber-900"
-              onClick={() => setSelfRegisteredOnly(false)}
+              onClick={() => switchResidentGroup("sync_eligible")}
+            >
+              <X className="h-3.5 w-3.5 mr-1" /> Clear
+            </Button>
+          </div>
+        )}
+
+        {residentGroup === "unverified_tenants" && !showArchived && (
+          <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+            <Shield className="h-4 w-4 text-amber-700 shrink-0" />
+            <p className="flex-1 text-sm font-medium text-amber-900">
+              These tenants need an approved lease date before they can be synced to UniFi
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-amber-700 hover:bg-amber-100 hover:text-amber-900"
+              onClick={() => switchResidentGroup("sync_eligible")}
             >
               <X className="h-3.5 w-3.5 mr-1" /> Clear
             </Button>
@@ -802,7 +852,7 @@ export default function Residents() {
               <Button variant="ghost" size="sm" onClick={() => setCheckedIds(new Set())}>
                 Clear
               </Button>
-              {!showArchived && (
+              {!showArchived && residentGroup === "sync_eligible" && (
                 <Button
                   variant="outline"
                   size="sm"

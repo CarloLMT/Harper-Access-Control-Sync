@@ -1354,6 +1354,10 @@ export type ListResidentsParams = {
    */
   residentType?: ListResidentsResidentType;
   /**
+   * Separate operational views: residents eligible for bulk sync, tenants awaiting lease approval, or new self-registrations awaiting staff review.
+   */
+  residentGroup?: ListResidentsResidentGroup;
+  /**
    * Comma-separated list of access policy IDs. Returns residents assigned to any of the specified policies.
    */
   policyIds?: string;
@@ -1425,6 +1429,15 @@ export type ListResidentsResidentType =
 export const ListResidentsResidentType = {
   tenant: "tenant",
   non_tenant: "non_tenant",
+} as const;
+
+export type ListResidentsResidentGroup =
+  (typeof ListResidentsResidentGroup)[keyof typeof ListResidentsResidentGroup];
+
+export const ListResidentsResidentGroup = {
+  sync_eligible: "sync_eligible",
+  unverified_tenants: "unverified_tenants",
+  new_registrations: "new_registrations",
 } as const;
 
 export type ListResidentsSyncedSiteExclusive =
