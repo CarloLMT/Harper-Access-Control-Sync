@@ -1515,6 +1515,156 @@ export const RemoveResidentFromGroupParams = zod.object({
 });
 
 /**
+ * @summary Get persistent read-only live UniFi console verification snapshots
+ */
+export const GetConsoleVerificationResponse = zod.object({
+  sites: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      siteName: zod.string(),
+      siteSlug: zod.string(),
+      latestRun: zod
+        .object({
+          id: zod.string(),
+          siteId: zod.number(),
+          status: zod.enum([
+            "running",
+            "completed",
+            "incomplete",
+            "failed",
+            "interrupted",
+          ]),
+          phase: zod.string(),
+          startedAt: zod.coerce.date(),
+          finishedAt: zod.coerce.date().nullable(),
+          lastVerifiedAt: zod.coerce.date().nullable(),
+          eligibleTotal: zod.number(),
+          excludedTotal: zod.number(),
+          processed: zod.number(),
+          inventoryCount: zod.number(),
+          inventoryComplete: zod.boolean(),
+          counts: zod.object({
+            verified: zod.number(),
+            missing: zod.number(),
+            policyMismatch: zod.number(),
+            identityUnmatched: zod.number(),
+            pendingChanges: zod.number(),
+            unknown: zod.number(),
+          }),
+          error: zod.string().nullable(),
+        })
+        .nullable(),
+      lastCompleteRun: zod
+        .object({
+          id: zod.string(),
+          siteId: zod.number(),
+          status: zod.enum([
+            "running",
+            "completed",
+            "incomplete",
+            "failed",
+            "interrupted",
+          ]),
+          phase: zod.string(),
+          startedAt: zod.coerce.date(),
+          finishedAt: zod.coerce.date().nullable(),
+          lastVerifiedAt: zod.coerce.date().nullable(),
+          eligibleTotal: zod.number(),
+          excludedTotal: zod.number(),
+          processed: zod.number(),
+          inventoryCount: zod.number(),
+          inventoryComplete: zod.boolean(),
+          counts: zod.object({
+            verified: zod.number(),
+            missing: zod.number(),
+            policyMismatch: zod.number(),
+            identityUnmatched: zod.number(),
+            pendingChanges: zod.number(),
+            unknown: zod.number(),
+          }),
+          error: zod.string().nullable(),
+        })
+        .nullable(),
+      stale: zod.boolean(),
+    }),
+  ),
+  activeScanId: zod.string().nullable(),
+});
+
+/**
+ * @summary Start a read-only live UniFi console verification for one site
+ */
+export const StartConsoleVerificationParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+/**
+ * @summary Get results from the latest complete or selected console verification run
+ */
+export const GetConsoleVerificationResultsParams = zod.object({
+  siteId: zod.coerce.number(),
+});
+
+export const GetConsoleVerificationResultsQueryParams = zod.object({
+  runId: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Optional verification run ID. Omit to retrieve the last complete snapshot.",
+    ),
+});
+
+export const GetConsoleVerificationResultsResponse = zod.object({
+  run: zod
+    .object({
+      id: zod.string(),
+      siteId: zod.number(),
+      status: zod.enum([
+        "running",
+        "completed",
+        "incomplete",
+        "failed",
+        "interrupted",
+      ]),
+      phase: zod.string(),
+      startedAt: zod.coerce.date(),
+      finishedAt: zod.coerce.date().nullable(),
+      lastVerifiedAt: zod.coerce.date().nullable(),
+      eligibleTotal: zod.number(),
+      excludedTotal: zod.number(),
+      processed: zod.number(),
+      inventoryCount: zod.number(),
+      inventoryComplete: zod.boolean(),
+      counts: zod.object({
+        verified: zod.number(),
+        missing: zod.number(),
+        policyMismatch: zod.number(),
+        identityUnmatched: zod.number(),
+        pendingChanges: zod.number(),
+        unknown: zod.number(),
+      }),
+      error: zod.string().nullable(),
+    })
+    .nullable(),
+  results: zod.array(
+    zod.object({
+      residentId: zod.number(),
+      residentName: zod.string(),
+      status: zod.enum([
+        "verified",
+        "missing",
+        "policy_mismatch",
+        "identity_unmatched",
+        "pending_changes",
+        "unknown",
+      ]),
+      detail: zod.string(),
+      checkedAt: zod.coerce.date().nullable(),
+    }),
+  ),
+});
+
+/**
  * @summary List persistent resident sync batches
  */
 export const ListSyncBatchesResponseItem = zod.object({

@@ -7,6 +7,7 @@ import { normalizeVehiclePlatesOnce } from "./lib/normalize-vehicle-plates";
 import { startBackupScheduler } from "./lib/backup";
 import { startLeaseExpiryEnforcer } from "./lib/lease-expiry-enforcer";
 import { syncSiteDefaults } from "./lib/sync-site-defaults";
+import { startConsoleVerificationRecovery } from "./lib/console-verification";
 
 const rawPort = process.env["PORT"];
 
@@ -44,4 +45,5 @@ app.listen(port, (err) => {
   syncSiteDefaults().catch((e) =>
     logger.error({ err: e }, "sync-site-defaults: unexpected error")
   );
+  startConsoleVerificationRecovery();
 });

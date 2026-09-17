@@ -37,6 +37,88 @@ const userListCache = new Map<string, { users: UnifiUser[]; fetchedAt: number }>
 const USER_LIST_PAGE_SIZE = 100;
 const USER_LIST_MAX_RETRIES = 2;
 const USER_LIST_RETRY_DELAY_MS = 5_000;
+export const STRICT_USER_LIST_PAGE_SIZE = 100;
+const STRICT_USER_LIST_MAX_PAGES = 10_000;
+
+/**
+ * Read every inventory page or fail closed. This is deliberately separate from
+ * the sync conflict cache: a partial inventory is useful for recovery hints,
+ * but is unsafe evidence that a resident is absent from the live console.
+ */
+export async function fetchStrictUserInventory(
+  fetchPage: (page: number, pageSize: number) => Promise<unknown>,
+  onPage?: (inventoryCount: number, page: number) => void | Promise<void>,
+): Promise<UnifiUser[]> {
+  const all: UnifiUser[] = [];
+  const seenUserIds = new Set<string>();
+  for (let page = 1; page <= STRICT_USER_LIST_MAX_PAGES; page++) {
+    const raw = await fetchPage(page, STRICT_USER_LIST_PAGE_SIZE);
+    assertUnifiSuccess(raw, `user inventory page ${page}`);
+    if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
+      throw new Error(`Malformed UniFi user inventory page ${page}`);
+    }
+    const users = (raw as { data: unknown[] }).data;
+    for (const user of users) {
+      if (!user || typeof user !== "object" || typeof (user as { id?: unknown }).id !== "string" ||
+          !(user as { id: string }).id.trim()) {
+        throw new Error(`Malformed UniFi user record on inventory page ${page}`);
+      }
+      const id = (user as { id: string }).id;
+      if (seenUserIds.has(id)) {
+        throw new Error(`Repeated UniFi user ${id} on inventory page ${page}; inventory is incomplete`);
+      }
+      seenUserIds.add(id);
+      all.push(user as UnifiUser);
+    }
+    await onPage?.(all.length, page);
+    const total = inventoryTotal(raw);
+    if (total !== null && (all.length > total || (users.length < STRICT_USER_LIST_PAGE_SIZE && all.length < total))) {
+      throw new Error(`Truncated UniFi user inventory page ${page}; controller reports ${total} total users`);
+    }
+    if ((total !== null && all.length === total) || users.length < STRICT_USER_LIST_PAGE_SIZE) return all;
+  }
+  throw new Error(`UniFi user inventory exceeded ${STRICT_USER_LIST_MAX_PAGES} pages`);
+}
+
+function strictPolicies(result: unknown, label: string): UnifiPolicy[] {
+  assertUnifiSuccess(result, label);
+  if (!result || typeof result !== "object" || !Array.isArray((result as { data?: unknown }).data)) {
+    throw new Error(`Malformed UniFi ${label}`);
+  }
+  const policies = (result as { data: unknown[] }).data;
+  const ids = new Set<string>();
+  return policies.map((policy) => {
+    if (!policy || typeof policy !== "object" || typeof (policy as { id?: unknown }).id !== "string" ||
+        typeof (policy as { name?: unknown }).name !== "string" || !(policy as { id: string }).id ||
+        !(policy as { name: string }).name.trim()) {
+      throw new Error(`Malformed UniFi ${label} record`);
+    }
+    const typed = policy as UnifiPolicy;
+    if (ids.has(typed.id)) throw new Error(`Repeated UniFi policy ${typed.id} in ${label}`);
+    ids.add(typed.id);
+    return typed;
+  });
+}
+
+function assertUnifiSuccess(result: unknown, label: string): void {
+  const code = result && typeof result === "object" ? (result as { code?: unknown }).code : undefined;
+  if (typeof code === "string" && code !== "SUCCESS") {
+    throw new Error(`UniFi ${label} returned non-success code ${code}`);
+  }
+}
+
+function inventoryTotal(result: unknown): number | null {
+  if (!result || typeof result !== "object") return null;
+  const object = result as {
+    total?: unknown; total_count?: unknown; pagination?: { total?: unknown }; meta?: { total?: unknown };
+  };
+  const value = object.total ?? object.total_count ?? object.pagination?.total ?? object.meta?.total;
+  if (value === undefined) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error("Malformed UniFi user inventory total");
+  }
+  return value;
+}
 
 async function fetchAllUsersForSite(
   siteSlug: string,
@@ -353,14 +435,18 @@ export interface UnifiAccessEvent {
 export interface UnifiSiteClient {
   slug: string;
   listUsers(): Promise<UnifiUser[]>;
+  /** Strict full inventory for read-only verification. Never returns a partial list. */
+  listUsersStrict(onPage?: (inventoryCount: number, page: number) => void | Promise<void>): Promise<UnifiUser[]>;
   listUserGroups(): Promise<UnifiUserGroup[]>;
   getGroupMembers(groupId: string): Promise<UnifiUser[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
   getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]>;
+  getUserAccessPoliciesStrict(unifiUserId: string): Promise<UnifiPolicy[]>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
+  fetchPoliciesStrict(): Promise<UnifiPolicy[]>;
   createPolicy(name: string, description?: string): Promise<UnifiPolicy>;
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
@@ -451,6 +537,13 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       return result.data ?? [];
     },
 
+    async listUsersStrict(onPage?: (inventoryCount: number, page: number) => void | Promise<void>): Promise<UnifiUser[]> {
+      return fetchStrictUserInventory(
+        (page, pageSize) => req<unknown>("GET", `${ACCESS_API}/users?page_size=${pageSize}&page_num=${page}`),
+        onPage,
+      );
+    },
+
     async listUserGroups(): Promise<UnifiUserGroup[]> {
       try {
         // Note: UniFi Developer API uses underscores: user_groups (not user-groups)
@@ -481,6 +574,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         `${ACCESS_API}/users/${unifiUserId}/access_policies`,
       );
       return result.data ?? [];
+    },
+
+    async getUserAccessPoliciesStrict(unifiUserId: string): Promise<UnifiPolicy[]> {
+      const result = await req<unknown>("GET", `${ACCESS_API}/users/${unifiUserId}/access_policies`);
+      return strictPolicies(result, `user ${unifiUserId} policy assignment`);
     },
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
@@ -576,6 +674,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async fetchPolicies(): Promise<UnifiPolicy[]> {
       const result = await req<{ data: UnifiPolicy[] }>("GET", `${ACCESS_API}/access_policies`);
       return result.data ?? [];
+    },
+
+    async fetchPoliciesStrict(): Promise<UnifiPolicy[]> {
+      const result = await req<unknown>("GET", `${ACCESS_API}/access_policies`);
+      return strictPolicies(result, "access-policy inventory");
     },
 
     async createPolicy(name: string, description?: string): Promise<UnifiPolicy> {

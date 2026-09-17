@@ -46,6 +46,8 @@ import {
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { ConsoleVerificationPanel } from "@/components/console-verification";
+import { useMemo } from "react";
 import type { GetSyncStatusQueryResult, GetEventPullStatusQueryResult } from "@workspace/api-client-react";
 
 type SiteSyncStatus = NonNullable<GetSyncStatusQueryResult>["sites"][number];
@@ -307,10 +309,13 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+          <div className="col-span-2 text-[10px] text-muted-foreground text-center font-medium uppercase tracking-wider mb-1">
+            Recorded Sync Push History
+          </div>
           <div className="text-center">
             <div className="text-lg font-bold text-green-600 dark:text-green-500">{site.synced}</div>
-            <div className="text-xs text-muted-foreground">Synced</div>
+            <div className="text-xs text-muted-foreground">Pushed</div>
           </div>
           <div className="text-center">
             <div className="text-lg font-bold text-destructive">{site.error}</div>
@@ -322,14 +327,14 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           </div>
           <div className="text-center">
             <div className="text-lg font-bold text-muted-foreground">{site.notSynced}</div>
-            <div className="text-xs text-muted-foreground">Not synced</div>
+            <div className="text-xs text-muted-foreground">Not Pushed</div>
           </div>
         </div>
 
         {total > 0 && (
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Sync progress</span>
+              <span>Push progress</span>
               <span>{syncPct}%</span>
             </div>
             <Progress value={syncPct} className="h-1.5" />
@@ -337,9 +342,9 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
         )}
 
         {site.lastSyncAt && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-2">
             <Clock className="w-3 h-3" />
-            <span>Last synced {new Date(site.lastSyncAt).toLocaleString()}</span>
+            <span>Last recorded sync attempt: {new Date(site.lastSyncAt).toLocaleString()}</span>
           </div>
         )}
       </CardContent>
@@ -1302,7 +1307,7 @@ export default function SyncCenter() {
 
   return (
     <Layout>
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="space-y-6 w-full min-w-0 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
           <div>
@@ -1311,8 +1316,8 @@ export default function SyncCenter() {
               Push resident data to all UniFi Access consoles simultaneously
             </p>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col items-start sm:items-end gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
               {isStatusLoading ? (
                 <Skeleton className="h-6 w-32" />
               ) : status?.unifiConnected ? (
@@ -1719,10 +1724,15 @@ export default function SyncCenter() {
           </CardContent>
         </Card>
 
+        {/* Live Console Verification Panel */}
+        <ConsoleVerificationPanel jobActive={jobActive} />
+
+        <div className="my-8 border-t border-border" />
+
         {/* Site Health Panel */}
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Controller Health
+            Controller Health (Sync Push History)
           </h2>
           {isSitesLoading || isStatusLoading ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

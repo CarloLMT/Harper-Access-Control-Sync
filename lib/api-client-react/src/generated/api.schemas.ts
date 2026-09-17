@@ -741,6 +741,90 @@ export interface SyncStatus {
   sites: SiteSyncStatus[];
 }
 
+export interface ConsoleVerificationCounts {
+  verified: number;
+  missing: number;
+  policyMismatch: number;
+  identityUnmatched: number;
+  pendingChanges: number;
+  unknown: number;
+}
+
+export type ConsoleVerificationRunStatus =
+  (typeof ConsoleVerificationRunStatus)[keyof typeof ConsoleVerificationRunStatus];
+
+export const ConsoleVerificationRunStatus = {
+  running: "running",
+  completed: "completed",
+  incomplete: "incomplete",
+  failed: "failed",
+  interrupted: "interrupted",
+} as const;
+
+export interface ConsoleVerificationRun {
+  id: string;
+  siteId: number;
+  status: ConsoleVerificationRunStatus;
+  phase: string;
+  startedAt: string;
+  /** @nullable */
+  finishedAt: string | null;
+  /** @nullable */
+  lastVerifiedAt: string | null;
+  eligibleTotal: number;
+  excludedTotal: number;
+  processed: number;
+  inventoryCount: number;
+  inventoryComplete: boolean;
+  counts: ConsoleVerificationCounts;
+  /** @nullable */
+  error: string | null;
+}
+
+export type ConsoleVerificationResidentStatus =
+  (typeof ConsoleVerificationResidentStatus)[keyof typeof ConsoleVerificationResidentStatus];
+
+export const ConsoleVerificationResidentStatus = {
+  verified: "verified",
+  missing: "missing",
+  policy_mismatch: "policy_mismatch",
+  identity_unmatched: "identity_unmatched",
+  pending_changes: "pending_changes",
+  unknown: "unknown",
+} as const;
+
+export interface ConsoleVerificationResident {
+  residentId: number;
+  residentName: string;
+  status: ConsoleVerificationResidentStatus;
+  detail: string;
+  /** @nullable */
+  checkedAt: string | null;
+}
+
+export interface ConsoleVerificationSite {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  /** @nullable */
+  latestRun: ConsoleVerificationRun | null;
+  /** @nullable */
+  lastCompleteRun: ConsoleVerificationRun | null;
+  stale: boolean;
+}
+
+export interface ConsoleVerificationSummary {
+  sites: ConsoleVerificationSite[];
+  /** @nullable */
+  activeScanId: string | null;
+}
+
+export interface ConsoleVerificationResults {
+  /** @nullable */
+  run: ConsoleVerificationRun | null;
+  results: ConsoleVerificationResident[];
+}
+
 export interface UnifiPolicy {
   id: string;
   name: string;
@@ -1452,6 +1536,13 @@ export type ListAccessPoliciesParams = {
    * Comma-separated site slugs. When set, only return policies assigned to residents whose complete synced-site set is within the given slugs.
    */
   syncedSite?: string;
+};
+
+export type GetConsoleVerificationResultsParams = {
+  /**
+   * Optional verification run ID. Omit to retrieve the last complete snapshot.
+   */
+  runId?: string;
 };
 
 export type SyncAllResidentsParams = {

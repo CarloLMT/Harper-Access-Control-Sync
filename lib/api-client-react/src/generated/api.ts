@@ -33,6 +33,9 @@ import type {
   BulkRemovePoliciesBody,
   BulkRemovePoliciesResult,
   BulkSyncResult,
+  ConsoleVerificationResults,
+  ConsoleVerificationRun,
+  ConsoleVerificationSummary,
   CreateAccessPolicyBody,
   CreateCredentialBody,
   CreateGroupBody,
@@ -50,6 +53,7 @@ import type {
   GateActivityReport,
   GetAnomalyReportParams,
   GetAuditLogParams,
+  GetConsoleVerificationResultsParams,
   GetCredentialBreakdownReportParams,
   GetGateActivityReportParams,
   GetPeakUsageReportParams,
@@ -4851,6 +4855,296 @@ export const useRemoveResidentFromGroup = <
 > => {
   return useMutation(getRemoveResidentFromGroupMutationOptions(options));
 };
+
+/**
+ * @summary Get persistent read-only live UniFi console verification snapshots
+ */
+export const getGetConsoleVerificationUrl = () => {
+  return `/api/sync/verification`;
+};
+
+export const getConsoleVerification = async (
+  options?: RequestInit,
+): Promise<ConsoleVerificationSummary> => {
+  return customFetch<ConsoleVerificationSummary>(
+    getGetConsoleVerificationUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetConsoleVerificationQueryKey = () => {
+  return [`/api/sync/verification`] as const;
+};
+
+export const getGetConsoleVerificationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getConsoleVerification>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleVerification>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetConsoleVerificationQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getConsoleVerification>>
+  > = ({ signal }) => getConsoleVerification({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleVerification>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetConsoleVerificationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getConsoleVerification>>
+>;
+export type GetConsoleVerificationQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get persistent read-only live UniFi console verification snapshots
+ */
+
+export function useGetConsoleVerification<
+  TData = Awaited<ReturnType<typeof getConsoleVerification>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleVerification>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetConsoleVerificationQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Start a read-only live UniFi console verification for one site
+ */
+export const getStartConsoleVerificationUrl = (siteId: number) => {
+  return `/api/sync/verification/${siteId}`;
+};
+
+export const startConsoleVerification = async (
+  siteId: number,
+  options?: RequestInit,
+): Promise<ConsoleVerificationRun> => {
+  return customFetch<ConsoleVerificationRun>(
+    getStartConsoleVerificationUrl(siteId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getStartConsoleVerificationMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startConsoleVerification>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startConsoleVerification>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  const mutationKey = ["startConsoleVerification"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startConsoleVerification>>,
+    { siteId: number }
+  > = (props) => {
+    const { siteId } = props ?? {};
+
+    return startConsoleVerification(siteId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartConsoleVerificationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startConsoleVerification>>
+>;
+
+export type StartConsoleVerificationMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Start a read-only live UniFi console verification for one site
+ */
+export const useStartConsoleVerification = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startConsoleVerification>>,
+    TError,
+    { siteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startConsoleVerification>>,
+  TError,
+  { siteId: number },
+  TContext
+> => {
+  return useMutation(getStartConsoleVerificationMutationOptions(options));
+};
+
+/**
+ * @summary Get results from the latest complete or selected console verification run
+ */
+export const getGetConsoleVerificationResultsUrl = (
+  siteId: number,
+  params?: GetConsoleVerificationResultsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/sync/verification/${siteId}?${stringifiedParams}`
+    : `/api/sync/verification/${siteId}`;
+};
+
+export const getConsoleVerificationResults = async (
+  siteId: number,
+  params?: GetConsoleVerificationResultsParams,
+  options?: RequestInit,
+): Promise<ConsoleVerificationResults> => {
+  return customFetch<ConsoleVerificationResults>(
+    getGetConsoleVerificationResultsUrl(siteId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetConsoleVerificationResultsQueryKey = (
+  siteId: number,
+  params?: GetConsoleVerificationResultsParams,
+) => {
+  return [
+    `/api/sync/verification/${siteId}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetConsoleVerificationResultsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getConsoleVerificationResults>>,
+  TError = ErrorType<unknown>,
+>(
+  siteId: number,
+  params?: GetConsoleVerificationResultsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getConsoleVerificationResults>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetConsoleVerificationResultsQueryKey(siteId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getConsoleVerificationResults>>
+  > = ({ signal }) =>
+    getConsoleVerificationResults(siteId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!siteId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleVerificationResults>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetConsoleVerificationResultsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getConsoleVerificationResults>>
+>;
+export type GetConsoleVerificationResultsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get results from the latest complete or selected console verification run
+ */
+
+export function useGetConsoleVerificationResults<
+  TData = Awaited<ReturnType<typeof getConsoleVerificationResults>>,
+  TError = ErrorType<unknown>,
+>(
+  siteId: number,
+  params?: GetConsoleVerificationResultsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getConsoleVerificationResults>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetConsoleVerificationResultsQueryOptions(
+    siteId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary List persistent resident sync batches

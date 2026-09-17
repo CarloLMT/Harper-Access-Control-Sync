@@ -100,7 +100,7 @@ export function Layout({ children }: LayoutProps) {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 min-w-0 flex flex-col">
         <div className="h-14 border-b bg-card flex items-center px-6 md:px-8 shadow-sm justify-between">
           <div className="font-medium md:hidden text-sm">Harpers Preserve HOA</div>
           <div className="hidden md:block" />

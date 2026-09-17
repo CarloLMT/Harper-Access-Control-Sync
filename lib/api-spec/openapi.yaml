@@ -1432,6 +1432,67 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   # ─── Sync ────────────────────────────────────────────────────────────────────
+  /sync/verification:
+    get:
+      operationId: getConsoleVerification
+      tags: [sync]
+      summary: Get persistent read-only live UniFi console verification snapshots
+      responses:
+        "200":
+          description: Per-active-site latest attempt and last complete console snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsoleVerificationSummary"
+
+  /sync/verification/{siteId}:
+    parameters:
+      - name: siteId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: startConsoleVerification
+      tags: [sync]
+      summary: Start a read-only live UniFi console verification for one site
+      responses:
+        "202":
+          description: Verification scan accepted and running in the background
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsoleVerificationRun"
+        "404":
+          description: Active site not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A console verification or bulk sync is already running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: getConsoleVerificationResults
+      tags: [sync]
+      summary: Get results from the latest complete or selected console verification run
+      parameters:
+        - name: runId
+          in: query
+          schema:
+            type: string
+          description: Optional verification run ID. Omit to retrieve the last complete snapshot.
+      responses:
+        "200":
+          description: Verification run and per-resident snapshot results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsoleVerificationResults"
+
   /sync/batches:
     get:
       operationId: listSyncBatches
@@ -3532,6 +3593,88 @@ components:
         - notSynced
         - unifiConnected
         - sites
+
+    ConsoleVerificationCounts:
+      type: object
+      properties:
+        verified: { type: integer }
+        missing: { type: integer }
+        policyMismatch: { type: integer }
+        identityUnmatched: { type: integer }
+        pendingChanges: { type: integer }
+        unknown: { type: integer }
+      required: [verified, missing, policyMismatch, identityUnmatched, pendingChanges, unknown]
+
+    ConsoleVerificationRun:
+      type: object
+      properties:
+        id: { type: string }
+        siteId: { type: integer }
+        status:
+          type: string
+          enum: [running, completed, incomplete, failed, interrupted]
+        phase: { type: string }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: ["string", "null"], format: date-time }
+        lastVerifiedAt: { type: ["string", "null"], format: date-time }
+        eligibleTotal: { type: integer }
+        excludedTotal: { type: integer }
+        processed: { type: integer }
+        inventoryCount: { type: integer }
+        inventoryComplete: { type: boolean }
+        counts:
+          $ref: "#/components/schemas/ConsoleVerificationCounts"
+        error: { type: ["string", "null"] }
+      required: [id, siteId, status, phase, startedAt, finishedAt, lastVerifiedAt, eligibleTotal, excludedTotal, processed, inventoryCount, inventoryComplete, counts, error]
+
+    ConsoleVerificationResident:
+      type: object
+      properties:
+        residentId: { type: integer }
+        residentName: { type: string }
+        status:
+          type: string
+          enum: [verified, missing, policy_mismatch, identity_unmatched, pending_changes, unknown]
+        detail: { type: string }
+        checkedAt: { type: ["string", "null"], format: date-time }
+      required: [residentId, residentName, status, detail, checkedAt]
+
+    ConsoleVerificationSite:
+      type: object
+      properties:
+        siteId: { type: integer }
+        siteName: { type: string }
+        siteSlug: { type: string }
+        latestRun:
+          type: ["object", "null"]
+          $ref: "#/components/schemas/ConsoleVerificationRun"
+        lastCompleteRun:
+          type: ["object", "null"]
+          $ref: "#/components/schemas/ConsoleVerificationRun"
+        stale: { type: boolean }
+      required: [siteId, siteName, siteSlug, latestRun, lastCompleteRun, stale]
+
+    ConsoleVerificationSummary:
+      type: object
+      properties:
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsoleVerificationSite"
+        activeScanId: { type: ["string", "null"] }
+      required: [sites, activeScanId]
+
+    ConsoleVerificationResults:
+      type: object
+      properties:
+        run:
+          type: ["object", "null"]
+          $ref: "#/components/schemas/ConsoleVerificationRun"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsoleVerificationResident"
+      required: [run, results]
 
     UnifiPolicy:
       type: object

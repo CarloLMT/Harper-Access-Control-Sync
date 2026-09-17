@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, lt, asc } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, gt, lt, asc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import {
   db,
@@ -12,10 +12,25 @@ import {
   residentAccessPoliciesTable,
   syncBatchesTable,
   syncBatchMembersTable,
+  consoleVerificationRunsTable,
 } from "@workspace/db";
 import { createSiteClient, siteRequest } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logger } from "../lib/logger";
+import {
+  hasActiveConsoleVerification,
+  isConsoleVerificationStale,
+  latestRunForSite,
+  resultsForRun,
+  startConsoleVerificationRun,
+} from "../lib/console-verification";
+import {
+  GetConsoleVerificationResponse,
+  GetConsoleVerificationResultsParams,
+  GetConsoleVerificationResultsQueryParams,
+  GetConsoleVerificationResultsResponse,
+  StartConsoleVerificationParams,
+} from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
@@ -122,9 +137,29 @@ router.get("/sync/batches", async (_req, res): Promise<void> => {
 // ─── GET /sync/status — global + per-site counts ─────────────────────────────
 
 router.get("/sync/status", async (_req, res): Promise<void> => {
+  // Historical sync timestamps remain historical; these counts intentionally
+  // exclude archived/new-registration and expired or unapproved tenant records.
+  const syncEligible = and(
+    isNull(residentsTable.archivedAt),
+    ne(residentsTable.selfRegistered, true),
+    or(
+      isNull(residentsTable.residentType),
+      ne(residentsTable.residentType, "tenant"),
+      and(
+        isNotNull(residentsTable.leaseExpiresAt),
+        gt(residentsTable.leaseExpiresAt, new Date()),
+        sql`exists (
+          select 1 from tenant_registrations tr
+          where tr.resident_id = ${residentsTable.id}
+            and tr.is_latest = true and tr.status = 'approved'
+        )`,
+      ),
+    ),
+  );
   const allResidents = await db
     .select({ id: residentsTable.id, syncStatus: residentsTable.syncStatus, syncedAt: residentsTable.syncedAt })
-    .from(residentsTable);
+    .from(residentsTable)
+    .where(syncEligible);
 
   const totalResidents = allResidents.length;
   const globalCounts = { synced: 0, pending: 0, error: 0, notSynced: 0 };
@@ -156,7 +191,10 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
           syncedAt: residentUnifiAccountsTable.syncedAt,
         })
         .from(residentUnifiAccountsTable)
-        .where(eq(residentUnifiAccountsTable.siteId, site.id));
+        .where(and(
+          eq(residentUnifiAccountsTable.siteId, site.id),
+          ...(allResidents.length ? [inArray(residentUnifiAccountsTable.residentId, allResidents.map((resident) => resident.id))] : [sql`false`]),
+        ));
 
       // Residents with no account row for this site are not_synced
       const accountedResidentIds = new Set(accounts.map((a) => a.residentId));
@@ -198,6 +236,70 @@ router.get("/sync/status", async (_req, res): Promise<void> => {
     lastSyncAt,
     sites: siteStatuses,
   });
+});
+
+// ─── Persistent, read-only live console verification ──────────────────────────
+// This is intentionally distinct from historical sync status: it does no imports,
+// creates, updates, or policy assignment calls against UniFi.
+router.get("/sync/verification", async (_req, res): Promise<void> => {
+  const sites = await db.select().from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true)).orderBy(unifiSitesTable.name);
+  const active = await hasActiveConsoleVerification();
+  const latest = await Promise.all(sites.map(async (site) => {
+    const [latestRun, lastCompleteRun] = await Promise.all([
+      latestRunForSite(site.id),
+      latestRunForSite(site.id, true),
+    ]);
+    return {
+      siteId: site.id, siteName: site.name, siteSlug: site.slug, latestRun, lastCompleteRun,
+      stale: await isConsoleVerificationStale(site.id, lastCompleteRun),
+    };
+  }));
+  const activeRun = active
+    ? await db.select({ id: consoleVerificationRunsTable.id }).from(consoleVerificationRunsTable)
+      .where(eq(consoleVerificationRunsTable.status, "running")).limit(1)
+    : [];
+  res.json(GetConsoleVerificationResponse.parse({ sites: latest, activeScanId: activeRun[0]?.id ?? null }));
+});
+
+router.post("/sync/verification/:siteId", async (req, res): Promise<void> => {
+  const parsed = StartConsoleVerificationParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const [site] = await db.select({ id: unifiSitesTable.id }).from(unifiSitesTable)
+    .where(and(eq(unifiSitesTable.id, parsed.data.siteId), eq(unifiSitesTable.isActive, true)));
+  if (!site) {
+    res.status(404).json({ error: "Active UniFi site not found" });
+    return;
+  }
+  if (activeJob?.running) {
+    res.status(409).json({ error: "A bulk sync is running; console verification cannot run concurrently" });
+    return;
+  }
+  const run = await startConsoleVerificationRun(site.id);
+  if (!run) {
+    res.status(409).json({ error: "A console verification scan is already running" });
+    return;
+  }
+  req.log.info({ siteId: site.id, runId: run.id }, "Read-only console verification started");
+  res.status(202).json(run);
+});
+
+router.get("/sync/verification/:siteId", async (req, res): Promise<void> => {
+  const params = GetConsoleVerificationResultsParams.safeParse(req.params);
+  const query = GetConsoleVerificationResultsQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  if (!query.success) {
+    res.status(400).json({ error: query.error.message });
+    return;
+  }
+  const result = await resultsForRun(params.data.siteId, query.data.runId);
+  res.json(GetConsoleVerificationResultsResponse.parse(result));
 });
 
 // This identifier preserves the completed plate-correction sync as a stable,
@@ -787,6 +889,10 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   // Reject if a job is already in progress
   if (activeJob?.running) {
     res.status(409).json({ error: "A bulk sync is already running", job: activeJob });
+    return;
+  }
+  if (await hasActiveConsoleVerification()) {
+    res.status(409).json({ error: "A read-only console verification scan is running; wait for it before bulk sync" });
     return;
   }
 

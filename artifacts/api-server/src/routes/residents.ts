@@ -55,6 +55,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     select count(*)::int from resident_unifi_accounts
     where resident_unifi_accounts.resident_id = ${residentsTable.id}
       and resident_unifi_accounts.sync_status = 'synced'
+      and exists (select 1 from unifi_sites where unifi_sites.id = resident_unifi_accounts.site_id and unifi_sites.is_active = true)
   )`.as("synced_site_count");
 
   const syncedSiteNames = sql<string[]>`(
@@ -63,6 +64,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     inner join unifi_sites us on us.id = rua.site_id
     where rua.resident_id = residents.id
       and rua.sync_status = 'synced'
+      and us.is_active = true
   )`.as("synced_site_names");
 
   const erroredSiteNames = sql<string[]>`(
@@ -71,6 +73,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     inner join unifi_sites us on us.id = rua.site_id
     where rua.resident_id = residents.id
       and rua.sync_status = 'error'
+      and us.is_active = true
   )`.as("errored_site_names");
 
   const syncBatchId = sql<string | null>`(
