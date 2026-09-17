@@ -1493,6 +1493,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConsoleVerificationResults"
 
+  /sync/east-gate-catch-up:
+    get:
+      operationId: getEastGateCatchUp
+      tags: [sync]
+      summary: Current West-synced residents with incomplete East Gate sync
+      responses:
+        "200":
+          description: Live recorded statuses and approval eligibility, not a console inventory scan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EastGateCatchUp"
+
   /sync/batches:
     get:
       operationId: listSyncBatches
@@ -1514,6 +1527,12 @@ paths:
       tags: [sync]
       summary: Bulk sync all pending/errored residents to UniFi Access
       parameters:
+        - in: query
+          name: catchUp
+          schema:
+            type: string
+            enum: ["true", "false"]
+          description: When true, requires 1–5 explicitly selected eligible West-synced/East-incomplete residents and East Gate as the only destination. Rechecks eligibility before sending and stops this job after its first failure.
         - in: query
           name: force
           schema:
@@ -2502,6 +2521,31 @@ paths:
 
 components:
   schemas:
+    EastGateCatchUp:
+      type: object
+      required: [checkedAt, readyCount, blockedCount, sitesAvailable, rows]
+      properties:
+        checkedAt: { type: string, format: date-time }
+        readyCount: { type: integer }
+        blockedCount: { type: integer }
+        sitesAvailable: { type: boolean }
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/EastGateCatchUpResident"
+    EastGateCatchUpResident:
+      type: object
+      required: [id, firstName, lastName, address, eastStatus, eastError, batchId, eligible, blockedReason]
+      properties:
+        id: { type: integer }
+        firstName: { type: string }
+        lastName: { type: string }
+        address: { type: ["string", "null"] }
+        eastStatus: { type: string }
+        eastError: { type: ["string", "null"] }
+        batchId: { type: ["string", "null"] }
+        eligible: { type: boolean }
+        blockedReason: { type: ["string", "null"] }
     HealthStatus:
       type: object
       properties:

@@ -48,6 +48,7 @@ import type {
   CredentialBreakdownReport,
   DashboardStats,
   DedupPoliciesResult,
+  EastGateCatchUp,
   ErrorResponse,
   ExportAuditLogParams,
   GateActivityReport,
@@ -5138,6 +5139,81 @@ export function useGetConsoleVerificationResults<
     params,
     options,
   );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Current West-synced residents with incomplete East Gate sync
+ */
+export const getGetEastGateCatchUpUrl = () => {
+  return `/api/sync/east-gate-catch-up`;
+};
+
+export const getEastGateCatchUp = async (
+  options?: RequestInit,
+): Promise<EastGateCatchUp> => {
+  return customFetch<EastGateCatchUp>(getGetEastGateCatchUpUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetEastGateCatchUpQueryKey = () => {
+  return [`/api/sync/east-gate-catch-up`] as const;
+};
+
+export const getGetEastGateCatchUpQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEastGateCatchUp>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getEastGateCatchUp>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetEastGateCatchUpQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getEastGateCatchUp>>
+  > = ({ signal }) => getEastGateCatchUp({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEastGateCatchUp>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetEastGateCatchUpQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getEastGateCatchUp>>
+>;
+export type GetEastGateCatchUpQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Current West-synced residents with incomplete East Gate sync
+ */
+
+export function useGetEastGateCatchUp<
+  TData = Awaited<ReturnType<typeof getEastGateCatchUp>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getEastGateCatchUp>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetEastGateCatchUpQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

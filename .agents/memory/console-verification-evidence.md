@@ -20,3 +20,15 @@ Attribute repair failures using the live job and current authenticated site-acce
 **Why:** During a selected repair, a historical timeout on one selected resident was initially confused with the live job's omitted-plate-list failure on another. Selected IDs do not establish execution order, and recorded errors can predate the current attempt.
 
 **How to apply:** Establish actual attempt membership and current outcomes before diagnosing a batch. Keep original audit counts separate from post-repair counts, and never equate a stopped batch with all selected residents having been attempted.
+
+Discrepancy catch-up is now staff-operated: do not resume agent-run production repair batches merely because a fix has been published.
+
+**Why:** After the audit and pilot, the user explicitly requested a separate page and said they would perform the sync themselves.
+
+**How to apply:** Provide live discrepancy lists and manual, confirmed, site-targeted controls. Do not start production syncs for testing or continue the earlier scripted repair authorization without a new explicit request.
+
+Treat development sync controls as capable of affecting real consoles, not as a safe test sandbox.
+
+**Why:** This workspace has usable console credentials in development. Type checks alone also missed selection/progress lifecycle problems in the manual sync UI; a browser test must exercise those controls without granting real access.
+
+**How to apply:** Intercept all API traffic in browser interaction tests with synthetic resident/job responses; test backend eligibility and destination guards separately with mocks. Cover zero-selection controls, other-site jobs, stopped/partial progress, and uncertain POST outcomes. Never submit a real sync just to prove the button works.

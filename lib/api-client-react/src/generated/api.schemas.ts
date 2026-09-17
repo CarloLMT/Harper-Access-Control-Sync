@@ -5,6 +5,30 @@
  * Resident Access Management System API for UniFi Access integration
  * OpenAPI spec version: 0.1.0
  */
+export interface EastGateCatchUpResident {
+  id: number;
+  firstName: string;
+  lastName: string;
+  /** @nullable */
+  address: string | null;
+  eastStatus: string;
+  /** @nullable */
+  eastError: string | null;
+  /** @nullable */
+  batchId: string | null;
+  eligible: boolean;
+  /** @nullable */
+  blockedReason: string | null;
+}
+
+export interface EastGateCatchUp {
+  checkedAt: string;
+  readyCount: number;
+  blockedCount: number;
+  sitesAvailable: boolean;
+  rows: EastGateCatchUpResident[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -1547,6 +1571,10 @@ export type GetConsoleVerificationResultsParams = {
 
 export type SyncAllResidentsParams = {
   /**
+   * When true, requires 1–5 explicitly selected eligible West-synced/East-incomplete residents and East Gate as the only destination. Rechecks eligibility before sending and stops this job after its first failure.
+   */
+  catchUp?: SyncAllResidentsCatchUp;
+  /**
  * When true, re-syncs ALL residents regardless of current sync status. Use this to recover from a situation where residents show "Synced" in the app but were never actually pushed to UniFi (e.g. after a fresh production deployment).
 
  */
@@ -1557,6 +1585,14 @@ export type SyncAllResidentsParams = {
  */
   siteSlug?: string[];
 };
+
+export type SyncAllResidentsCatchUp =
+  (typeof SyncAllResidentsCatchUp)[keyof typeof SyncAllResidentsCatchUp];
+
+export const SyncAllResidentsCatchUp = {
+  true: "true",
+  false: "false",
+} as const;
 
 export type TriggerLdapRefresh200 = {
   ok: boolean;

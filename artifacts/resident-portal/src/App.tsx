@@ -13,6 +13,7 @@ import NewResident from "@/pages/residents/new";
 import ResidentDetail from "@/pages/residents/[id]";
 import AccessPolicies from "@/pages/access-policies";
 import SyncCenter from "@/pages/sync";
+import EastGateCatchUp from "@/pages/east-gate-catch-up";
 import Reports from "@/pages/reports";
 import BoardReport from "@/pages/reports/board";
 import BridgeSetup from "@/pages/bridge-setup";
@@ -100,6 +101,9 @@ function Router() {
       </Route>
       <Route path="/sync">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <SyncCenter />}
+      </Route>
+      <Route path="/east-gate-catch-up">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <EastGateCatchUp />}
       </Route>
       <Route path="/reports">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <Reports />}

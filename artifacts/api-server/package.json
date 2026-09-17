@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:console-verification": "esbuild src/lib/console-verification.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/console-verification.unit.test.cjs && NODE_ENV=production node --test /tmp/console-verification.unit.test.cjs",
     "test:sync-progress": "esbuild src/lib/sync-progress.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/sync-progress.unit.test.cjs && NODE_ENV=production node --test /tmp/sync-progress.unit.test.cjs",
+    "test:east-gate-catch-up": "esbuild src/lib/east-gate-catch-up.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/east-gate-catch-up.unit.test.cjs && NODE_ENV=production node --test /tmp/east-gate-catch-up.unit.test.cjs",
     "test:credential-sync": "esbuild src/lib/unifi-license-plates.unit.test.ts src/lib/sync-operation-result.unit.test.ts src/lib/unifi-credential-guards.unit.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/resident-credential-sync-tests && NODE_ENV=production node --test /tmp/resident-credential-sync-tests/*.js"
   },
   "dependencies": {

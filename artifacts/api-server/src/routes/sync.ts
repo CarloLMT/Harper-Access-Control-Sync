@@ -30,6 +30,13 @@ import {
   startConsoleVerificationRun,
 } from "../lib/console-verification";
 import {
+  EAST_GATE_SLUG,
+  ExclusiveStartGuard,
+  getEastGateCatchUpStatus,
+  recordCatchUpRecheckSkip,
+  validateEastGateCatchUpSelection,
+} from "../lib/east-gate-catch-up";
+import {
   GetConsoleVerificationResponse,
   GetConsoleVerificationResultsParams,
   GetConsoleVerificationResultsQueryParams,
@@ -58,9 +65,11 @@ export interface BulkSyncJob {
   finishedAt?: string;
   batchId?: string;
   lastError?: string;
+  catchUp?: boolean;
 }
 
 let activeJob: BulkSyncJob | null = null;
+const startGuard = new ExclusiveStartGuard();
 
 type ResidentRow = typeof residentsTable.$inferSelect;
 
@@ -93,6 +102,19 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
           outcome: { siteId: number; success: boolean; message: string };
         }) => progress?.complete(residentId, outcome),
       };
+
+      if (job.catchUp) {
+        const current = await getEastGateCatchUpStatus([resident.id]);
+        const currentRow = current.rows.find((row) => row.id === resident.id);
+        if (!current.sitesAvailable || !currentRow?.eligible) {
+          const reason = !current.sitesAvailable
+            ? "East Gate or West Gate is no longer active"
+            : currentRow?.blockedReason ?? "Resident no longer differs between West Gate and East Gate";
+          for (const site of job.sites) progress?.skip(resident.id, site.siteId, reason);
+          recordCatchUpRecheckSkip(job, reason);
+          continue;
+        }
+      }
 
       let result: Awaited<ReturnType<typeof syncResidentFull>> | null = null;
       let thrownMessage: string | null = null;
@@ -128,6 +150,11 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
       job.completed++;
       if (succeeded) job.succeeded++;
       else job.failed++;
+
+      if (job.catchUp && !succeeded) {
+        job.stopRequested = true;
+        job.lastError = thrownMessage ?? result?.message ?? "East Gate catch-up failed";
+      }
 
       const isLastResident = i === residents.length - 1;
       if (!isLastResident && !job.stopRequested) {
@@ -747,6 +774,11 @@ router.get("/sync/plate-spacing-correction", async (_req, res): Promise<void> =>
   res.json(await getPlateCorrectionStatus("Normalized license plate formatting:%"));
 });
 
+router.get("/sync/east-gate-catch-up", async (_req, res): Promise<void> => {
+  const { eastSiteId: _eastSiteId, ...status } = await getEastGateCatchUpStatus();
+  res.json(status);
+});
+
 // ─── GET /sync/residents/progress — poll live job state ──────────────────────
 
 router.get("/sync/residents/progress", (_req, res): void => {
@@ -771,6 +803,11 @@ router.delete("/sync/residents", async (req, res): Promise<void> => {
     res.status(404).json({ error: "No sync job is currently running" });
     return;
   }
+  const requestedJobId = req.query["jobId"];
+  if (requestedJobId !== undefined && (typeof requestedJobId !== "string" || requestedJobId !== activeJob.id)) {
+    res.status(409).json({ error: "The requested sync job is no longer the active job", job: activeJob });
+    return;
+  }
   // Do not clear running until the in-flight resident has returned. This keeps
   // the overlap guard effective and lets the observer account for every
   // console call already in progress.
@@ -792,6 +829,15 @@ router.delete("/sync/residents", async (req, res): Promise<void> => {
 
 router.post("/sync/residents", async (req, res): Promise<void> => {
   const force = req.query["force"] === "true" || req.query["force"] === "1";
+  const catchUp = req.query["catchUp"] === "true";
+  if (
+    req.query["catchUp"] !== undefined &&
+    req.query["catchUp"] !== "true" &&
+    req.query["catchUp"] !== "false"
+  ) {
+    res.status(400).json({ error: "catchUp must be true or false" });
+    return;
+  }
 
   // Parse optional siteSlug filter — Express parses repeated params as string[]
   const rawSlug = req.query["siteSlug"];
@@ -808,6 +854,29 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       ? rawBodyIds.filter((id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0)
       : null;
 
+  if (catchUp) {
+    const validation = validateEastGateCatchUpSelection(
+      req.body?.residentIds,
+      req.query["force"] !== undefined,
+      slugFilter,
+    );
+    if ("error" in validation) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+  }
+
+  if (activeJob?.running) {
+    res.status(409).json({ error: "A bulk sync is already starting or running", job: activeJob });
+    return;
+  }
+  const releaseStartReservation = startGuard.tryAcquire();
+  if (!releaseStartReservation) {
+    res.status(409).json({ error: "A bulk sync is already starting or running", job: activeJob });
+    return;
+  }
+
+  try {
   const allActiveSites = await db
     .select({ id: unifiSitesTable.id, name: unifiSitesTable.name, slug: unifiSitesTable.slug })
     .from(unifiSitesTable)
@@ -826,6 +895,23 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   }
 
   const activeSiteIds = filteredSites.map((s) => s.id);
+
+  if (catchUp) {
+    const catchUpStatus = await getEastGateCatchUpStatus(residentIdFilter!);
+    if (!catchUpStatus.sitesAvailable) {
+      res.status(409).json({ error: "East Gate and West Gate must both be active" });
+      return;
+    }
+    const rowsById = new Map(catchUpStatus.rows.map((row) => [row.id, row]));
+    const invalidIds = residentIdFilter!.filter((id) => !rowsById.get(id)?.eligible);
+    if (invalidIds.length > 0) {
+      res.status(409).json({
+        error: "Selection is stale or contains residents who are no longer eligible for East Gate catch-up",
+        residentIds: invalidIds,
+      });
+      return;
+    }
+  }
 
   // Build the pool of residents to operate on.
   //
@@ -1042,6 +1128,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       lastError: null,
     })),
     batchId,
+    catchUp,
   };
 
   req.log.info({ jobId, batchId, total: pendingResidents.length, force, slugFilter }, "Bulk sync job started");
@@ -1072,6 +1159,9 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       }
     }
   });
+  } finally {
+    releaseStartReservation();
+  }
 });
 
 // ─── Legacy LDAP/bridge pass-through endpoints (kept for backward compat) ────

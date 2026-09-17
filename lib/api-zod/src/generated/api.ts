@@ -1665,6 +1665,29 @@ export const GetConsoleVerificationResultsResponse = zod.object({
 });
 
 /**
+ * @summary Current West-synced residents with incomplete East Gate sync
+ */
+export const GetEastGateCatchUpResponse = zod.object({
+  checkedAt: zod.coerce.date(),
+  readyCount: zod.number(),
+  blockedCount: zod.number(),
+  sitesAvailable: zod.boolean(),
+  rows: zod.array(
+    zod.object({
+      id: zod.number(),
+      firstName: zod.string(),
+      lastName: zod.string(),
+      address: zod.string().nullable(),
+      eastStatus: zod.string(),
+      eastError: zod.string().nullable(),
+      batchId: zod.string().nullable(),
+      eligible: zod.boolean(),
+      blockedReason: zod.string().nullable(),
+    }),
+  ),
+});
+
+/**
  * @summary List persistent resident sync batches
  */
 export const ListSyncBatchesResponseItem = zod.object({
@@ -1681,6 +1704,12 @@ export const ListSyncBatchesResponse = zod.array(ListSyncBatchesResponseItem);
  * @summary Bulk sync all pending/errored residents to UniFi Access
  */
 export const SyncAllResidentsQueryParams = zod.object({
+  catchUp: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "When true, requires 1–5 explicitly selected eligible West-synced\/East-incomplete residents and East Gate as the only destination. Rechecks eligibility before sending and stops this job after its first failure.",
+    ),
   force: zod.coerce
     .boolean()
     .optional()
