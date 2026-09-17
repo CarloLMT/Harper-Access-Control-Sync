@@ -50,13 +50,24 @@ export async function syncVerifiedLicensePlates(
   if (expected.some((plate) => !plate)) throw new Error("Cannot sync an empty license plate");
   if (expected.length === 0) return;
 
-  const before = readUserPlateInventory(await transport.readUser(), userId);
-  const missing = expected.filter((plate) => !before.active.has(plate));
+  const initial = await transport.readUser();
+  // UniFi can omit license_plates on a valid user before its first plate is
+  // assigned. That is NOT proof of an empty or complete inventory. Permit only
+  // additive attempts for the required plates, then demand strict read-back.
+  // Null/malformed inventories, wrong users, and failed responses still block.
+  const envelope = initial as { code?: unknown; data?: unknown } | null;
+  const initialUser = envelope?.data;
+  const inventoryOmitted = envelope?.code === "SUCCESS"
+    && !!initialUser && typeof initialUser === "object" && !Array.isArray(initialUser)
+    && (initialUser as { id?: unknown }).id === userId
+    && !Object.hasOwn(initialUser, "license_plates");
+  const before = inventoryOmitted ? null : readUserPlateInventory(initial, userId);
+  const missing = before ? expected.filter((plate) => !before.active.has(plate)) : expected;
   if (missing.length === 0) return; // Same-user ownership and active status confirmed.
 
   const failures: string[] = [];
   for (const plate of missing) {
-    if (before.inactive.has(plate)) {
+    if (before?.inactive.has(plate)) {
       failures.push(`${plate}: credential is inactive on this user; review it in UniFi`);
       continue;
     }

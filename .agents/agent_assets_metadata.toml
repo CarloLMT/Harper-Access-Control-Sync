@@ -112,3 +112,31 @@ mtime_ms = 1789590335981
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/4b565cca-dd4b-4a7a-8ef5-4da2d54bf4e2/8410bca1-f1f6-4e1c-875d-20e5d7648df0"
 storage_version_token = "1789590342088596"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "DFR9biPOIMcPSS31YsMIR"
+uri = "file://reports/east-gate-ready-to-sync.csv"
+type = "table"
+title = "170 residents ready for East Gate sync"
+description = "Names and resident IDs currently marked synced at West Gate but incomplete at East Gate, with existing batch assignments."
+logical_id = "d8230513-a597-4421-9ba8-7cce00ba7117"
+content_hash = "sha256:cf1968e597717958580c5b049bcbaaab159089f32eb10051ba9c23d91008c55b"
+size = 9230
+mtime_ms = 1789678337718
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/d8230513-a597-4421-9ba8-7cce00ba7117/4146fbe4-e348-45c9-8cc4-2380a5a01af1"
+storage_version_token = "1789678349450985"
+content_type = "text/csv"
+
+[[outputs]]
+id = "_7OIIxNEAukbogItyaYDb"
+uri = "file://reports/east-gate-awaiting-approval.csv"
+type = "table"
+title = "761 residents awaiting approval"
+description = "West/East status differences excluded from automatic sync because staff approval is still required."
+logical_id = "dd99323f-8ca6-458d-9ba5-9b77b03c7dba"
+content_hash = "sha256:c24489399e7f65573fc0eb725a275947fb01de9ff4092484ede193693da47e9b"
+size = 46701
+mtime_ms = 1789678337722
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/dd99323f-8ca6-458d-9ba5-9b77b03c7dba/043327f1-f8e2-4744-acd9-7674647a90dc"
+storage_version_token = "1789678349926823"
+content_type = "text/csv"

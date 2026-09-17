@@ -14,3 +14,9 @@ For this product, a request for “accurate sync progress” means progress of t
 **Why:** The user explicitly rejected the added verification panel and its Unknown/Stale states as unrelated to the progress indicator they wanted.
 
 **How to apply:** Derive progress from actual console start/completion outcomes, distinguish successful pushes, failed pushes, and work never attempted, and label stopped jobs honestly. Do not reintroduce a “Verify Now” workflow unless explicitly requested. Do not infer per-console success from the resident's global status across other consoles.
+
+Attribute repair failures using the live job and current authenticated site-access response, not a prior error from a production read replica or the order of submitted resident IDs.
+
+**Why:** During a selected repair, a historical timeout on one selected resident was initially confused with the live job's omitted-plate-list failure on another. Selected IDs do not establish execution order, and recorded errors can predate the current attempt.
+
+**How to apply:** Establish actual attempt membership and current outcomes before diagnosing a batch. Keep original audit counts separate from post-repair counts, and never equate a stopped batch with all selected residents having been attempted.

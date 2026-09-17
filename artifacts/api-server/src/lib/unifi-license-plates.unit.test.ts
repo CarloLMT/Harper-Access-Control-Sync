@@ -84,11 +84,11 @@ test("a rejected plate does not prevent trying another missing plate", async () 
   assert.deepEqual(sent, ["TEST2", "TEST3"]);
 });
 
-test("wrong user, API error, absent inventory, and malformed credentials block writes", async () => {
+test("wrong user, API error, and malformed credentials block writes", async () => {
   for (const response of [
     snapshot([], { id: "other-user" }),
     { ...snapshot([]), code: "CODE_SYSTEM_ERROR" },
-    { code: "SUCCESS", data: { id: userId } },
+    { code: "SUCCESS", data: { id: "other-user" } },
     snapshot([], { license_plates: [{}] }),
     snapshot([], { license_plates: null }),
   ]) {
@@ -98,6 +98,45 @@ test("wrong user, API error, absent inventory, and malformed credentials block w
       pause,
     }), /Cannot verify license plates/);
   }
+});
+
+test("a valid user with an omitted plate list can receive its first plates, then must pass read-back", async () => {
+  const stored: string[] = [];
+  const sent: string[] = [];
+  await syncVerifiedLicensePlates(userId, expected, {
+    readUser: async () => stored.length ? snapshot(stored) : { code: "SUCCESS", data: { id: userId } },
+    assignPlate: async plate => { sent.push(plate); stored.push(plate); return { code: "SUCCESS" }; },
+    pause,
+  });
+  assert.deepEqual(sent, expected);
+  assert.deepEqual(stored, expected);
+});
+
+test("an omitted list is never treated as verified empty or complete", async () => {
+  let reads = 0;
+  const sent: string[] = [];
+  await assert.rejects(syncVerifiedLicensePlates(userId, expected, {
+    readUser: async () => { reads++; return { code: "SUCCESS", data: { id: userId } }; },
+    assignPlate: async plate => { sent.push(plate); return { code: "SUCCESS" }; },
+    pause,
+  }), /unconfirmed, not complete/);
+  assert.equal(reads, 4);
+  assert.deepEqual(sent, expected);
+  assert.throws(() => readUserPlateInventory({ code: "SUCCESS", data: { id: userId } }, userId), /Cannot verify/);
+});
+
+test("an omitted initial list still preserves console extras and requires same-user ownership after duplicates", async () => {
+  let reads = 0;
+  const stored = ["TEST1", "MANUAL"];
+  await syncVerifiedLicensePlates(userId, expected, {
+    readUser: async () => ++reads === 1 ? { code: "SUCCESS", data: { id: userId } } : snapshot(stored),
+    assignPlate: async plate => {
+      if (stored.includes(plate)) return { code: "CODE_CREDS_LICENSE_PLATE_ALREADY_EXIST" };
+      stored.push(plate); return { code: "SUCCESS" };
+    },
+    pause,
+  });
+  assert.deepEqual(stored, ["TEST1", "MANUAL", "TEST2", "TEST3"]);
 });
 
 test("an inactive credential never counts as complete or gets reassigned", async () => {

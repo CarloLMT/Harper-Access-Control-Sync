@@ -14,3 +14,9 @@ Reconciliation must confirm that all locally expected plates are active on the t
 **Why:** Staff make manual console corrections that must not be erased by a retry. Sending an already-assigned plate again can reject a batch without establishing any duplicate ownership problem.
 
 **How to apply:** Add missing credentials without deleting console-only credentials, then verify the full expected set. A rejected/ambiguous response cannot substitute for same-user read-back. A previously green historical result is not retroactively certified by publishing this fix.
+
+A valid, exact-user `SUCCESS` response may omit the plate collection before initial plate assignment. Omission must not certify completeness, but it must not permanently prevent additive first-plate assignment either.
+
+**Why:** A controlled live repair created a resident account, then stopped because UniFi omitted its plate collection. Requiring an explicit collection before any assignment prevented that resident from receiving the first plate.
+
+**How to apply:** For omission only, permit bounded add-only attempts for the expected plates, followed by strict same-user active-plate read-back. Wrong-user, failed, null, and malformed responses still block. Never infer that omission means empty, delete manual extras, or accept an omitted final collection as verified.
