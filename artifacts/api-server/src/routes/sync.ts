@@ -18,6 +18,11 @@ import { createSiteClient, siteRequest } from "../lib/unifi";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logger } from "../lib/logger";
 import {
+  createSyncProgressTracker,
+  targetedSiteSyncSucceeded,
+  type SyncProgressSite,
+} from "../lib/sync-progress";
+import {
   hasActiveConsoleVerification,
   isConsoleVerificationStale,
   latestRunForSite,
@@ -42,13 +47,17 @@ export interface BulkSyncJob {
   id: string;
   force: boolean;
   startedAt: string;
+  status: "running" | "completed" | "stopped" | "failed";
+  stopRequested: boolean;
   total: number;
   completed: number;
   succeeded: number;
   failed: number;
   running: boolean;
+  sites: SyncProgressSite[];
   finishedAt?: string;
   batchId?: string;
+  lastError?: string;
 }
 
 let activeJob: BulkSyncJob | null = null;
@@ -64,51 +73,111 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
   const INTER_RESIDENT_DELAY_MS = 250;  // small pacing delay between residents
   const INTER_CHUNK_DELAY_MS    = 2_000; // brief cooldown after every 10
 
-  for (let i = 0; i < residents.length; i++) {
-    if (!activeJob || activeJob.id !== jobId || !activeJob.running) break; // superseded or cancelled
+  const jobAtStart = activeJob?.id === jobId ? activeJob : null;
+  const progress = jobAtStart ? createSyncProgressTracker(jobAtStart.sites) : null;
 
-    const resident = residents[i]!;
-    let succeeded = false;
-    try {
-      const result = await syncResidentFull(resident.id, logger, siteIds);
-      succeeded = result.success;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      await db
-        .update(residentsTable)
-        .set({ syncStatus: "error", syncError: message, syncedAt: new Date() })
-        .where(eq(residentsTable.id, resident.id))
-        .catch(() => {});
+  try {
+    for (let i = 0; i < residents.length; i++) {
+      const job = activeJob;
+      if (!job || job.id !== jobId || !job.running || job.stopRequested) break;
+
+      const resident = residents[i]!;
+      const residentName = `${resident.firstName} ${resident.lastName}`;
+      const observer = {
+        onSiteStart: ({ siteId }: { siteId: number }) => progress?.start(siteId, residentName),
+        onSiteComplete: ({
+          residentId,
+          outcome,
+        }: {
+          residentId: number;
+          outcome: { siteId: number; success: boolean; message: string };
+        }) => progress?.complete(residentId, outcome),
+      };
+
+      let result: Awaited<ReturnType<typeof syncResidentFull>> | null = null;
+      let thrownMessage: string | null = null;
+      try {
+        result = await syncResidentFull(resident.id, logger, siteIds, observer);
+      } catch (err) {
+        thrownMessage = err instanceof Error ? err.message : "Unknown error";
+        await db
+          .update(residentsTable)
+          .set({ syncStatus: "error", syncError: thrownMessage, syncedAt: new Date() })
+          .where(eq(residentsTable.id, resident.id))
+          .catch(() => {});
+      }
+
+      // A prevalidation return/throw has no siteResults because no console was
+      // called.  Record that explicitly rather than manufacturing failures.
+      const attemptedSiteIds = new Set(result?.siteResults.map((outcome) => outcome.siteId) ?? []);
+      const skipReason = thrownMessage ?? result?.message ?? "Sync was not attempted";
+      for (const site of job.sites) {
+        if (!attemptedSiteIds.has(site.siteId)) {
+          progress?.skip(resident.id, site.siteId, skipReason);
+        }
+      }
+
+      // The aggregate is intentionally based only on the sites targeted by
+      // this job, not ResidentSyncResult.success (which reflects all active
+      // sites when a retry is restricted to a subset).
+      const targetedOutcomes = result?.siteResults ?? [];
+      const succeeded = thrownMessage === null && targetedSiteSyncSucceeded(
+        job.sites.map((site) => site.siteId),
+        targetedOutcomes,
+      );
+      job.completed++;
+      if (succeeded) job.succeeded++;
+      else job.failed++;
+
+      const isLastResident = i === residents.length - 1;
+      if (!isLastResident && !job.stopRequested) {
+        const finishedChunk = (i + 1) % CHUNK_SIZE === 0;
+        await new Promise((r) => setTimeout(r, finishedChunk ? INTER_CHUNK_DELAY_MS : INTER_RESIDENT_DELAY_MS));
+      }
     }
 
-    if (!activeJob || activeJob.id !== jobId || !activeJob.running) break; // superseded or cancelled
-    activeJob.completed++;
-    if (succeeded) {
-      activeJob.succeeded++;
-    } else {
-      activeJob.failed++;
+    if (activeJob?.id === jobId) {
+      const job = activeJob;
+      job.running = false;
+      job.status = job.stopRequested ? "stopped" : "completed";
+      job.finishedAt = new Date().toISOString();
+      progress?.finalize();
+      if (job.batchId) {
+        await db
+          .update(syncBatchesTable)
+          .set({ status: job.stopRequested ? "cancelled" : "completed", finishedAt: new Date() })
+          .where(eq(syncBatchesTable.id, job.batchId));
+      }
+      logger.info(
+        { jobId, total: job.total, succeeded: job.succeeded, failed: job.failed, status: job.status },
+        "Bulk sync job complete",
+      );
     }
-
-    const isLastResident = i === residents.length - 1;
-    if (!isLastResident) {
-      const finishedChunk = (i + 1) % CHUNK_SIZE === 0;
-      await new Promise((r) => setTimeout(r, finishedChunk ? INTER_CHUNK_DELAY_MS : INTER_RESIDENT_DELAY_MS));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    if (activeJob?.id === jobId) {
+      const job = activeJob;
+      job.running = false;
+      job.status = "failed";
+      job.lastError = message;
+      job.finishedAt = new Date().toISOString();
+      progress?.finalize();
+      for (const site of job.sites) {
+        if (site.completed < site.total) {
+          site.status = "stopped";
+          site.lastError = message;
+        } else {
+          site.status = "completed";
+        }
+      }
+      if (job.batchId) {
+        await db
+          .update(syncBatchesTable)
+          .set({ status: "failed", finishedAt: new Date() })
+          .where(eq(syncBatchesTable.id, job.batchId));
+      }
     }
-  }
-
-  if (activeJob?.id === jobId) {
-    activeJob.running = false;
-    activeJob.finishedAt = new Date().toISOString();
-    if (activeJob.batchId) {
-      await db
-        .update(syncBatchesTable)
-        .set({ status: "completed", finishedAt: new Date() })
-        .where(eq(syncBatchesTable.id, activeJob.batchId));
-    }
-    logger.info(
-      { jobId, total: activeJob.total, succeeded: activeJob.succeeded, failed: activeJob.failed },
-      "Bulk sync job complete",
-    );
+    throw err;
   }
 }
 
@@ -682,7 +751,16 @@ router.get("/sync/plate-spacing-correction", async (_req, res): Promise<void> =>
 
 router.get("/sync/residents/progress", (_req, res): void => {
   res.json(
-    activeJob ?? { running: false, total: 0, completed: 0, succeeded: 0, failed: 0 },
+    activeJob ?? {
+      running: false,
+      status: "stopped",
+      stopRequested: false,
+      total: 0,
+      completed: 0,
+      succeeded: 0,
+      failed: 0,
+      sites: [],
+    },
   );
 });
 
@@ -693,10 +771,10 @@ router.delete("/sync/residents", async (req, res): Promise<void> => {
     res.status(404).json({ error: "No sync job is currently running" });
     return;
   }
-  // Mark stopped — the background loop checks activeJob.running and will break
-  // on its next iteration (after the current resident finishes).
-  activeJob.running = false;
-  activeJob.finishedAt = new Date().toISOString();
+  // Do not clear running until the in-flight resident has returned. This keeps
+  // the overlap guard effective and lets the observer account for every
+  // console call already in progress.
+  activeJob.stopRequested = true;
   if (activeJob.batchId) {
     await db
       .update(syncBatchesTable)
@@ -731,7 +809,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       : null;
 
   const allActiveSites = await db
-    .select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug })
+    .select({ id: unifiSitesTable.id, name: unifiSitesTable.name, slug: unifiSitesTable.slug })
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
 
@@ -943,11 +1021,26 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     id: jobId,
     force,
     startedAt: new Date().toISOString(),
+    status: "running",
+    stopRequested: false,
     total: pendingResidents.length,
     completed: 0,
     succeeded: 0,
     failed: 0,
     running: true,
+    sites: filteredSites.map((site) => ({
+      siteId: site.id,
+      siteName: site.name,
+      siteSlug: site.slug,
+      total: pendingResidents.length,
+      completed: 0,
+      succeeded: 0,
+      failed: 0,
+      skipped: 0,
+      status: "waiting",
+      currentResident: null,
+      lastError: null,
+    })),
     batchId,
   };
 
@@ -962,7 +1055,15 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     logger.error({ err, jobId }, "Bulk sync background job crashed");
     if (activeJob?.id === jobId) {
       activeJob.running = false;
+      activeJob.status = "failed";
+      activeJob.lastError = err instanceof Error ? err.message : "Unknown error";
       activeJob.finishedAt = new Date().toISOString();
+      for (const site of activeJob.sites) {
+        if (site.completed < site.total) {
+          site.status = "stopped";
+          site.lastError = activeJob.lastError;
+        }
+      }
       if (batchId) {
         void db
           .update(syncBatchesTable)

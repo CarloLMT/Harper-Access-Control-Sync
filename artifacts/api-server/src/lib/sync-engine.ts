@@ -38,6 +38,27 @@ export interface ResidentSyncResult {
   siteResults: SiteSyncOutcome[];
 }
 
+/**
+ * Optional progress observer for callers that need to report the actual
+ * per-console operation.  This is deliberately separate from the returned
+ * result: a site can finish successfully while another site (or the global
+ * resident status) fails.
+ */
+export interface SyncResidentObserver {
+  onSiteStart?: (event: {
+    residentId: number;
+    residentName: string;
+    siteId: number;
+    siteName: string;
+    siteSlug: string;
+  }) => void | Promise<void>;
+  onSiteComplete?: (event: {
+    residentId: number;
+    residentName: string;
+    outcome: SiteSyncOutcome;
+  }) => void | Promise<void>;
+}
+
 async function findResidentPlateSyncConflict(
   residentId: number,
 ): Promise<VehiclePlateConflictError | null> {
@@ -442,6 +463,7 @@ export async function syncResidentFull(
   residentId: number,
   log: Logger = rootLogger,
   siteIds?: number[],
+  observer?: SyncResidentObserver,
 ): Promise<ResidentSyncResult> {
   const [resident] = await db
     .select()
@@ -566,16 +588,43 @@ export async function syncResidentFull(
   // ── Sequential site sync — one site at a time to avoid flooding the UniFi
   // console with parallel API calls across multiple bridges simultaneously.
   const siteResults: SiteSyncOutcome[] = [];
+  const residentName = `${resident.firstName} ${resident.lastName}`;
   for (const site of targetSites) {
+    // Progress reporting is observational only.  In particular, a broken
+    // observer must never turn a successful console operation into a failed
+    // resident sync.
+    if (observer?.onSiteStart) {
+      try {
+        await observer.onSiteStart({
+          residentId,
+          residentName,
+          siteId: site.id,
+          siteName: site.name,
+          siteSlug: site.slug,
+        });
+      } catch (observerError) {
+        log.warn({ err: observerError, site: site.slug }, "Site sync progress observer failed on start");
+      }
+    }
+
+    let outcome: SiteSyncOutcome;
     try {
-      const outcome = await syncResidentToSite(resident, site, vehicles, creds, policyRows, log);
-      siteResults.push(outcome);
+      outcome = await syncResidentToSite(resident, site, vehicles, creds, policyRows, log);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((e) =>
         log.warn({ e }, "failed to record site sync error in DB"),
       );
-      siteResults.push({ siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg });
+      outcome = { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg };
+    }
+    siteResults.push(outcome);
+
+    if (observer?.onSiteComplete) {
+      try {
+        await observer.onSiteComplete({ residentId, residentName, outcome });
+      } catch (observerError) {
+        log.warn({ err: observerError, site: site.slug }, "Site sync progress observer failed on completion");
+      }
     }
   }
 

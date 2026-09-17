@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import { ConsoleVerificationPanel } from "@/components/console-verification";
+import { ConsoleSyncProgress, type BulkSyncProgress } from "@/components/console-sync-progress";
 import { useMemo } from "react";
 import type { GetSyncStatusQueryResult, GetEventPullStatusQueryResult } from "@workspace/api-client-react";
 
@@ -198,7 +198,12 @@ function EventPullStatusPanel() {
 
 // ─── Site Health Card ─────────────────────────────────────────────────────────
 
-function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
+function SiteHealthCard({ site, job, progressUnavailable, syncBusy }: {
+  site: SiteSyncStatus;
+  job?: BulkSyncProgress;
+  progressUnavailable: boolean;
+  syncBusy: boolean;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const testMutation = useTestSiteConnection();
@@ -234,19 +239,18 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
         toast({ title: data.error ?? "Sync failed", variant: "destructive" });
         return;
       }
-      toast({ title: `Syncing ${site.siteName}…`, description: "Running in background — refresh in a moment." });
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
-      }, 3000);
+      const result = await res.json() as { alreadySynced?: boolean; total?: number };
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
+      toast(result.alreadySynced || result.total === 0
+        ? { title: "Nothing to sync", description: `${site.siteName} has no residents queued for this sync.` }
+        : { title: `Syncing ${site.siteName}…`, description: "Progress updates automatically below." });
     } catch {
       toast({ title: "Could not start sync", variant: "destructive" });
     } finally {
       setIsSyncing(false);
     }
   };
-
-  const total = site.synced + site.pending + site.error + site.notSynced;
-  const syncPct = total > 0 ? Math.round((site.synced / total) * 100) : 0;
 
   const connectionStatus =
     testResult !== null
@@ -290,6 +294,7 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
       </CardHeader>
 
       <CardContent className="flex-1 space-y-4">
+        <ConsoleSyncProgress siteId={site.siteId} job={job} unavailable={progressUnavailable} />
         {!site.tokenConfigured && (
           <div className="flex items-start gap-2 text-xs p-2 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
             <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
@@ -309,7 +314,9 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Saved sync results — all eligible residents</summary>
+        <div className="mt-2 grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
           <div className="col-span-2 text-[10px] text-muted-foreground text-center font-medium uppercase tracking-wider mb-1">
             Recorded Sync Push History
           </div>
@@ -331,22 +338,13 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           </div>
         </div>
 
-        {total > 0 && (
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Push progress</span>
-              <span>{syncPct}%</span>
-            </div>
-            <Progress value={syncPct} className="h-1.5" />
-          </div>
-        )}
-
         {site.lastSyncAt && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-2">
             <Clock className="w-3 h-3" />
             <span>Last recorded sync attempt: {new Date(site.lastSyncAt).toLocaleString()}</span>
           </div>
         )}
+        </details>
       </CardContent>
 
       <div className="p-4 pt-0 flex gap-2">
@@ -355,7 +353,7 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           variant="outline"
           className="flex-1 text-xs"
           onClick={handleTest}
-          disabled={isTesting || isSyncing || !site.tokenConfigured}
+          disabled={isTesting || isSyncing || syncBusy || !site.tokenConfigured}
         >
           <Wifi className={`w-3.5 h-3.5 mr-1.5 ${isTesting ? "animate-pulse" : ""}`} />
           {isTesting ? "Testing…" : "Test"}
@@ -364,7 +362,7 @@ function SiteHealthCard({ site }: { site: SiteSyncStatus }) {
           size="sm"
           className="flex-1 text-xs"
           onClick={() => void handleSyncSite()}
-          disabled={isSyncing || isTesting || !site.tokenConfigured}
+          disabled={isSyncing || isTesting || syncBusy || !site.tokenConfigured}
         >
           <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isSyncing ? "animate-spin" : ""}`} />
           {isSyncing ? "Syncing…" : "Sync Site"}
@@ -482,18 +480,6 @@ function CloudflareTunnelGuide() {
 }
 
 // ─── Main Sync Center ─────────────────────────────────────────────────────────
-
-interface BulkSyncProgress {
-  id?: string;
-  running: boolean;
-  total: number;
-  completed: number;
-  succeeded: number;
-  failed: number;
-  force?: boolean;
-  alreadySynced?: boolean;
-  finishedAt?: string;
-}
 
 interface TexasPlateCleanupPreview {
   count: number;
@@ -805,7 +791,7 @@ export default function SyncCenter() {
     staleTime: 60_000,
   });
 
-  const { data: jobProgress } = useQuery<BulkSyncProgress>({
+  const { data: jobProgress, isError: progressUnavailable } = useQuery<BulkSyncProgress>({
     queryKey: ["sync-job-progress"],
     queryFn: async () => {
       const res = await fetch("/api/sync/residents/progress");
@@ -824,14 +810,25 @@ export default function SyncCenter() {
     queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
     queryClient.invalidateQueries({ queryKey: ["texas-plate-correction-status"] });
     queryClient.invalidateQueries({ queryKey: ["plate-spacing-correction-status"] });
-    if (jobProgress.alreadySynced || jobProgress.total === 0) {
+    if (!jobProgress.id) {
+      toast({
+        title: "Previous sync progress is unavailable",
+        description: "The server no longer has this run. Saved sync results remain available; this is not confirmation that the sync completed.",
+      });
+    } else if (jobProgress.status === "stopped" || jobProgress.status === "failed") {
+      toast({
+        title: jobProgress.status === "failed" ? "Sync stopped after an error" : "Sync stopped",
+        description: `${jobProgress.completed} of ${jobProgress.total} residents processed. Unprocessed residents were not marked complete.`,
+        variant: jobProgress.status === "failed" ? "destructive" : "default",
+      });
+    } else if (jobProgress.alreadySynced || jobProgress.total === 0) {
       toast({
         title: "Nothing to sync",
         description: "All residents are already synced. Use Force Re-sync to push everyone again.",
       });
     } else {
       toast({
-        title: isForce ? "Force re-sync complete" : "Bulk sync complete",
+        title: jobProgress.force ? "Force re-sync finished" : "Sync finished",
         description: `${jobProgress.succeeded} succeeded · ${jobProgress.failed} failed · ${jobProgress.total} total`,
       });
     }
@@ -871,9 +868,10 @@ export default function SyncCenter() {
       }
       setIsForce(force);
       setJobActive(true);
+      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
       toast({
         title: force ? "Force re-sync started" : "Bulk sync started",
-        description: `Syncing ${data.total} residents in the background — progress updates every 2 seconds.`,
+        description: `Syncing ${data.total} residents in the background — progress updates every 3 seconds.`,
       });
     } catch {
       toast({ title: "Could not start sync", variant: "destructive" });
@@ -885,8 +883,10 @@ export default function SyncCenter() {
   // Running if the server says so, or if we just fired the request and haven't heard back yet.
   const stopSync = async () => {
     try {
-      await fetch("/api/sync/residents", { method: "DELETE" });
+      const response = await fetch("/api/sync/residents", { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not stop sync");
       queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      toast({ title: "Stopping sync", description: "The current resident will finish before the job stops." });
     } catch {
       toast({ title: "Could not stop sync", variant: "destructive" });
     }
@@ -1313,7 +1313,7 @@ export default function SyncCenter() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Sync Center</h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Push resident data to all UniFi Access consoles simultaneously
+              Sync resident data to your UniFi consoles and follow each console's progress.
             </p>
           </div>
           <div className="flex flex-col items-start sm:items-end gap-2 min-w-0">
@@ -1356,7 +1356,7 @@ export default function SyncCenter() {
             {isSyncing && jobProgress && (
               <div className="w-full max-w-sm space-y-1">
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{isForce ? "Force re-syncing" : "Syncing"} residents…</span>
+                  <span>{jobProgress.stopRequested ? "Stopping after the current resident…" : (isForce ? "Force re-syncing" : "Syncing") + " residents…"}</span>
                   <span>{jobProgress.completed}/{jobProgress.total} ({syncProgress}%)</span>
                 </div>
                 <Progress value={syncProgress} className="h-1.5" />
@@ -1370,6 +1370,7 @@ export default function SyncCenter() {
                     variant="ghost"
                     className="ml-auto h-6 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
                     onClick={() => void stopSync()}
+                    disabled={jobProgress.stopRequested}
                   >
                     <Square className="w-3 h-3 mr-1 fill-current" />
                     Stop
@@ -1724,16 +1725,12 @@ export default function SyncCenter() {
           </CardContent>
         </Card>
 
-        {/* Live Console Verification Panel */}
-        <ConsoleVerificationPanel jobActive={jobActive} />
-
-        <div className="my-8 border-t border-border" />
-
-        {/* Site Health Panel */}
+        {/* Actual per-console push progress, from the existing sync job */}
         <div>
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Controller Health (Sync Push History)
+          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+            Console Sync Progress
           </h2>
+          <p className="mb-4 text-xs text-muted-foreground">Progress of the actual sync, updated every 3 seconds. Successful, failed, and unprocessed residents are counted separately for each console. No separate scan is needed.</p>
           {isSitesLoading || isStatusLoading ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3].map((i) => (
@@ -1752,7 +1749,7 @@ export default function SyncCenter() {
           ) : status?.sites && status.sites.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {status.sites.map((site) => (
-                <SiteHealthCard key={site.siteId} site={site} />
+                <SiteHealthCard key={site.siteId} site={site} job={jobProgress} progressUnavailable={progressUnavailable} syncBusy={isSyncing || isStarting} />
               ))}
             </div>
           ) : (
@@ -1772,8 +1769,8 @@ export default function SyncCenter() {
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Overall Sync Health</CardTitle>
-              <CardDescription>Resident synchronisation state across all sites</CardDescription>
+              <CardTitle>Saved Resident Sync Status</CardTitle>
+              <CardDescription>Recorded resident status across all sites — separate from the current sync job</CardDescription>
             </CardHeader>
             <CardContent>
               {isStatusLoading ? (
@@ -1786,7 +1783,7 @@ export default function SyncCenter() {
                 <div className="space-y-6">
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span className="font-medium text-muted-foreground">Overall Progress</span>
+                      <span className="font-medium text-muted-foreground">Recorded successful syncs</span>
                       <span className="font-medium">{progressPercent.toFixed(1)}% Synced</span>
                     </div>
                     <Progress value={progressPercent} className="h-2.5" />
