@@ -11,7 +11,7 @@ Treat recorded sync outcomes as historical evidence, not a live console inventor
 
 For this product, a request for “accurate sync progress” means progress of the actual push job per console, not a separate inventory-verification feature.
 
-**Why:** The user explicitly rejected the added verification panel and its Unknown/Stale states as unrelated to the progress indicator they wanted.
+**Why:** The user explicitly rejected the added verification panel and its Unknown/Stale states as unrelated to the progress indicator they wanted. They later requested the East Gate catch-up card on the Residents page too, specifically because the Successful / Failed / Remaining display was easier to read.
 
 **How to apply:** Derive progress from actual console start/completion outcomes, distinguish successful pushes, failed pushes, and work never attempted, and label stopped jobs honestly. Do not reintroduce a “Verify Now” workflow unless explicitly requested. Do not infer per-console success from the resident's global status across other consoles.
 

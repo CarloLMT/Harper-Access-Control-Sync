@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Square, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield, Download } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield, Download } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -45,17 +45,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Progress } from "@/components/ui/progress";
+import { ResidentSyncProgress } from "@/components/resident-sync-progress";
+import type { BulkSyncProgress } from "@/components/console-sync-progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResidentSheet } from "@/components/resident-sheet";
 
-interface BulkSyncProgress {
-  running: boolean;
-  total: number;
-  completed: number;
-  succeeded: number;
-  failed: number;
-}
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
@@ -76,6 +71,7 @@ export default function Residents() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [archiveId, setArchiveId] = useState<number | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [showSyncPicker, setShowSyncPicker] = useState(false);
   const [syncMode, setSyncMode] = useState<"all" | "selected">("all");
   const [syncAllSites, setSyncAllSites] = useState(true);
@@ -185,14 +181,15 @@ export default function Residents() {
   const activeSites = siteData?.sites ?? [];
 
   // Poll bulk-sync job progress so the bar stays visible after a page reload.
-  const { data: jobProgress } = useQuery<BulkSyncProgress>({
+  const { data: jobProgress, isError: progressUnavailable } = useQuery<BulkSyncProgress>({
     queryKey: ["sync-job-progress"],
-    queryFn: async () => {
-      const res = await fetch("/api/sync/residents/progress");
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${BASE}/api/sync/residents/progress`, { signal, credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch progress");
       return res.json() as Promise<BulkSyncProgress>;
     },
     refetchInterval: 3000,
+    retry: false,
   });
 
   // Refresh the list when a running job finishes.
@@ -200,22 +197,30 @@ export default function Residents() {
     if (jobProgress?.running === false && jobProgress.total > 0) {
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
     }
-  }, [jobProgress?.running]);
+  }, [jobProgress?.id, jobProgress?.running, queryClient]);
 
   const stopSync = async () => {
+    if (!jobProgress?.id || !jobProgress.running || progressUnavailable || isStopping || jobProgress.stopRequested) return;
+    setIsStopping(true);
     try {
-      await fetch("/api/sync/residents", { method: "DELETE" });
-      queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
-    } catch {
-      toast({ title: "Could not stop sync", variant: "destructive" });
+      const response = await fetch(`${BASE}/api/sync/residents?jobId=${encodeURIComponent(jobProgress.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw new Error(response.status === 409 ? "The sync job has changed or finished. Progress is being refreshed." : "Could not stop sync");
+      }
+      toast({ title: "Stopping sync", description: "The current resident will finish before the job stops." });
+    } catch (error) {
+      toast({ title: "Could not stop sync", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      setIsStopping(false);
     }
   };
 
   // True while the POST is in flight OR while the server-side job is running.
   const syncActive = isSyncingAll || jobProgress?.running === true;
-  const jobSyncPct = jobProgress && jobProgress.total > 0
-    ? Math.round((jobProgress.completed / jobProgress.total) * 100)
-    : 0;
 
   const totalResidents = residents?.length ?? 0;
   const pageSizeNum = pageSize === "all" ? Math.max(totalResidents, 1) : parseInt(pageSize, 10);
@@ -408,6 +413,8 @@ export default function Residents() {
     } catch {
       toast({ title: "Sync failed", variant: "destructive" });
     } finally {
+      await queryClient.cancelQueries({ queryKey: ["sync-job-progress"] });
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
       setIsSyncingAll(false);
     }
   };
@@ -443,6 +450,8 @@ export default function Residents() {
     } catch {
       toast({ title: "Sync failed", variant: "destructive" });
     } finally {
+      await queryClient.cancelQueries({ queryKey: ["sync-job-progress"] });
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
       setIsSyncingAll(false);
     }
   };
@@ -557,34 +566,13 @@ export default function Residents() {
           </div>
         </div>
 
-        {/* Bulk sync progress bar — visible while a job is running */}
-        {syncActive && jobProgress && jobProgress.total > 0 && (
-          <div className="space-y-1.5 rounded-lg border bg-card px-4 py-3">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <RefreshCw className="w-3 h-3 animate-spin" />
-                Syncing residents to UniFi…
-              </span>
-              <span>{jobProgress.completed}/{jobProgress.total} ({jobSyncPct}%)</span>
-            </div>
-            <Progress value={jobSyncPct} className="h-1.5" />
-            <div className="flex items-center gap-3 text-xs">
-              <span className="text-green-600 dark:text-green-400">{jobProgress.succeeded} ok</span>
-              {jobProgress.failed > 0 && (
-                <span className="text-destructive">{jobProgress.failed} failed</span>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                className="ml-auto h-6 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={() => void stopSync()}
-              >
-                <Square className="w-3 h-3 mr-1 fill-current" />
-                Stop
-              </Button>
-            </div>
-          </div>
-        )}
+        <ResidentSyncProgress
+          job={jobProgress}
+          unavailable={progressUnavailable}
+          starting={isSyncingAll}
+          stopping={isStopping}
+          onStop={() => void stopSync()}
+        />
 
         {/* Operational resident views */}
         <div className="flex gap-1 border-b">
