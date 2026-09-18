@@ -106,14 +106,14 @@ test("pending is a discrepancy while approval and lease rules still block", () =
   }, now), null);
 });
 
-test("a worker recheck skip is failed and pauses instead of becoming green", () => {
+test("a worker recheck skip remains a legacy failure but does not stop catch-up", () => {
   const job = { completed: 0, succeeded: 0, failed: 0, stopRequested: false };
   recordCatchUpRecheckSkip(job, "Resident no longer differs");
   assert.deepEqual(job, {
     completed: 1,
     succeeded: 0,
     failed: 1,
-    stopRequested: true,
+    stopRequested: false,
     lastError: "Resident no longer differs",
   });
 });

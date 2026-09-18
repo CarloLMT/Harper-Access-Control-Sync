@@ -1701,6 +1701,76 @@ export const ListSyncBatchesResponseItem = zod.object({
 export const ListSyncBatchesResponse = zod.array(ListSyncBatchesResponseItem);
 
 /**
+ * @summary List metadata for the latest 20 durable sync sessions
+ */
+export const ListSyncSessionsQueryParams = zod.object({
+  siteSlug: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Optionally restrict sessions to those that targeted this site slug.",
+    ),
+});
+
+export const ListSyncSessionsResponseItem = zod.object({
+  id: zod.string(),
+  status: zod.enum(["running", "completed", "stopped", "failed"]),
+  total: zod.number(),
+  completed: zod.number(),
+  succeeded: zod.number(),
+  failed: zod.number(),
+  notAttempted: zod.number(),
+  startedAt: zod.coerce.date(),
+  finishedAt: zod.coerce.date().nullable(),
+  updatedAt: zod.coerce.date(),
+  siteSlugs: zod.array(zod.string()),
+});
+export const ListSyncSessionsResponse = zod.array(ListSyncSessionsResponseItem);
+
+/**
+ * @summary Get a durable sync session and its exact per-resident results
+ */
+export const GetSyncSessionParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetSyncSessionResponse = zod
+  .object({
+    id: zod.string(),
+    status: zod.enum(["running", "completed", "stopped", "failed"]),
+    total: zod.number(),
+    completed: zod.number(),
+    succeeded: zod.number(),
+    failed: zod.number(),
+    notAttempted: zod.number(),
+    startedAt: zod.coerce.date(),
+    finishedAt: zod.coerce.date().nullable(),
+    updatedAt: zod.coerce.date(),
+    siteSlugs: zod.array(zod.string()),
+  })
+  .and(
+    zod.object({
+      results: zod.array(
+        zod.object({
+          residentId: zod.number(),
+          residentName: zod.string(),
+          status: zod.enum(["pending", "passed", "failed", "not_attempted"]),
+          message: zod.string().nullable(),
+          siteResults: zod.array(
+            zod.object({
+              siteId: zod.number(),
+              siteName: zod.string(),
+              siteSlug: zod.string(),
+              success: zod.boolean(),
+              message: zod.string(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  );
+
+/**
  * @summary Bulk sync all pending/errored residents to UniFi Access
  */
 export const SyncAllResidentsQueryParams = zod.object({
@@ -1708,7 +1778,7 @@ export const SyncAllResidentsQueryParams = zod.object({
     .enum(["true", "false"])
     .optional()
     .describe(
-      "When true, requires a nonempty explicit selection of eligible West-synced\/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before sending and stops this job after its first failure.",
+      "When true, requires a nonempty explicit selection of eligible West-synced\/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before each resident and continues after individual failures or stale\/blocked residents.",
     ),
   force: zod.coerce
     .boolean()

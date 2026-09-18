@@ -721,6 +721,62 @@ export interface SyncBatch {
   finishedAt?: string | null;
 }
 
+export type SyncSessionMetadataStatus =
+  (typeof SyncSessionMetadataStatus)[keyof typeof SyncSessionMetadataStatus];
+
+export const SyncSessionMetadataStatus = {
+  running: "running",
+  completed: "completed",
+  stopped: "stopped",
+  failed: "failed",
+} as const;
+
+export interface SyncSessionMetadata {
+  id: string;
+  status: SyncSessionMetadataStatus;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
+  notAttempted: number;
+  startedAt: string;
+  /** @nullable */
+  finishedAt: string | null;
+  updatedAt: string;
+  siteSlugs: string[];
+}
+
+export interface SyncSessionSiteResult {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  success: boolean;
+  message: string;
+}
+
+export type SyncSessionResidentResultStatus =
+  (typeof SyncSessionResidentResultStatus)[keyof typeof SyncSessionResidentResultStatus];
+
+export const SyncSessionResidentResultStatus = {
+  pending: "pending",
+  passed: "passed",
+  failed: "failed",
+  not_attempted: "not_attempted",
+} as const;
+
+export interface SyncSessionResidentResult {
+  residentId: number;
+  residentName: string;
+  status: SyncSessionResidentResultStatus;
+  /** @nullable */
+  message: string | null;
+  siteResults: SyncSessionSiteResult[];
+}
+
+export type SyncSession = SyncSessionMetadata & {
+  results: SyncSessionResidentResult[];
+};
+
 export interface SyncResult {
   success: boolean;
   residentId: number;
@@ -1569,9 +1625,16 @@ export type GetConsoleVerificationResultsParams = {
   runId?: string;
 };
 
+export type ListSyncSessionsParams = {
+  /**
+   * Optionally restrict sessions to those that targeted this site slug.
+   */
+  siteSlug?: string;
+};
+
 export type SyncAllResidentsParams = {
   /**
-   * When true, requires a nonempty explicit selection of eligible West-synced/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before sending and stops this job after its first failure.
+   * When true, requires a nonempty explicit selection of eligible West-synced/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before each resident and continues after individual failures or stale/blocked residents.
    */
   catchUp?: SyncAllResidentsCatchUp;
   /**

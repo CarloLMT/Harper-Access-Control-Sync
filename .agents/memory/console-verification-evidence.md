@@ -32,3 +32,9 @@ Treat development sync controls as capable of affecting real consoles, not as a 
 **Why:** This workspace has usable console credentials in development. Type checks alone also missed selection/progress lifecycle problems in the manual sync UI; a browser test must exercise those controls without granting real access.
 
 **How to apply:** Intercept all API traffic in browser interaction tests with synthetic resident/job responses; test backend eligibility and destination guards separately with mocks. Cover zero-selection controls, other-site jobs, stopped/partial progress, and uncertain POST outcomes. Never submit a real sync just to prove the button works.
+
+Bulk catch-up should continue after individual resident failures and provide a saved, resident-by-resident session report; do not reintroduce stop-on-first-error.
+
+**Why:** The user explicitly rejected automatic stopping after a credential failure and requested the complete pass/fail report after the session. Existing immutable batch membership can span multiple retry sessions, so a batch alone does not identify a report.
+
+**How to apply:** Preserve approval, lease, and credential-completion checks. Distinguish failed attempts from residents not attempted; retain successful and failed outcomes independently for each session. Only an explicit Stop or a fatal job/accountability error should end processing early. Never interpret this behavior change as permission to approve residents or start live jobs on the user's behalf.

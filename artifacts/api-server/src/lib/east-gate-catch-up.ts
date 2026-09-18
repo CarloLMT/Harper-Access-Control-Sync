@@ -55,7 +55,6 @@ export function recordCatchUpRecheckSkip(
 ): void {
   job.completed++;
   job.failed++;
-  job.stopRequested = true;
   job.lastError = reason;
 }
 

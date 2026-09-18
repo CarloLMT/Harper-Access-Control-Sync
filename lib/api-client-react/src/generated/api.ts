@@ -70,6 +70,7 @@ import type {
   ListAccessEventsParams,
   ListAccessPoliciesParams,
   ListResidentsParams,
+  ListSyncSessionsParams,
   ListTenantRegistrationsParams,
   ListTicketsParams,
   LoginBody,
@@ -102,6 +103,8 @@ import type {
   SyncBatch,
   SyncGroupsResult,
   SyncResult,
+  SyncSession,
+  SyncSessionMetadata,
   SyncStatus,
   TenantRegistration,
   Ticket,
@@ -5289,6 +5292,190 @@ export function useListSyncBatches<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getListSyncBatchesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List metadata for the latest 20 durable sync sessions
+ */
+export const getListSyncSessionsUrl = (params?: ListSyncSessionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/sync/sessions?${stringifiedParams}`
+    : `/api/sync/sessions`;
+};
+
+export const listSyncSessions = async (
+  params?: ListSyncSessionsParams,
+  options?: RequestInit,
+): Promise<SyncSessionMetadata[]> => {
+  return customFetch<SyncSessionMetadata[]>(getListSyncSessionsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSyncSessionsQueryKey = (
+  params?: ListSyncSessionsParams,
+) => {
+  return [`/api/sync/sessions`, ...(params ? [params] : [])] as const;
+};
+
+export const getListSyncSessionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSyncSessions>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: ListSyncSessionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSyncSessions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSyncSessionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSyncSessions>>
+  > = ({ signal }) => listSyncSessions(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSyncSessions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSyncSessionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSyncSessions>>
+>;
+export type ListSyncSessionsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary List metadata for the latest 20 durable sync sessions
+ */
+
+export function useListSyncSessions<
+  TData = Awaited<ReturnType<typeof listSyncSessions>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: ListSyncSessionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSyncSessions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSyncSessionsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a durable sync session and its exact per-resident results
+ */
+export const getGetSyncSessionUrl = (id: string) => {
+  return `/api/sync/sessions/${id}`;
+};
+
+export const getSyncSession = async (
+  id: string,
+  options?: RequestInit,
+): Promise<SyncSession> => {
+  return customFetch<SyncSession>(getGetSyncSessionUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSyncSessionQueryKey = (id: string) => {
+  return [`/api/sync/sessions/${id}`] as const;
+};
+
+export const getGetSyncSessionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSyncSession>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSyncSession>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSyncSessionQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSyncSession>>> = ({
+    signal,
+  }) => getSyncSession(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSyncSession>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSyncSessionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSyncSession>>
+>;
+export type GetSyncSessionQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get a durable sync session and its exact per-resident results
+ */
+
+export function useGetSyncSession<
+  TData = Awaited<ReturnType<typeof getSyncSession>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSyncSession>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSyncSessionQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

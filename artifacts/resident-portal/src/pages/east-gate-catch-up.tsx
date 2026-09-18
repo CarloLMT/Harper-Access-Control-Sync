@@ -12,6 +12,7 @@ import {
   getGetSyncStatusQueryKey 
 } from "@workspace/api-client-react";
 import { ConsoleSyncProgress, BulkSyncProgress } from "@/components/console-sync-progress";
+import { SyncSessionReport } from "@/components/sync-session-report";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -100,7 +101,7 @@ export default function EastGateCatchUpPage() {
       toast({ title: "Sync progress unavailable", description: "The server no longer has this run." });
     } else if (jobProgress.status === "stopped" || jobProgress.status === "failed") {
       toast({
-        title: jobProgress.status === "failed" ? "Sync stopped after an error" : "Sync stopped",
+        title: jobProgress.status === "failed" ? "Sync interrupted by a job error" : "Sync stopped",
         description: `${jobProgress.completed} of ${jobProgress.total} residents processed.`,
         variant: jobProgress.status === "failed" ? "destructive" : "default",
       });
@@ -344,7 +345,11 @@ export default function EastGateCatchUpPage() {
               <div>
                 <CardTitle className="text-lg flex items-center gap-2">
                   {jobProgress?.running ? <RefreshCw className="h-5 w-5 text-primary animate-spin" /> : <CheckSquare className="h-5 w-5 text-primary" />}
-                  East Gate Sync {jobProgress?.running ? "Running" : "Finished"}
+                   East Gate Sync {jobProgress?.running
+                     ? (jobProgress.stopRequested ? "Stopping…" : "Running")
+                     : jobProgress?.status === "stopped" ? "Stopped"
+                     : jobProgress?.status === "failed" ? "Failed"
+                     : (jobProgress?.failed ?? 0) > 0 ? "Finished with issues" : "Finished"}
                 </CardTitle>
               </div>
               <Button 
@@ -366,6 +371,12 @@ export default function EastGateCatchUpPage() {
             </CardContent>
           </Card>
         )}
+
+        <SyncSessionReport
+          jobId={isEastOnlyJob(jobProgress) ? jobProgress?.id : undefined}
+          running={isEastOnlyJob(jobProgress) && jobProgress?.running}
+          siteSlug="east-gate-nvr"
+        />
 
         <div className="flex flex-col md:flex-row gap-4 items-center bg-card p-4 rounded-lg border shadow-sm">
           <div className="relative flex-1 w-full">
@@ -564,7 +575,7 @@ export default function EastGateCatchUpPage() {
               <AlertTitle>East Gate ONLY</AlertTitle>
               <AlertDescription>
                 This sync will only push to the East Gate NVR. West Gate and any pending approval statuses will remain untouched.
-                {" "}Residents are processed one at a time. The run stops after the first failure, or when you click Stop.
+                {" "}Residents are processed one at a time. Individual failures are recorded and the run continues with the next resident. A session report will list who passed, who failed, and anyone not attempted. You can still click Stop.
               </AlertDescription>
             </Alert>
             

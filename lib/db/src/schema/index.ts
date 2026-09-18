@@ -13,4 +13,5 @@ export * from "./pool-registrations";
 export * from "./tenant-registrations";
 export * from "./tickets";
 export * from "./sync-batches";
+export * from "./sync-sessions";
 export * from "./console-verification";

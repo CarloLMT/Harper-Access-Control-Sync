@@ -46,6 +46,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ResidentSyncProgress } from "@/components/resident-sync-progress";
+import { SyncSessionReport } from "@/components/sync-session-report";
 import type { BulkSyncProgress } from "@/components/console-sync-progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResidentSheet } from "@/components/resident-sheet";
@@ -573,6 +574,7 @@ export default function Residents() {
           stopping={isStopping}
           onStop={() => void stopSync()}
         />
+        <SyncSessionReport jobId={jobProgress?.id} running={jobProgress?.running} />
 
         {/* Operational resident views */}
         <div className="flex gap-1 border-b">

@@ -1521,6 +1521,58 @@ paths:
                 items:
                   $ref: "#/components/schemas/SyncBatch"
 
+  /sync/sessions:
+    get:
+      operationId: listSyncSessions
+      tags: [sync]
+      summary: List metadata for the latest 20 durable sync sessions
+      parameters:
+        - name: siteSlug
+          in: query
+          schema:
+            type: string
+          description: Optionally restrict sessions to those that targeted this site slug.
+      responses:
+        "200":
+          description: Latest sync session metadata, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SyncSessionMetadata"
+        "400":
+          description: Invalid site slug filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sync/sessions/{id}:
+    get:
+      operationId: getSyncSession
+      tags: [sync]
+      summary: Get a durable sync session and its exact per-resident results
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full sync session report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncSession"
+        "404":
+          description: Sync session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /sync/residents:
     post:
       operationId: syncAllResidents
@@ -1532,7 +1584,7 @@ paths:
           schema:
             type: string
             enum: ["true", "false"]
-          description: When true, requires a nonempty explicit selection of eligible West-synced/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before sending and stops this job after its first failure.
+          description: When true, requires a nonempty explicit selection of eligible West-synced/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before each resident and continues after individual failures or stale/blocked residents.
         - in: query
           name: force
           schema:
@@ -3530,6 +3582,83 @@ components:
           type: ["string", "null"]
           format: date-time
       required: [id, status, siteSlugs, residentCount, createdAt]
+
+    SyncSessionMetadata:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, stopped, failed]
+        total:
+          type: integer
+        completed:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        notAttempted:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: ["string", "null"]
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        siteSlugs:
+          type: array
+          items:
+            type: string
+      required: [id, status, total, completed, succeeded, failed, notAttempted, startedAt, finishedAt, updatedAt, siteSlugs]
+
+    SyncSessionSiteResult:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        siteSlug:
+          type: string
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [siteId, siteName, siteSlug, success, message]
+
+    SyncSessionResidentResult:
+      type: object
+      properties:
+        residentId:
+          type: integer
+        residentName:
+          type: string
+        status:
+          type: string
+          enum: [pending, passed, failed, not_attempted]
+        message:
+          type: ["string", "null"]
+        siteResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncSessionSiteResult"
+      required: [residentId, residentName, status, message, siteResults]
+
+    SyncSession:
+      allOf:
+        - $ref: "#/components/schemas/SyncSessionMetadata"
+        - type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/SyncSessionResidentResult"
+          required: [results]
 
     SyncResult:
       type: object
