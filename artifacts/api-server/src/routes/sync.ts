@@ -33,6 +33,7 @@ import {
   EAST_GATE_SLUG,
   ExclusiveStartGuard,
   getEastGateCatchUpStatus,
+  planEastGateCatchUpBatches,
   recordCatchUpRecheckSkip,
   validateEastGateCatchUpSelection,
 } from "../lib/east-gate-catch-up";
@@ -64,6 +65,7 @@ export interface BulkSyncJob {
   sites: SyncProgressSite[];
   finishedAt?: string;
   batchId?: string;
+  batchIds?: string[];
   lastError?: string;
   catchUp?: boolean;
 }
@@ -169,11 +171,12 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
       job.status = job.stopRequested ? "stopped" : "completed";
       job.finishedAt = new Date().toISOString();
       progress?.finalize();
-      if (job.batchId) {
+      const batchIds = job.batchIds ?? (job.batchId ? [job.batchId] : []);
+      if (batchIds.length > 0) {
         await db
           .update(syncBatchesTable)
           .set({ status: job.stopRequested ? "cancelled" : "completed", finishedAt: new Date() })
-          .where(eq(syncBatchesTable.id, job.batchId));
+          .where(inArray(syncBatchesTable.id, batchIds));
       }
       logger.info(
         { jobId, total: job.total, succeeded: job.succeeded, failed: job.failed, status: job.status },
@@ -197,11 +200,12 @@ async function runBulkSyncBackground(jobId: string, residents: ResidentRow[], si
           site.status = "completed";
         }
       }
-      if (job.batchId) {
+      const batchIds = job.batchIds ?? (job.batchId ? [job.batchId] : []);
+      if (batchIds.length > 0) {
         await db
           .update(syncBatchesTable)
           .set({ status: "failed", finishedAt: new Date() })
-          .where(eq(syncBatchesTable.id, job.batchId));
+          .where(inArray(syncBatchesTable.id, batchIds));
       }
     }
     throw err;
@@ -812,11 +816,12 @@ router.delete("/sync/residents", async (req, res): Promise<void> => {
   // the overlap guard effective and lets the observer account for every
   // console call already in progress.
   activeJob.stopRequested = true;
-  if (activeJob.batchId) {
+  const batchIds = activeJob.batchIds ?? (activeJob.batchId ? [activeJob.batchId] : []);
+  if (batchIds.length > 0) {
     await db
       .update(syncBatchesTable)
       .set({ status: "cancelled", finishedAt: new Date() })
-      .where(eq(syncBatchesTable.id, activeJob.batchId));
+      .where(inArray(syncBatchesTable.id, batchIds));
   }
   req.log.info(
     { jobId: activeJob.id, completed: activeJob.completed, total: activeJob.total },
@@ -1068,12 +1073,38 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   // Explicit selections receive immutable, persistent batch membership. A resident
   // already assigned to an earlier batch stays there and is never silently moved.
   let batchId: string | undefined;
+  let batchIds: string[] | undefined;
   if (residentIdFilter !== null) {
     const existingMembers = await db
       .select({ residentId: syncBatchMembersTable.residentId, batchId: syncBatchMembersTable.batchId })
       .from(syncBatchMembersTable)
       .where(inArray(syncBatchMembersTable.residentId, needsSyncIds));
-    if (existingMembers.length > 0) {
+    if (catchUp) {
+      const plan = planEastGateCatchUpBatches(needsSyncIds, existingMembers, createSyncBatchId);
+      if (plan.createdBatchId) {
+        await db.transaction(async (tx) => {
+          await tx.insert(syncBatchesTable).values({
+            id: plan.createdBatchId!,
+            status: "running",
+            siteSlugs: slugFilter ?? [],
+          });
+          await tx.insert(syncBatchMembersTable).values(
+            plan.unassignedResidentIds.map((residentId) => ({
+              batchId: plan.createdBatchId!,
+              residentId,
+            })),
+          );
+        });
+      }
+      batchIds = plan.touchedBatchIds;
+      batchId = plan.createdBatchId ?? plan.touchedBatchIds[0];
+      if (batchIds.length > 0) {
+        await db
+          .update(syncBatchesTable)
+          .set({ status: "running", finishedAt: null })
+          .where(inArray(syncBatchesTable.id, batchIds));
+      }
+    } else if (existingMembers.length > 0) {
       const existingBatchIds = [...new Set(existingMembers.map((member) => member.batchId))];
       if (existingMembers.length !== needsSyncIds.length || existingBatchIds.length !== 1) {
         res.status(409).json({
@@ -1128,6 +1159,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       lastError: null,
     })),
     batchId,
+    batchIds,
     catchUp,
   };
 
@@ -1151,11 +1183,12 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
           site.lastError = activeJob.lastError;
         }
       }
-      if (batchId) {
+      const failedBatchIds = activeJob.batchIds ?? (batchId ? [batchId] : []);
+      if (failedBatchIds.length > 0) {
         void db
           .update(syncBatchesTable)
           .set({ status: "failed", finishedAt: new Date() })
-          .where(eq(syncBatchesTable.id, batchId));
+          .where(inArray(syncBatchesTable.id, failedBatchIds));
       }
     }
   });

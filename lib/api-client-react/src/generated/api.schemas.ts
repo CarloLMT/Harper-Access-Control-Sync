@@ -1571,7 +1571,7 @@ export type GetConsoleVerificationResultsParams = {
 
 export type SyncAllResidentsParams = {
   /**
-   * When true, requires 1–5 explicitly selected eligible West-synced/East-incomplete residents and East Gate as the only destination. Rechecks eligibility before sending and stops this job after its first failure.
+   * When true, requires a nonempty explicit selection of eligible West-synced/East-incomplete residents and East Gate as the only destination. Selection may span immutable sync batches; unassigned residents receive a new batch without moving existing memberships. Rechecks eligibility before sending and stops this job after its first failure.
    */
   catchUp?: SyncAllResidentsCatchUp;
   /**

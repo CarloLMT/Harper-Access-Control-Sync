@@ -67,17 +67,35 @@ export function validateEastGateCatchUpSelection(
   if (
     !Array.isArray(rawIds) ||
     rawIds.length < 1 ||
-    rawIds.length > 5 ||
-    rawIds.some((id) => typeof id !== "number" || !Number.isInteger(id) || id <= 0) ||
+    rawIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) ||
     new Set(rawIds).size !== rawIds.length
   ) {
-    return { error: "Catch-up requires 1 to 5 unique positive integer residentIds" };
+    return { error: "Catch-up requires unique positive safe integer residentIds" };
   }
   if (forceWasProvided) return { error: "Catch-up cannot be combined with force" };
   if (siteSlugs?.length !== 1 || siteSlugs[0] !== EAST_GATE_SLUG) {
     return { error: `Catch-up must target exactly siteSlug=${EAST_GATE_SLUG}` };
   }
   return { residentIds: rawIds as number[] };
+}
+
+export function planEastGateCatchUpBatches(
+  residentIds: number[],
+  existingMembers: Array<{ residentId: number; batchId: string }>,
+  createBatchId: () => string,
+): {
+  touchedBatchIds: string[];
+  unassignedResidentIds: number[];
+  createdBatchId: string | null;
+} {
+  const existingBatchByResidentId = new Map(
+    existingMembers.map((member) => [member.residentId, member.batchId]),
+  );
+  const touchedBatchIds = [...new Set(existingMembers.map((member) => member.batchId))];
+  const unassignedResidentIds = residentIds.filter((id) => !existingBatchByResidentId.has(id));
+  const createdBatchId = unassignedResidentIds.length > 0 ? createBatchId() : null;
+  if (createdBatchId) touchedBatchIds.push(createdBatchId);
+  return { touchedBatchIds, unassignedResidentIds, createdBatchId };
 }
 
 export function eastGateCatchUpBlockedReason(input: {

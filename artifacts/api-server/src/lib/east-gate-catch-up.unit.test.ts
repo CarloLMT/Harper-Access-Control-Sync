@@ -4,6 +4,7 @@ import {
   EAST_GATE_SLUG,
   ExclusiveStartGuard,
   eastGateCatchUpBlockedReason,
+  planEastGateCatchUpBatches,
   recordCatchUpRecheckSkip,
   validateEastGateCatchUpSelection,
 } from "./east-gate-catch-up";
@@ -13,12 +14,60 @@ test("catch-up selection is narrow and explicit", () => {
     validateEastGateCatchUpSelection([12, 34], false, [EAST_GATE_SLUG]),
     { residentIds: [12, 34] },
   );
-  for (const ids of [undefined, [], [1, 1], [1, "2"], [1, 2, 3, 4, 5, 6]]) {
+  assert.deepEqual(
+    validateEastGateCatchUpSelection(
+      Array.from({ length: 25 }, (_, index) => index + 1),
+      false,
+      [EAST_GATE_SLUG],
+    ),
+    { residentIds: Array.from({ length: 25 }, (_, index) => index + 1) },
+  );
+  for (const ids of [undefined, [], [1, 1], [1, "2"], [Number.MAX_SAFE_INTEGER + 1]]) {
     assert.ok("error" in validateEastGateCatchUpSelection(ids, false, [EAST_GATE_SLUG]));
   }
   assert.ok("error" in validateEastGateCatchUpSelection([1], true, [EAST_GATE_SLUG]));
   assert.ok("error" in validateEastGateCatchUpSelection([1], false, ["west-gate-nvr"]));
   assert.ok("error" in validateEastGateCatchUpSelection([1], false, [EAST_GATE_SLUG, "west-gate-nvr"]));
+});
+
+test("catch-up preserves mixed memberships and batches only unassigned residents", () => {
+  let generated = 0;
+  const plan = planEastGateCatchUpBatches(
+    [11, 12, 13, 14],
+    [
+      { residentId: 11, batchId: "SYNC-A" },
+      { residentId: 12, batchId: "SYNC-B" },
+      { residentId: 14, batchId: "SYNC-A" },
+    ],
+    () => {
+      generated++;
+      return "SYNC-NEW";
+    },
+  );
+  assert.deepEqual(plan, {
+    touchedBatchIds: ["SYNC-A", "SYNC-B", "SYNC-NEW"],
+    unassignedResidentIds: [13],
+    createdBatchId: "SYNC-NEW",
+  });
+  assert.equal(generated, 1);
+});
+
+test("catch-up does not create a batch when every resident is already assigned", () => {
+  const plan = planEastGateCatchUpBatches(
+    [21, 22],
+    [
+      { residentId: 21, batchId: "SYNC-A" },
+      { residentId: 22, batchId: "SYNC-B" },
+    ],
+    () => {
+      throw new Error("must not create a batch");
+    },
+  );
+  assert.deepEqual(plan, {
+    touchedBatchIds: ["SYNC-A", "SYNC-B"],
+    unassignedResidentIds: [],
+    createdBatchId: null,
+  });
 });
 
 test("pending is a discrepancy while approval and lease rules still block", () => {

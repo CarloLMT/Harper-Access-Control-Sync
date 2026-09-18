@@ -158,45 +158,13 @@ export default function EastGateCatchUpPage() {
       return;
     }
     
-    if (next.size >= 5) {
-      toast({ title: "Selection limit reached", description: "You can only select up to 5 residents at a time." });
-      return;
-    }
-    
-    if (next.size > 0) {
-      const firstId = Array.from(next)[0];
-      const firstRes = readyRows.find(r => r.id === firstId);
-      if (firstRes && firstRes.batchId !== resident.batchId) {
-        toast({ title: "Cannot mix groups", description: "All selected residents must be in the same batch or all unassigned." });
-        return;
-      }
-    }
-    
     next.add(resident.id);
     setSelectedIds(next);
   };
 
-  const selectNextFive = () => {
+  const selectAll = () => {
     if (selectionLocked) return;
-    const next = new Set(selectedIds);
-    if (next.size >= 5) return;
-    
-    let targetBatch: string | null = null;
-    if (next.size > 0) {
-       const firstId = Array.from(next)[0];
-       const firstRes = readyRows.find(r => r.id === firstId);
-       if (firstRes) targetBatch = firstRes.batchId;
-    } else {
-       if (readyRows.length > 0) targetBatch = readyRows[0].batchId;
-    }
-    
-    for (const r of readyRows) {
-      if (next.size >= 5) break;
-      if (r.batchId === targetBatch && !next.has(r.id)) {
-        next.add(r.id);
-      }
-    }
-    setSelectedIds(next);
+    setSelectedIds(new Set(readyRows.map(row => row.id)));
   };
 
   const startCatchUp = async () => {
@@ -298,7 +266,8 @@ export default function EastGateCatchUpPage() {
 
   const selectionLocked = jobActive || !!jobProgress?.running || isStarting || uncertaintyLatch || isLoading || isError || progressUnavailable || isDataStale || !catchUpData?.sitesAvailable;
   const selectedRows = readyRows.filter(row => selectedIds.has(row.id));
-  const validSelection = selectedRows.length === selectedIds.size && selectedRows.length > 0 && selectedRows.length <= 5 && new Set(selectedRows.map(row => row.batchId)).size === 1;
+  const validSelection = selectedRows.length === selectedIds.size && selectedRows.length > 0;
+  const allSelected = readyRows.length > 0 && selectedRows.length === readyRows.length;
   const startDisabled = selectionLocked || !validSelection;
   const canAcknowledge = !jobProgress?.running && !!jobProgress && !progressUnavailable && !isError && !isDataStale && progressUpdatedAt > uncertainSince && dataUpdatedAt > uncertainSince;
   const eastGateSiteId = jobProgress?.sites?.find(s => s.siteSlug === "east-gate-nvr")?.siteId ?? 0;
@@ -443,15 +412,20 @@ export default function EastGateCatchUpPage() {
                 </Badge>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="p-4 bg-muted/30 border-b flex justify-between items-center">
+                <div className="p-4 bg-muted/30 border-b flex flex-wrap gap-3 justify-between items-center">
                   <div className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">{selectedIds.size}</span> selected (max 5)
+                    <span className="font-medium text-foreground">{selectedIds.size}</span> of {readyRows.length} selected
                   </div>
-                  <div className="space-x-2">
-                    <Button variant="outline" size="sm" onClick={selectNextFive} disabled={selectedIds.size >= 5 || readyRows.length === 0 || selectionLocked}>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={selectAll} disabled={allSelected || readyRows.length === 0 || selectionLocked}>
                       <CheckSquare className="h-4 w-4 mr-2" />
-                      Select Next 5
+                      Select All
                     </Button>
+                    {selectedIds.size > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => setSelectedIds(new Set())} disabled={selectionLocked}>
+                        Clear
+                      </Button>
+                    )}
                     <Button 
                       size="sm" 
                       onClick={() => setShowConfirm(true)} 
@@ -462,6 +436,9 @@ export default function EastGateCatchUpPage() {
                     </Button>
                   </div>
                 </div>
+                <p className="px-4 py-2 text-xs text-muted-foreground border-b">
+                  Select All includes every ready resident matching your search and batch filter. Review-required residents are excluded.
+                </p>
                 <ScrollArea className="h-[500px]">
                   {isError ? (
                     <div className="p-8 text-center text-destructive">Failed to load residents.</div>
@@ -484,14 +461,15 @@ export default function EastGateCatchUpPage() {
                           <TableRow 
                             key={row.id} 
                             className={`cursor-pointer ${selectedIds.has(row.id) ? 'bg-primary/5' : ''}`}
-                            onClick={() => !startDisabled && handleToggle(row)}
+                            onClick={() => handleToggle(row)}
                           >
                             <TableCell>
                               <Checkbox 
                                 checked={selectedIds.has(row.id)} 
-                                onCheckedChange={() => !startDisabled && handleToggle(row)} 
+                                onCheckedChange={() => handleToggle(row)}
                                 onClick={e => e.stopPropagation()}
-                                disabled={selectionLocked || (!selectedIds.has(row.id) && selectedIds.size >= 5)}
+                                disabled={selectionLocked}
+                                aria-label={`Select ${row.firstName} ${row.lastName}`}
                               />
                             </TableCell>
                             <TableCell>
@@ -586,6 +564,7 @@ export default function EastGateCatchUpPage() {
               <AlertTitle>East Gate ONLY</AlertTitle>
               <AlertDescription>
                 This sync will only push to the East Gate NVR. West Gate and any pending approval statuses will remain untouched.
+                {" "}Residents are processed one at a time. The run stops after the first failure, or when you click Stop.
               </AlertDescription>
             </Alert>
             
