@@ -5,6 +5,7 @@ import {
   finalizeSyncSessionReport,
   recordSyncSessionAttempt,
   recordSyncSessionNotAttempted,
+  selectFailedSyncSessionResults,
   summarizeSyncSessionReport,
 } from "./sync-session-report";
 
@@ -66,4 +67,57 @@ test("separate retry sessions never mutate an earlier saved report", () => {
   recordSyncSessionAttempt(retry, 1, true, null, []);
   assert.equal(savedFirst.results[0]?.status, "failed");
   assert.equal(retry.results[0]?.status, "passed");
+});
+
+test("saved retry accepts only failed members and never broadens successful sites", () => {
+  const report = createSyncSessionReport(residents.slice(0, 2));
+  recordSyncSessionAttempt(report, 1, false, "East failed", [
+    { siteId: 10, siteName: "East", siteSlug: "east", success: false, unifiUserId: null, message: "failed" },
+    { siteId: 20, siteName: "West", siteSlug: "west", success: true, unifiUserId: "w", message: "ok" },
+  ]);
+  recordSyncSessionAttempt(report, 2, true, null, []);
+
+  const selected = selectFailedSyncSessionResults(report, ["east", "west"], [1]);
+  assert.ok(!("error" in selected));
+  assert.deepEqual(selected.targetSiteSlugsByResidentId.get(1), ["east"]);
+
+  const passed = selectFailedSyncSessionResults(report, ["east", "west"], [2]);
+  assert.deepEqual(passed, {
+    error: "Only failed residents from this sync session can be retried",
+    residentIds: [2],
+  });
+  const nonmember = selectFailedSyncSessionResults(report, ["east", "west"], [99]);
+  assert.deepEqual(nonmember, {
+    error: "Selection contains residents outside this sync session",
+    residentIds: [99],
+  });
+});
+
+test("retry-of-retry retains each resident's original intended site subset", () => {
+  const firstRetry = createSyncSessionReport(residents.slice(0, 2), {
+    retryOf: "source",
+    targetSiteSlugsByResidentId: new Map([[1, ["east"]], [2, ["west"]]]),
+  });
+  recordSyncSessionAttempt(firstRetry, 1, false, "East failed again", [
+    { siteId: 10, siteName: "East", siteSlug: "east", success: false, unifiUserId: null, message: "failed" },
+  ]);
+  recordSyncSessionAttempt(firstRetry, 2, false, "West failed again", [
+    { siteId: 20, siteName: "West", siteSlug: "west", success: false, unifiUserId: null, message: "failed" },
+  ]);
+
+  const secondRetry = selectFailedSyncSessionResults(firstRetry, ["east", "west"], [1, 2]);
+  assert.ok(!("error" in secondRetry));
+  assert.deepEqual(secondRetry.targetSiteSlugsByResidentId.get(1), ["east"]);
+  assert.deepEqual(secondRetry.targetSiteSlugsByResidentId.get(2), ["west"]);
+  assert.equal("targetSiteSlugsByResidentId" in firstRetry, false);
+});
+
+test("persisted row provenance cannot expand beyond the session site set", () => {
+  const report = createSyncSessionReport(residents.slice(0, 1), {
+    targetSiteSlugsByResidentId: new Map([[1, ["east", "injected-site"]]]),
+  });
+  recordSyncSessionAttempt(report, 1, false, "failed", []);
+  const retry = selectFailedSyncSessionResults(report, ["east"], [1]);
+  assert.ok(!("error" in retry));
+  assert.deepEqual(retry.targetSiteSlugsByResidentId.get(1), ["east"]);
 });

@@ -1724,6 +1724,14 @@ export const ListSyncSessionsResponseItem = zod.object({
   finishedAt: zod.coerce.date().nullable(),
   updatedAt: zod.coerce.date(),
   siteSlugs: zod.array(zod.string()),
+  catchUp: zod
+    .boolean()
+    .optional()
+    .describe("Whether the saved run used restricted East Gate catch-up mode."),
+  retryOf: zod
+    .string()
+    .optional()
+    .describe("Source sync session id when this run is a saved-report retry."),
 });
 export const ListSyncSessionsResponse = zod.array(ListSyncSessionsResponseItem);
 
@@ -1747,6 +1755,18 @@ export const GetSyncSessionResponse = zod
     finishedAt: zod.coerce.date().nullable(),
     updatedAt: zod.coerce.date(),
     siteSlugs: zod.array(zod.string()),
+    catchUp: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the saved run used restricted East Gate catch-up mode.",
+      ),
+    retryOf: zod
+      .string()
+      .optional()
+      .describe(
+        "Source sync session id when this run is a saved-report retry.",
+      ),
   })
   .and(
     zod.object({
@@ -1765,10 +1785,44 @@ export const GetSyncSessionResponse = zod
               message: zod.string(),
             }),
           ),
+          targetSiteSlugs: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              "Sites intentionally targeted for this resident; retained for exact retry-of-retry behavior.",
+            ),
         }),
       ),
     }),
   );
+
+/**
+ * Derives resident membership, mode, and per-resident failed or missing sites exclusively from the saved report.
+ * @summary Retry selected failed residents from a saved terminal sync report
+ */
+export const RetryFailedSyncSessionResidentsParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const retryFailedSyncSessionResidentsBodyResidentIdsItemMax = 9007199254740991;
+
+export const RetryFailedSyncSessionResidentsBody = zod.object({
+  residentIds: zod
+    .array(
+      zod
+        .number()
+        .min(1)
+        .max(retryFailedSyncSessionResidentsBodyResidentIdsItemMax),
+    )
+    .min(1),
+});
+
+export const RetryFailedSyncSessionResidentsResponse = zod.object({
+  jobId: zod.string(),
+  batchId: zod.string().nullable(),
+  total: zod.number(),
+  running: zod.boolean(),
+});
 
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access

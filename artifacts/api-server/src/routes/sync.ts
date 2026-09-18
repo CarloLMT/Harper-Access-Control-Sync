@@ -43,6 +43,7 @@ import {
   finalizeSyncSessionReport,
   recordSyncSessionAttempt,
   recordSyncSessionNotAttempted,
+  selectFailedSyncSessionResults,
   summarizeSyncSessionReport,
   type SyncSessionReport,
 } from "../lib/sync-session-report";
@@ -55,6 +56,9 @@ import {
   GetSyncSessionResponse,
   ListSyncSessionsQueryParams,
   ListSyncSessionsResponse,
+  RetryFailedSyncSessionResidentsBody,
+  RetryFailedSyncSessionResidentsParams,
+  RetryFailedSyncSessionResidentsResponse,
   StartConsoleVerificationParams,
 } from "@workspace/api-zod";
 
@@ -88,6 +92,28 @@ const startGuard = new ExclusiveStartGuard();
 
 type ResidentRow = typeof residentsTable.$inferSelect;
 
+function reserveBulkSyncStart(
+  res: { status: (code: number) => { json: (body: unknown) => unknown } },
+): (() => void) | null {
+  if (activeJob?.running) {
+    res.status(409).json({ error: "A bulk sync is already starting or running" });
+    return null;
+  }
+  const release = startGuard.tryAcquire();
+  if (!release) {
+    res.status(409).json({ error: "A bulk sync is already starting or running" });
+    return null;
+  }
+  // Keep this second check: another start can have published activeJob before
+  // releasing its short database-start reservation.
+  if (activeJob?.running) {
+    release();
+    res.status(409).json({ error: "A bulk sync is already starting or running" });
+    return null;
+  }
+  return release;
+}
+
 async function persistSyncSession(job: BulkSyncJob, report: SyncSessionReport): Promise<void> {
   const finishedAt = job.finishedAt ? new Date(job.finishedAt) : null;
   const [saved] = await db
@@ -103,11 +129,27 @@ async function persistSyncSession(job: BulkSyncJob, report: SyncSessionReport): 
   if (!saved) throw new Error(`Sync session ${job.id} could not be persisted`);
 }
 
+function handleBulkSyncBackgroundCrash(jobId: string, err: unknown, logMessage: string): void {
+  logger.error({ err, jobId }, logMessage);
+  if (activeJob?.id !== jobId) return;
+  activeJob.running = false;
+  activeJob.status = "failed";
+  activeJob.lastError = err instanceof Error ? err.message : "Unknown error";
+  activeJob.finishedAt = new Date().toISOString();
+  for (const site of activeJob.sites) {
+    if (site.completed < site.total) {
+      site.status = "stopped";
+      site.lastError = activeJob.lastError;
+    }
+  }
+}
+
 async function runBulkSyncBackground(
   jobId: string,
   residents: ResidentRow[],
   report: SyncSessionReport,
   siteIds?: number[],
+  siteIdsByResidentId?: Map<number, number[]>,
 ): Promise<void> {
   // Process one resident at a time to avoid flooding the UniFi console (each resident
   // triggers 5-10 API calls through the ngrok bridge; running many concurrently causes
@@ -126,6 +168,10 @@ async function runBulkSyncBackground(
       if (!job || job.id !== jobId || !job.running || job.stopRequested) break;
 
       const resident = residents[i]!;
+      const residentSiteIds = siteIdsByResidentId?.get(resident.id) ?? siteIds;
+      const residentTargetSites = residentSiteIds
+        ? job.sites.filter((site) => residentSiteIds.includes(site.siteId))
+        : job.sites;
       const residentName = `${resident.firstName} ${resident.lastName}`;
       const observedOutcomes: SiteSyncOutcome[] = [];
       const observer = {
@@ -149,7 +195,7 @@ async function runBulkSyncBackground(
           const reason = !current.sitesAvailable
             ? "East Gate or West Gate is no longer active"
             : currentRow?.blockedReason ?? "Resident no longer differs between West Gate and East Gate";
-          for (const site of job.sites) progress?.skip(resident.id, site.siteId, reason);
+          for (const site of residentTargetSites) progress?.skip(resident.id, site.siteId, reason);
           recordCatchUpRecheckSkip(job, reason);
           recordSyncSessionNotAttempted(report, resident.id, reason);
           await persistSyncSession(job, report);
@@ -160,7 +206,7 @@ async function runBulkSyncBackground(
       let result: Awaited<ReturnType<typeof syncResidentFull>> | null = null;
       let thrownMessage: string | null = null;
       try {
-        result = await syncResidentFull(resident.id, logger, siteIds, observer);
+        result = await syncResidentFull(resident.id, logger, residentSiteIds, observer);
       } catch (err) {
         thrownMessage = err instanceof Error ? err.message : "Unknown error";
         await db
@@ -175,7 +221,7 @@ async function runBulkSyncBackground(
       const targetedOutcomes = result?.siteResults ?? observedOutcomes;
       const attemptedSiteIds = new Set(targetedOutcomes.map((outcome) => outcome.siteId));
       const skipReason = thrownMessage ?? result?.message ?? "Sync was not attempted";
-      for (const site of job.sites) {
+      for (const site of residentTargetSites) {
         if (!attemptedSiteIds.has(site.siteId)) {
           progress?.skip(resident.id, site.siteId, skipReason);
         }
@@ -185,7 +231,7 @@ async function runBulkSyncBackground(
       // this job, not ResidentSyncResult.success (which reflects all active
       // sites when a retry is restricted to a subset).
       const succeeded = thrownMessage === null && targetedSiteSyncSucceeded(
-        job.sites.map((site) => site.siteId),
+        residentTargetSites.map((site) => site.siteId),
         targetedOutcomes,
       );
       job.completed++;
@@ -329,6 +375,244 @@ router.get("/sync/sessions/:id", async (req, res): Promise<void> => {
     siteSlugs: row.siteSlugs,
     results: report.results,
   }));
+});
+
+router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> => {
+  const parsedParams = RetryFailedSyncSessionResidentsParams.safeParse(req.params);
+  const parsedBody = RetryFailedSyncSessionResidentsBody.safeParse(req.body);
+  const sessionId = parsedParams.success ? parsedParams.data.id : null;
+  const rawIds = parsedBody.success ? parsedBody.data.residentIds : null;
+  const bodyKeys = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+    ? Object.keys(req.body)
+    : [];
+  if (
+    sessionId === null ||
+    sessionId.length === 0 ||
+    Object.keys(req.query).length > 0 ||
+    bodyKeys.length !== 1 ||
+    bodyKeys[0] !== "residentIds" ||
+    !Array.isArray(rawIds) ||
+    rawIds.length === 0 ||
+    rawIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) ||
+    new Set(rawIds).size !== rawIds.length
+  ) {
+    res.status(400).json({ error: "residentIds must be a nonempty array of unique positive safe integers" });
+    return;
+  }
+  const residentIds = rawIds as number[];
+  const releaseStartReservation = reserveBulkSyncStart(res);
+  if (!releaseStartReservation) return;
+
+  try {
+    const [source] = await db.select().from(syncSessionsTable).where(eq(syncSessionsTable.id, sessionId));
+    if (!source) {
+      res.status(404).json({ error: "Sync session not found" });
+      return;
+    }
+    if (source.status === "running") {
+      res.status(400).json({ error: "Only terminal sync sessions can be retried" });
+      return;
+    }
+
+    const sourceReport = source.report as unknown as SyncSessionReport;
+    const selection = selectFailedSyncSessionResults(sourceReport, source.siteSlugs, residentIds);
+    if ("error" in selection) {
+      res.status(400).json(selection);
+      return;
+    }
+    const emptyTargetIds = residentIds.filter(
+      (residentId) => (selection.targetSiteSlugsByResidentId.get(residentId)?.length ?? 0) === 0,
+    );
+    if (emptyTargetIds.length > 0) {
+      res.status(409).json({
+        error: "Selected residents have no failed or missing site outcome to retry",
+        residentIds: emptyTargetIds,
+      });
+      return;
+    }
+
+    // Reports predating catchUp provenance are treated conservatively: an
+    // East-only source is still subject to catch-up restrictions.
+    const catchUp = sourceReport.catchUp
+      ?? (source.siteSlugs.length === 1 && source.siteSlugs[0] === EAST_GATE_SLUG);
+    const targetSlugs = [...new Set(
+      [...selection.targetSiteSlugsByResidentId.values()].flat(),
+    )];
+    if (catchUp && (targetSlugs.length !== 1 || targetSlugs[0] !== EAST_GATE_SLUG)) {
+      res.status(409).json({ error: "Catch-up retries must target East Gate only" });
+      return;
+    }
+
+    const sites = targetSlugs.length
+      ? await db
+          .select({ id: unifiSitesTable.id, name: unifiSitesTable.name, slug: unifiSitesTable.slug })
+          .from(unifiSitesTable)
+          .where(and(eq(unifiSitesTable.isActive, true), inArray(unifiSitesTable.slug, targetSlugs)))
+      : [];
+    const foundSlugs = new Set(sites.map((site) => site.slug));
+    const staleSiteSlugs = targetSlugs.filter((slug) => !foundSlugs.has(slug));
+    if (staleSiteSlugs.length > 0) {
+      res.status(409).json({ error: `Saved report sites are no longer active: ${staleSiteSlugs.join(", ")}` });
+      return;
+    }
+
+    const now = new Date();
+    const eligibleResidents = await db
+      .select()
+      .from(residentsTable)
+      .where(and(
+        inArray(residentsTable.id, residentIds),
+        isNull(residentsTable.archivedAt),
+        ne(residentsTable.selfRegistered, true),
+        or(
+          isNull(residentsTable.residentType),
+          ne(residentsTable.residentType, "tenant"),
+          and(
+            isNotNull(residentsTable.leaseExpiresAt),
+            gt(residentsTable.leaseExpiresAt, now),
+            sql`exists (
+              select 1 from tenant_registrations tr
+              where tr.resident_id = ${residentsTable.id}
+                and tr.is_latest = true and tr.status = 'approved'
+            )`,
+          ),
+        ),
+      ));
+    const eligibleIds = new Set(eligibleResidents.map((resident) => resident.id));
+    const staleResidentIds = residentIds.filter((residentId) => !eligibleIds.has(residentId));
+    if (staleResidentIds.length > 0) {
+      res.status(409).json({
+        error: "Selection contains residents who are missing or no longer eligible to sync",
+        residentIds: staleResidentIds,
+      });
+      return;
+    }
+
+    if (catchUp) {
+      const current = await getEastGateCatchUpStatus(residentIds);
+      const rows = new Map(current.rows.map((row) => [row.id, row]));
+      const staleIds = residentIds.filter((residentId) => !rows.get(residentId)?.eligible);
+      if (!current.sitesAvailable || staleIds.length > 0) {
+        res.status(409).json({
+          error: "Catch-up selection is stale or no longer has a West/East discrepancy",
+          ...(staleIds.length ? { residentIds: staleIds } : {}),
+        });
+        return;
+      }
+    }
+    if (await hasActiveConsoleVerification()) {
+      res.status(409).json({ error: "A read-only console verification scan is running; wait for it before bulk sync" });
+      return;
+    }
+    // The reservation serializes this final check with every other bulk start.
+    if (activeJob?.running) {
+      res.status(409).json({ error: "A bulk sync is already starting or running" });
+      return;
+    }
+
+    const members = await db
+      .select({ residentId: syncBatchMembersTable.residentId, batchId: syncBatchMembersTable.batchId })
+      .from(syncBatchMembersTable)
+      .where(inArray(syncBatchMembersTable.residentId, residentIds));
+    const batchPlan = planEastGateCatchUpBatches(residentIds, members, createSyncBatchId);
+    if (batchPlan.createdBatchId) {
+      await db.transaction(async (tx) => {
+        await tx.insert(syncBatchesTable).values({
+          id: batchPlan.createdBatchId!,
+          status: "running",
+          siteSlugs: targetSlugs,
+        });
+        await tx.insert(syncBatchMembersTable).values(
+          batchPlan.unassignedResidentIds.map((residentId) => ({
+            batchId: batchPlan.createdBatchId!,
+            residentId,
+          })),
+        );
+      });
+    }
+    if (batchPlan.touchedBatchIds.length > 0) {
+      await db.update(syncBatchesTable)
+        .set({ status: "running", finishedAt: null })
+        .where(inArray(syncBatchesTable.id, batchPlan.touchedBatchIds));
+    }
+
+    const siteIdBySlug = new Map(sites.map((site) => [site.slug, site.id]));
+    const siteIdsByResidentId = new Map(
+      residentIds.map((residentId) => [
+        residentId,
+        selection.targetSiteSlugsByResidentId.get(residentId)!.map((slug) => siteIdBySlug.get(slug)!),
+      ]),
+    );
+    const jobId = randomUUID();
+    const startedAt = new Date().toISOString();
+    activeJob = {
+      id: jobId,
+      force: false,
+      startedAt,
+      status: "running",
+      stopRequested: false,
+      total: eligibleResidents.length,
+      completed: 0,
+      succeeded: 0,
+      failed: 0,
+      running: true,
+      sites: sites.map((site) => ({
+        siteId: site.id,
+        siteName: site.name,
+        siteSlug: site.slug,
+        total: [...siteIdsByResidentId.values()].filter((ids) => ids.includes(site.id)).length,
+        completed: 0,
+        succeeded: 0,
+        failed: 0,
+        skipped: 0,
+        status: "waiting",
+        currentResident: null,
+        lastError: null,
+      })),
+      batchId: batchPlan.createdBatchId ?? batchPlan.touchedBatchIds[0],
+      batchIds: batchPlan.touchedBatchIds,
+      catchUp,
+    };
+    const report = createSyncSessionReport(eligibleResidents, {
+      catchUp,
+      retryOf: source.id,
+      targetSiteSlugsByResidentId: selection.targetSiteSlugsByResidentId,
+    });
+    try {
+      await db.insert(syncSessionsTable).values({
+        id: jobId,
+        status: "running",
+        siteSlugs: targetSlugs,
+        report: report as unknown as Record<string, unknown>,
+        startedAt: new Date(startedAt),
+        updatedAt: new Date(startedAt),
+      });
+    } catch (error) {
+      try {
+        if (batchPlan.touchedBatchIds.length > 0) {
+          await db
+            .update(syncBatchesTable)
+            .set({ status: "failed", finishedAt: new Date() })
+            .where(inArray(syncBatchesTable.id, batchPlan.touchedBatchIds));
+        }
+      } finally {
+        activeJob = null;
+      }
+      throw error;
+    }
+
+    res.json(RetryFailedSyncSessionResidentsResponse.parse({
+      jobId,
+      batchId: activeJob.batchId ?? null,
+      total: eligibleResidents.length,
+      running: true,
+    }));
+    runBulkSyncBackground(jobId, eligibleResidents, report, undefined, siteIdsByResidentId).catch((err) => {
+      handleBulkSyncBackgroundCrash(jobId, err, "Saved report retry background job crashed");
+    });
+  } finally {
+    releaseStartReservation();
+  }
 });
 
 // ─── GET /sync/status — global + per-site counts ─────────────────────────────
@@ -968,15 +1252,8 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     }
   }
 
-  if (activeJob?.running) {
-    res.status(409).json({ error: "A bulk sync is already starting or running", job: activeJob });
-    return;
-  }
-  const releaseStartReservation = startGuard.tryAcquire();
-  if (!releaseStartReservation) {
-    res.status(409).json({ error: "A bulk sync is already starting or running", job: activeJob });
-    return;
-  }
+  const releaseStartReservation = reserveBulkSyncStart(res);
+  if (!releaseStartReservation) return;
 
   try {
   const allActiveSites = await db
@@ -1259,7 +1536,13 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     batchIds,
     catchUp,
   };
-  const sessionReport = createSyncSessionReport(pendingResidents);
+  const intendedSiteSlugs = filteredSites.map((site) => site.slug);
+  const sessionReport = createSyncSessionReport(pendingResidents, {
+    catchUp,
+    targetSiteSlugsByResidentId: new Map(
+      pendingResidents.map((resident) => [resident.id, intendedSiteSlugs]),
+    ),
+  });
 
   // Accountability is established before the caller is told the job started.
   // A persistence failure propagates as an explicit 500 and no console call starts.
@@ -1295,19 +1578,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
 
   // Fire-and-forget — never awaited so the HTTP response is already sent
   runBulkSyncBackground(jobId, pendingResidents, sessionReport, siteIdsFilter).catch((err) => {
-    logger.error({ err, jobId }, "Bulk sync background job crashed");
-    if (activeJob?.id === jobId) {
-      activeJob.running = false;
-      activeJob.status = "failed";
-      activeJob.lastError = err instanceof Error ? err.message : "Unknown error";
-      activeJob.finishedAt = new Date().toISOString();
-      for (const site of activeJob.sites) {
-        if (site.completed < site.total) {
-          site.status = "stopped";
-          site.lastError = activeJob.lastError;
-        }
-      }
-    }
+    handleBulkSyncBackgroundCrash(jobId, err, "Bulk sync background job crashed");
   });
   } finally {
     releaseStartReservation();

@@ -15,17 +15,28 @@ import {
   History,
   Loader2,
   MinusCircle,
+  RefreshCw,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -48,6 +59,24 @@ interface SyncSessionReportProps {
   jobId?: string;
   running?: boolean;
   siteSlug?: string;
+  onRetryStarted?: (jobId: string) => void;
+}
+
+interface SyncProgressSummary {
+  id?: string;
+  running: boolean;
+}
+
+interface RetryFailedResponse {
+  jobId: string;
+  batchId: string | null;
+  total: number;
+  running: true;
+}
+
+interface RetryFailedError {
+  error?: string;
+  residentIds?: number[];
 }
 
 class ApiError extends Error {
@@ -61,8 +90,8 @@ class ApiError extends Error {
 
 const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, { credentials: "include" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${apiBase}${path}`, { credentials: "include", signal });
   if (!response.ok) {
     throw new ApiError(response.status, `Request failed (${response.status})`);
   }
@@ -139,16 +168,30 @@ function ResultBadge({ status }: { status: ResidentStatus }) {
   );
 }
 
-export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionReportProps) {
+export function SyncSessionReport({ jobId, running, siteSlug, onRetryStarted }: SyncSessionReportProps) {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | undefined>(jobId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ResidentStatus | "all">("all");
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
+  const [selectedFailedIds, setSelectedFailedIds] = useState<Set<number>>(new Set());
+  const [showRetryConfirm, setShowRetryConfirm] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryMessage, setRetryMessage] = useState<{ text: string; uncertain?: boolean } | null>(null);
+  const [uncertainSince, setUncertainSince] = useState(0);
+  const retryInFlight = useRef(false);
   const previousRunning = useRef(running);
   const siteQuery = siteSlug ? `?siteSlug=${encodeURIComponent(siteSlug)}` : "";
+
+  const progressQuery = useQuery({
+    queryKey: ["sync-job-progress"],
+    queryFn: ({ signal }) => getJson<SyncProgressSummary>("/api/sync/residents/progress", signal),
+    refetchInterval: 3_000,
+    staleTime: 1_000,
+    retry: false,
+  });
 
   const historyQuery = useQuery({
     queryKey: ["sync-sessions", siteSlug ?? "all"],
@@ -163,6 +206,12 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
       return hasRunningSession || currentSessionNotListed ? 3_000 : false;
     },
   });
+  const scopedHistory = useMemo(
+    () => (historyQuery.data ?? []).filter(
+      (item) => !siteSlug || (item.siteSlugs.length === 1 && item.siteSlugs[0] === siteSlug),
+    ),
+    [historyQuery.data, siteSlug],
+  );
 
   useEffect(() => {
     if (jobId) {
@@ -172,10 +221,10 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
   }, [jobId, queryClient]);
 
   useEffect(() => {
-    if (!selectedId && historyQuery.data?.length) {
-      setSelectedId(historyQuery.data[0].id);
+    if (!selectedId && scopedHistory.length) {
+      setSelectedId(scopedHistory[0].id);
     }
-  }, [historyQuery.data, selectedId]);
+  }, [scopedHistory, selectedId]);
 
   const reportQuery = useQuery({
     queryKey: ["sync-session", selectedId],
@@ -200,6 +249,9 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
     setPage(1);
     setSearch("");
     setStatusFilter("all");
+    setSelectedFailedIds(new Set());
+    setShowRetryConfirm(false);
+    setRetryMessage((current) => current?.uncertain ? current : null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -217,14 +269,172 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
     });
   }, [reportQuery.data?.results, search, statusFilter]);
 
+  const searchMatchingFailedResults = useMemo(() => {
+    const normalized = search.trim().toLocaleLowerCase();
+    return (reportQuery.data?.results ?? []).filter((resident) => (
+      resident.status === "failed"
+      && (
+        !normalized
+        || resident.residentName.toLocaleLowerCase().includes(normalized)
+        || String(resident.residentId).includes(normalized)
+      )
+    ));
+  }, [reportQuery.data?.results, search]);
+
   const pageCount = Math.max(1, Math.ceil(filteredResults.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const visibleResults = filteredResults.slice((safePage - 1) * pageSize, safePage * pageSize);
   const session = reportQuery.data;
   const reportError = reportQuery.error instanceof ApiError ? reportQuery.error : undefined;
   const selectedSessionIsMissing = Boolean(
-    selectedId && !historyQuery.data?.some((item) => item.id === selectedId),
+    selectedId && !scopedHistory.some((item) => item.id === selectedId),
   );
+  const reportOutsideSiteScope = Boolean(
+    siteSlug
+    && session
+    && (session.siteSlugs.length !== 1 || session.siteSlugs[0] !== siteSlug),
+  );
+  const allMatchingFailedSelected = searchMatchingFailedResults.length > 0
+    && searchMatchingFailedResults.every((resident) => selectedFailedIds.has(resident.residentId));
+  const someMatchingFailedSelected = searchMatchingFailedResults.some((resident) => selectedFailedIds.has(resident.residentId));
+  const selectedFailedResults = (session?.results ?? []).filter(
+    (resident) => resident.status === "failed" && selectedFailedIds.has(resident.residentId),
+  );
+  const progressFresh = Boolean(
+    progressQuery.data
+    && !progressQuery.isError
+    && Date.now() - progressQuery.dataUpdatedAt <= 10_000,
+  );
+  const retryUnavailable = !progressFresh || progressQuery.isLoading;
+  const anotherJobRunning = running === true || progressQuery.data?.running === true;
+  const finalSourceAvailable = Boolean(
+    selectedId
+    && session
+    && session.id === selectedId
+    && session.status !== "running"
+    && !reportQuery.isError
+    && !reportQuery.isLoading,
+  );
+  const selectionMatchesSource = selectedFailedResults.length === selectedFailedIds.size;
+  const retryDisabled = selectedFailedIds.size === 0
+    || retrying
+    || retryInFlight.current
+    || !finalSourceAvailable
+    || !selectionMatchesSource
+    || anotherJobRunning
+    || retryUnavailable
+    || reportOutsideSiteScope
+    || Boolean(retryMessage?.uncertain);
+
+  const toggleFailed = (residentId: number) => {
+    if (retrying) return;
+    setSelectedFailedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(residentId)) next.delete(residentId);
+      else next.add(residentId);
+      return next;
+    });
+  };
+
+  const toggleAllMatchingFailed = () => {
+    if (retrying) return;
+    setSelectedFailedIds((previous) => {
+      const next = new Set(previous);
+      if (allMatchingFailedSelected) {
+        searchMatchingFailedResults.forEach((resident) => next.delete(resident.residentId));
+      } else {
+        searchMatchingFailedResults.forEach((resident) => next.add(resident.residentId));
+      }
+      return next;
+    });
+  };
+
+  const refreshAfterUncertainRetry = async () => {
+    const result = await progressQuery.refetch();
+    if (
+      result.isSuccess
+      && result.dataUpdatedAt > uncertainSince
+      && result.data?.running === false
+    ) {
+      setRetryMessage(null);
+      setUncertainSince(0);
+    }
+  };
+
+  const retrySelectedFailed = async () => {
+    if (!selectedId || retryDisabled || retryInFlight.current) return;
+    const sourceSessionId = selectedId;
+    const residentIds = Array.from(selectedFailedIds);
+    if (residentIds.length === 0) return;
+    retryInFlight.current = true;
+    setRetrying(true);
+    setRetryMessage(null);
+    try {
+      // Stop an older progress response from landing after this retry is accepted.
+      await queryClient.cancelQueries({ queryKey: ["sync-job-progress"] });
+      const response = await fetch(
+        `${apiBase}/api/sync/sessions/${encodeURIComponent(sourceSessionId)}/retry-failed`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ residentIds }),
+        },
+      );
+      const body = await response.json().catch(() => null) as RetryFailedResponse | RetryFailedError | null;
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 404 || response.status === 409) {
+          const error = body as RetryFailedError | null;
+          const rejectedIds = error?.residentIds?.length
+            ? ` Affected resident IDs: ${error.residentIds.join(", ")}.`
+            : "";
+          setRetryMessage({
+            text: `${error?.error ?? `Retry was rejected (${response.status}).`}${rejectedIds}`,
+          });
+          setShowRetryConfirm(false);
+          void progressQuery.refetch();
+          void queryClient.invalidateQueries({ queryKey: ["sync-sessions"] });
+          void queryClient.invalidateQueries({ queryKey: ["sync-session", sourceSessionId] });
+          return;
+        }
+        throw new Error("Retry request outcome unknown");
+      }
+      const accepted = body as RetryFailedResponse | null;
+      if (
+        !accepted?.jobId
+        || accepted.running !== true
+        || accepted.total !== residentIds.length
+      ) {
+        throw new Error("Unexpected retry response");
+      }
+      // A page-level progress observer may have started another request while the
+      // POST was pending. Cancel it before notifying the owner about the new ID.
+      const progressCancellation = queryClient.cancelQueries({ queryKey: ["sync-job-progress"] });
+      onRetryStarted?.(accepted.jobId);
+      setShowRetryConfirm(false);
+      setSelectedFailedIds(new Set());
+      setSelectedId(accepted.jobId);
+      setOpen(true);
+      void progressCancellation.then(() => (
+        queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] })
+      ));
+      void queryClient.invalidateQueries({ queryKey: ["sync-sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["sync-session", accepted.jobId] });
+    } catch {
+      const now = Date.now();
+      setUncertainSince(now);
+      setRetryMessage({
+        text: "The retry request may have started a sync. Do not submit it again until sync progress has been refreshed and confirms no job is running.",
+        uncertain: true,
+      });
+      setShowRetryConfirm(false);
+      void queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      void queryClient.invalidateQueries({ queryKey: ["sync-sessions"] });
+    } finally {
+      retryInFlight.current = false;
+      setRetrying(false);
+    }
+  };
 
   return (
     <Card data-testid="sync-session-report">
@@ -254,7 +464,12 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
           <Select
             value={selectedId ?? ""}
             onValueChange={setSelectedId}
-            disabled={historyQuery.isLoading || (!historyQuery.data?.length && !selectedId)}
+            disabled={
+              retrying
+              || retryInFlight.current
+              || historyQuery.isLoading
+              || (!historyQuery.data?.length && !selectedId)
+            }
           >
             <SelectTrigger id="sync-session-history" data-testid="select-sync-session">
               <SelectValue placeholder={historyQuery.isLoading ? "Loading session history…" : "Select a saved session"} />
@@ -267,7 +482,7 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
                     : `Current session · ${selectedId}`}
                 </SelectItem>
               )}
-              {(historyQuery.data ?? []).map((item) => (
+              {scopedHistory.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
                   {formatDate(item.startedAt)} · {statusLabel(item)} · {item.total} residents
                 </SelectItem>
@@ -289,7 +504,7 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
               </Button>
             </div>
           )}
-          {!historyQuery.isLoading && !historyQuery.isError && historyQuery.data?.length === 0 && !jobId && (
+          {!historyQuery.isLoading && !historyQuery.isError && scopedHistory.length === 0 && !jobId && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="empty-sync-history">
               <span>No saved sync sessions are available yet.</span>
               <Button
@@ -391,6 +606,43 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
             </div>
 
             <CollapsibleContent className="space-y-4">
+              {retryMessage && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+                  data-testid={retryMessage.uncertain ? "alert-retry-sync-uncertain" : "alert-retry-sync-error"}
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span className="flex-1">{retryMessage.text}</span>
+                  {retryMessage.uncertain && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refreshAfterUncertainRetry()}
+                      disabled={progressQuery.isFetching}
+                      data-testid="button-refresh-progress-after-uncertain-retry"
+                    >
+                      <RefreshCw className={`mr-2 h-3.5 w-3.5 ${progressQuery.isFetching ? "animate-spin" : ""}`} />
+                      Refresh progress
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {reportOutsideSiteScope && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+                  data-testid="alert-retry-report-outside-site-scope"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                  <p>
+                    This report includes other consoles, so it cannot be retried from the East Gate catch-up view.
+                    Open <strong>Residents</strong> to review and retry this multi-console session.
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Input
                   value={search}
@@ -414,6 +666,44 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
                 </Select>
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/20 p-3">
+                <div>
+                  <p className="text-sm font-medium" data-testid="text-selected-failed-count">
+                    {selectedFailedIds.size} failed resident{selectedFailedIds.size === 1 ? "" : "s"} selected
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Select all includes all {searchMatchingFailedResults.length} failed resident{searchMatchingFailedResults.length === 1 ? "" : "s"} matching the current search across every report page.
+                  </p>
+                  {retryUnavailable && (
+                    <p className="mt-1 text-xs text-destructive" data-testid="text-retry-progress-unavailable">
+                      Retry is disabled until current sync progress is available and fresh.
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedFailedIds.size > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedFailedIds(new Set())}
+                      disabled={retrying}
+                      data-testid="button-clear-failed-selection"
+                    >
+                      Clear selection
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    onClick={() => setShowRetryConfirm(true)}
+                    disabled={retryDisabled}
+                    data-testid="button-retry-selected-failed"
+                  >
+                    {retrying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />}
+                    Retry selected failed ({selectedFailedIds.size})
+                  </Button>
+                </div>
+              </div>
+
               {session.results.length === 0 ? (
                 <p className="rounded-md border p-4 text-sm text-muted-foreground" data-testid="empty-sync-results">
                   This session does not have any resident results yet.
@@ -427,6 +717,15 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-12">
+                          <Checkbox
+                            checked={allMatchingFailedSelected ? true : someMatchingFailedSelected ? "indeterminate" : false}
+                            onCheckedChange={toggleAllMatchingFailed}
+                            disabled={searchMatchingFailedResults.length === 0 || retrying}
+                            aria-label={`Select all ${searchMatchingFailedResults.length} failed residents matching the current search across all pages`}
+                            data-testid="checkbox-select-all-failed-results"
+                          />
+                        </TableHead>
                         <TableHead className="w-24">ID</TableHead>
                         <TableHead className="min-w-48">Resident</TableHead>
                         <TableHead>Status</TableHead>
@@ -436,6 +735,17 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
                     <TableBody>
                       {visibleResults.map((resident) => (
                         <TableRow key={resident.residentId} data-testid={`row-sync-result-${resident.residentId}`}>
+                          <TableCell>
+                            {resident.status === "failed" && (
+                              <Checkbox
+                                checked={selectedFailedIds.has(resident.residentId)}
+                                onCheckedChange={() => toggleFailed(resident.residentId)}
+                                disabled={retrying}
+                                aria-label={`Select failed resident ${resident.residentName}`}
+                                data-testid={`checkbox-retry-failed-${resident.residentId}`}
+                              />
+                            )}
+                          </TableCell>
                           <TableCell className="font-mono text-xs">{resident.residentId}</TableCell>
                           <TableCell className="font-medium">{resident.residentName}</TableCell>
                           <TableCell><ResultBadge status={resident.status} /></TableCell>
@@ -513,6 +823,62 @@ export function SyncSessionReport({ jobId, running, siteSlug }: SyncSessionRepor
           </CardContent>
         </Collapsible>
       ) : null}
+
+      <Dialog open={showRetryConfirm} onOpenChange={(nextOpen) => !retrying && setShowRetryConfirm(nextOpen)}>
+        <DialogContent data-testid="dialog-confirm-retry-failed">
+          <DialogHeader>
+            <DialogTitle>Confirm failed resident retry</DialogTitle>
+            <DialogDescription>
+              Start a new sync session for {selectedFailedResults.length} selected failed resident{selectedFailedResults.length === 1 ? "" : "s"}?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <p className="rounded-md border bg-muted/30 p-3" data-testid="text-retry-destination-scope">
+              {siteSlug === "east-gate-nvr"
+                ? "East Gate ONLY: this remains a catch-up sync. "
+                : "The retry keeps the original sync source and scope. "}
+              Each resident is sent only to destinations that failed in the original session. Successful destinations, approvals, and batch membership are left unchanged.
+            </p>
+            <div>
+              <p className="mb-2 font-medium">Selected failures and original failed destinations:</p>
+              <ul className="max-h-56 space-y-2 overflow-y-auto rounded-md border p-3" data-testid="list-confirm-retry-failed">
+                {selectedFailedResults.map((resident) => {
+                  const failedSites = resident.siteResults.filter((site) => !site.success);
+                  return (
+                    <li key={resident.residentId}>
+                      <span className="font-medium">{resident.residentName}</span>
+                      <span className="text-muted-foreground"> (ID {resident.residentId}) — </span>
+                      <span className="text-destructive">
+                        {failedSites.length > 0
+                          ? failedSites.map((site) => site.siteName).join(", ")
+                          : "Original failed destination recorded by the server"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowRetryConfirm(false)}
+              disabled={retrying}
+              data-testid="button-cancel-retry-failed"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void retrySelectedFailed()}
+              disabled={retryDisabled}
+              data-testid="button-confirm-retry-failed"
+            >
+              {retrying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Retry {selectedFailedResults.length} failed
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

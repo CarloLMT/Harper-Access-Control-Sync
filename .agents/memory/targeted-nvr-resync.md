@@ -3,8 +3,8 @@ name: Targeted NVR resync sequencing
 description: Constraint for retrying a selected resident set across multiple UniFi sites
 ---
 
-The bulk sync service permits only one background job at a time. A targeted retry across multiple NVR sites must therefore submit each site separately and wait for the current job to finish before starting the next site.
+The bulk sync service permits only one background job at a time. Separate site-targeted bulk requests must wait for each preceding job to finish; a report-driven retry can instead use one job with a different failed-site target set for each resident.
 
-**Why:** Starting the next site while a job is active is rejected, while a full force re-sync would unnecessarily push every resident instead of only the affected set.
+**Why:** Starting another job while one is active is rejected, while a full force re-sync unnecessarily pushes residents or consoles that already succeeded. The user wants selected failed attempts retried directly from the online report.
 
-**How to apply:** Reuse the selected resident IDs with one `siteSlug` per request, poll the progress endpoint to completion, then submit the next site.
+**How to apply:** For separate site requests, reuse selected resident IDs with one `siteSlug` per request and poll to completion before submitting the next. For report retries, use the saved failed-attempt scope per resident; preserve it through subsequent retries instead of applying the session's combined site list to everyone.

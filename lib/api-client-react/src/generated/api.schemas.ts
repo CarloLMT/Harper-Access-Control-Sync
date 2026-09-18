@@ -744,6 +744,10 @@ export interface SyncSessionMetadata {
   finishedAt: string | null;
   updatedAt: string;
   siteSlugs: string[];
+  /** Whether the saved run used restricted East Gate catch-up mode. */
+  catchUp?: boolean;
+  /** Source sync session id when this run is a saved-report retry. */
+  retryOf?: string;
 }
 
 export interface SyncSessionSiteResult {
@@ -771,11 +775,31 @@ export interface SyncSessionResidentResult {
   /** @nullable */
   message: string | null;
   siteResults: SyncSessionSiteResult[];
+  /** Sites intentionally targeted for this resident; retained for exact retry-of-retry behavior. */
+  targetSiteSlugs?: string[];
 }
 
 export type SyncSession = SyncSessionMetadata & {
   results: SyncSessionResidentResult[];
 };
+
+export interface RetryFailedSyncSessionRequest {
+  /** @minItems 1 */
+  residentIds: number[];
+}
+
+export interface RetryFailedSyncSessionResponse {
+  jobId: string;
+  /** @nullable */
+  batchId: string | null;
+  total: number;
+  running: true;
+}
+
+export interface RetryFailedSyncSessionError {
+  error: string;
+  residentIds?: number[];
+}
 
 export interface SyncResult {
   success: boolean;

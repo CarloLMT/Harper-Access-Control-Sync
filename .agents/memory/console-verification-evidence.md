@@ -33,8 +33,8 @@ Treat development sync controls as capable of affecting real consoles, not as a 
 
 **How to apply:** Intercept all API traffic in browser interaction tests with synthetic resident/job responses; test backend eligibility and destination guards separately with mocks. Cover zero-selection controls, other-site jobs, stopped/partial progress, and uncertain POST outcomes. Never submit a real sync just to prove the button works.
 
-Bulk catch-up should continue after individual resident failures and provide a saved, resident-by-resident session report; do not reintroduce stop-on-first-error.
+Bulk catch-up should continue after individual resident failures and provide a saved, interactive online resident-by-resident report; do not reintroduce stop-on-first-error or make CSV the primary report.
 
-**Why:** The user explicitly rejected automatic stopping after a credential failure and requested the complete pass/fail report after the session. Existing immutable batch membership can span multiple retry sessions, so a batch alone does not identify a report.
+**Why:** The user explicitly rejected automatic stopping after a credential failure, then clarified that the online report must let staff select failed attempts for retry; CSV is optional. Existing immutable batch membership can span multiple retry sessions, so a batch alone does not identify a report.
 
-**How to apply:** Preserve approval, lease, and credential-completion checks. Distinguish failed attempts from residents not attempted; retain successful and failed outcomes independently for each session. Only an explicit Stop or a fatal job/accountability error should end processing early. Never interpret this behavior change as permission to approve residents or start live jobs on the user's behalf.
+**How to apply:** Preserve approval, lease, and credential-completion checks. Distinguish failed attempts from residents not attempted; retain successful and failed outcomes independently for each session. Derive retry destinations from the selected original attempts, never from a union that adds another resident's consoles on a later retry. Only an explicit Stop or a fatal job/accountability error should end processing early. Never interpret this behavior change as permission to approve residents or start live jobs on the user's behalf.

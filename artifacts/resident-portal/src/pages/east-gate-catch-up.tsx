@@ -376,6 +376,12 @@ export default function EastGateCatchUpPage() {
           jobId={isEastOnlyJob(jobProgress) ? jobProgress?.id : undefined}
           running={isEastOnlyJob(jobProgress) && jobProgress?.running}
           siteSlug="east-gate-nvr"
+          onRetryStarted={(jobId) => {
+            setAcceptedJobId(jobId);
+            setJobActive(true);
+            setSelectedIds(new Set());
+            setUncertaintyLatch(false);
+          }}
         />
 
         <div className="flex flex-col md:flex-row gap-4 items-center bg-card p-4 rounded-lg border shadow-sm">

@@ -94,6 +94,9 @@ import type {
   ResidentGroupBody,
   ResidentHistoryReport,
   ResidentSiteAccess,
+  RetryFailedSyncSessionError,
+  RetryFailedSyncSessionRequest,
+  RetryFailedSyncSessionResponse,
   SetupBody,
   SetupStatus,
   SiteConnectionTest,
@@ -5483,6 +5486,101 @@ export function useGetSyncSession<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * Derives resident membership, mode, and per-resident failed or missing sites exclusively from the saved report.
+ * @summary Retry selected failed residents from a saved terminal sync report
+ */
+export const getRetryFailedSyncSessionResidentsUrl = (id: string) => {
+  return `/api/sync/sessions/${id}`;
+};
+
+export const retryFailedSyncSessionResidents = async (
+  id: string,
+  retryFailedSyncSessionRequest: RetryFailedSyncSessionRequest,
+  options?: RequestInit,
+): Promise<RetryFailedSyncSessionResponse> => {
+  return customFetch<RetryFailedSyncSessionResponse>(
+    getRetryFailedSyncSessionResidentsUrl(id),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(retryFailedSyncSessionRequest),
+    },
+  );
+};
+
+export const getRetryFailedSyncSessionResidentsMutationOptions = <
+  TError = ErrorType<RetryFailedSyncSessionError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>,
+    TError,
+    { id: string; data: BodyType<RetryFailedSyncSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>,
+  TError,
+  { id: string; data: BodyType<RetryFailedSyncSessionRequest> },
+  TContext
+> => {
+  const mutationKey = ["retryFailedSyncSessionResidents"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>,
+    { id: string; data: BodyType<RetryFailedSyncSessionRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return retryFailedSyncSessionResidents(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryFailedSyncSessionResidentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>
+>;
+export type RetryFailedSyncSessionResidentsMutationBody =
+  BodyType<RetryFailedSyncSessionRequest>;
+export type RetryFailedSyncSessionResidentsMutationError =
+  ErrorType<RetryFailedSyncSessionError>;
+
+/**
+ * @summary Retry selected failed residents from a saved terminal sync report
+ */
+export const useRetryFailedSyncSessionResidents = <
+  TError = ErrorType<RetryFailedSyncSessionError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>,
+    TError,
+    { id: string; data: BodyType<RetryFailedSyncSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryFailedSyncSessionResidents>>,
+  TError,
+  { id: string; data: BodyType<RetryFailedSyncSessionRequest> },
+  TContext
+> => {
+  return useMutation(
+    getRetryFailedSyncSessionResidentsMutationOptions(options),
+  );
+};
 
 /**
  * @summary Bulk sync all pending/errored residents to UniFi Access

@@ -1572,6 +1572,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: retryFailedSyncSessionResidents
+      tags: [sync]
+      summary: Retry selected failed residents from a saved terminal sync report
+      description: Derives resident membership, mode, and per-resident failed or missing sites exclusively from the saved report.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetryFailedSyncSessionRequest"
+      responses:
+        "200":
+          description: Retry job started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryFailedSyncSessionResponse"
+        "400":
+          description: Invalid selection, non-failed resident, or non-terminal source report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryFailedSyncSessionError"
+        "404":
+          description: Sync session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryFailedSyncSessionError"
+        "409":
+          description: Active work, stale source sites/residents, ineligible residents, or no failed targets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryFailedSyncSessionError"
 
   /sync/residents:
     post:
@@ -3614,6 +3656,12 @@ components:
           type: array
           items:
             type: string
+        catchUp:
+          type: boolean
+          description: Whether the saved run used restricted East Gate catch-up mode.
+        retryOf:
+          type: string
+          description: Source sync session id when this run is a saved-report retry.
       required: [id, status, total, completed, succeeded, failed, notAttempted, startedAt, finishedAt, updatedAt, siteSlugs]
 
     SyncSessionSiteResult:
@@ -3647,6 +3695,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncSessionSiteResult"
+        targetSiteSlugs:
+          type: array
+          description: Sites intentionally targeted for this resident; retained for exact retry-of-retry behavior.
+          items:
+            type: string
       required: [residentId, residentName, status, message, siteResults]
 
     SyncSession:
@@ -3659,6 +3712,45 @@ components:
               items:
                 $ref: "#/components/schemas/SyncSessionResidentResult"
           required: [results]
+
+    RetryFailedSyncSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        residentIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+      required: [residentIds]
+
+    RetryFailedSyncSessionResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+        batchId:
+          type: ["string", "null"]
+        total:
+          type: integer
+        running:
+          type: boolean
+          const: true
+      required: [jobId, batchId, total, running]
+
+    RetryFailedSyncSessionError:
+      type: object
+      properties:
+        error:
+          type: string
+        residentIds:
+          type: array
+          items:
+            type: integer
+      required: [error]
 
     SyncResult:
       type: object
