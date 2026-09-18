@@ -9,6 +9,12 @@ Required local credential failures must prevent a green “synced” result even
 
 **How to apply:** Keep optional unsupported group warnings separate from required plate/PIN/NFC failures. A duplicate-plate response does not establish ownership: confirm the expected plate is assigned to this same user before treating it as already satisfied. Never move or delete someone else's credential to resolve a conflict. Preserve manual console corrections. Historical failure logs identify candidates for review, not proof their credentials remain missing today.
 
+Vehicle EZ-TAG provisioning is explicitly excluded until the user authorizes its rollout. This is not permission to ignore ordinary NFC, PIN, plate, or access-policy failures.
+
+**Why:** The user said EZ-TAG is not live and asked to exclude it so its errors do not block otherwise successful resident syncs.
+
+**How to apply:** Retain stored tags and existing console credentials. Do not convert, validate, or send vehicle tags during sync or retry, and do not rewrite historical failures as successes. Re-enable only on an explicit request; successful sync while paused does not certify EZ-TAG readiness.
+
 Reconciliation must confirm that all locally expected plates are active on the targeted user, not require the console to contain only those plates.
 
 **Why:** Staff make manual console corrections that must not be erased by a retry. Sending an already-assigned plate again can reject a batch without establishing any duplicate ownership problem.

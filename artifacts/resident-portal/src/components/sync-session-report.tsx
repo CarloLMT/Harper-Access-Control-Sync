@@ -457,6 +457,11 @@ export function SyncSessionReport({ jobId, running, siteSlug, onRetryStarted }: 
             </Button>
           )}
         </div>
+        <p className="text-sm text-muted-foreground" data-testid="ez-tag-sync-paused">
+          EZ-TAG syncing is paused for new syncs and retries. Tags remain saved.
+          License plates, PINs, ordinary NFC cards, and access policies still sync.
+          Older reports keep their original results.
+        </p>
         <div className="max-w-xl">
           <label htmlFor="sync-session-history" className="mb-1 block text-xs font-medium text-muted-foreground">
             Saved session

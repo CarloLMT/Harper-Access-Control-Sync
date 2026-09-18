@@ -4,14 +4,14 @@ import { resolveSyncOperationResult } from "./sync-operation-result";
 
 test("required credential failures prevent a successful site result", () => {
   const result = resolveSyncOperationResult(
-    ["LPR: assignment rejected", "EZ Tag NFC: invalid EZ tag 123"],
+    ["LPR: assignment rejected", "NFC: assignment rejected"],
     [],
   );
 
   assert.equal(result.success, false);
   assert.equal(
     result.syncError,
-    "Required sync operations failed: LPR: assignment rejected; EZ Tag NFC: invalid EZ tag 123",
+    "Required sync operations failed: LPR: assignment rejected; NFC: assignment rejected",
   );
   assert.match(result.message, /Required sync operations failed/);
 });

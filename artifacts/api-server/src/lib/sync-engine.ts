@@ -10,7 +10,6 @@ import {
   residentUnifiAccountsTable,
 } from "@workspace/db";
 import { createSiteClient, isRealEmail } from "./unifi";
-import { ezTagToWiegand26Hex } from "./wiegand";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
@@ -398,21 +397,12 @@ async function syncResidentToSite(
       // the Endpoint app invite manually from the UniFi dashboard for these residents.
     }
 
-    // Assign EZ Tags as Wiegand-26 NFC credentials so gate readers recognize windshield transponders.
-    for (const vehicle of vehicles) {
-      if (!vehicle.rfidTag) continue;
-      const nfcToken = ezTagToWiegand26Hex(vehicle.rfidTag);
-      if (!nfcToken) {
-        requiredFailures.push(`EZ Tag NFC: invalid EZ tag ${vehicle.rfidTag}`);
-        log.error({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag }, "Required EZ tag Wiegand conversion failed");
-        continue;
-      }
-      try {
-        await client.assignNfcToUser(unifiUserId, nfcToken);
-      } catch (err) {
-        requiredFailures.push(`EZ Tag NFC: ${err instanceof Error ? err.message : String(err)}`);
-        log.error({ site: site.slug, unifiUserId, rfidTag: vehicle.rfidTag, err }, "Required EZ tag NFC sync failed");
-      }
+    // EZ-TAG is not live yet: retain vehicle tags, but do not convert, validate,
+    // or provision them. Ordinary NFC credentials above remain required.
+    // Re-enable only when staff explicitly request the EZ-TAG rollout.
+    const ezTagsExcluded = vehicles.some((vehicle) => Boolean(vehicle.rfidTag));
+    if (ezTagsExcluded) {
+      log.info({ site: site.slug, unifiUserId }, "EZ-TAG sync paused; stored vehicle tags left unchanged");
     }
 
     try {
@@ -449,7 +439,9 @@ async function syncResidentToSite(
       siteSlug: site.slug,
       success: true,
       unifiUserId,
-      message: operationResult.message,
+      message: ezTagsExcluded
+        ? `${operationResult.message} (EZ-TAG excluded; not currently live)`
+        : operationResult.message,
     };
   } catch (err) {
     const siteErr = err instanceof Error ? err.message : String(err);
