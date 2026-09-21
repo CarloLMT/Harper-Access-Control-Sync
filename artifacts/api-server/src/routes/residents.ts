@@ -378,15 +378,35 @@ router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
 
 // GET /residents/export — full CSV download (all residents + credentials + vehicles + policies)
 // Must be declared BEFORE /:id to prevent Express matching "export" as an ID.
-router.get("/residents/export", async (req, res): Promise<void> => {
-  const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
+router.route("/residents/export").get(exportResidents).post(exportResidents);
+async function exportResidents(req: import("express").Request, res: import("express").Response): Promise<void> {
+  const esc = (v: string | null | undefined) => {
+    let text = v ?? "";
+    if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const selectedIds: number[] | undefined = req.method === "POST" ? req.body?.residentIds : undefined;
+  if (req.method === "POST" && (
+    !Array.isArray(selectedIds) || selectedIds.length === 0 || selectedIds.length > 10000
+    || selectedIds.some(id => !Number.isSafeInteger(id) || id <= 0)
+    || new Set(selectedIds).size !== selectedIds.length
+  )) {
+    res.status(400).json({ error: "Provide a nonempty list of unique resident IDs (maximum 10000)." });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
 
   // 1. All residents (no pagination)
   const residents = await db
     .select()
     .from(residentsTable)
+    .where(selectedIds ? inArray(residentsTable.id, selectedIds) : undefined)
     .orderBy(residentsTable.lastName, residentsTable.firstName);
 
+  if (selectedIds && residents.length !== selectedIds.length) {
+    res.status(409).json({ error: "Some residents no longer exist. Refresh the list before exporting." });
+    return;
+  }
   if (residents.length === 0) {
     res.setHeader("Content-Type", "text/csv");
     res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
@@ -432,6 +452,7 @@ router.get("/residents/export", async (req, res): Promise<void> => {
     "pins", "nfc_tokens", "mobile_app",
     "vehicles",
     "access_policies",
+    "license_plates", "ez_tags", "toll_tag_numbers", "vehicle_nfc_cards",
   ].join(",");
 
   const rows = residents.map((r) => {
@@ -474,13 +495,17 @@ router.get("/residents/export", async (req, res): Promise<void> => {
       esc(mobile),
       esc(resVehicles),
       esc(policies),
+      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.licensePlate).join("; ")),
+      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.rfidTag).filter(Boolean).join("; ")),
+      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.tollTagNumber).filter(Boolean).join("; ")),
+      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.nfcCard).filter(Boolean).join("; ")),
     ].join(",");
   });
 
-  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
-  res.send(header + "\n" + rows.join("\n"));
-});
+  res.send("\uFEFF" + header + "\r\n" + rows.join("\r\n"));
+}
 
 router.get("/residents/:id", async (req, res): Promise<void> => {
   const params = GetResidentParams.safeParse(req.params);

@@ -41,6 +41,18 @@ export default function EastGateCatchUpPage() {
   const [acceptedJobId, setAcceptedJobId] = useState<string | null>(null);
   const [uncertaintyLatch, setUncertaintyLatch] = useState(false);
   const [uncertainSince, setUncertainSince] = useState(0);
+  const [exporting, setExporting] = useState<"ready" | "review" | null>(null);
+  const exportResidentData = async (rows: EastGateCatchUpResident[], category: "ready" | "review") => {
+    if (exporting) return;
+    setExporting(category);
+    try {
+      await downloadCatchUpCsv(rows, category);
+    } catch (error) {
+      toast({ title: "Export failed", description: error instanceof Error ? error.message : "Could not download resident data.", variant: "destructive" });
+    } finally {
+      setExporting(null);
+    }
+  };
 
   const { data: catchUpData, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useGetEastGateCatchUp({
     query: {
@@ -428,12 +440,12 @@ export default function EastGateCatchUpPage() {
                 <div className="flex items-center gap-2">
                   <Badge variant="secondary" className="text-sm">{readyRows.length} total</Badge>
                   <Button variant="outline" size="sm"
-                    disabled={isLoading || isError || readyRows.length === 0}
-                    onClick={() => downloadCatchUpCsv(readyRows, "ready")}
+                    disabled={isLoading || isError || readyRows.length === 0 || exporting !== null}
+                    onClick={() => void exportResidentData(readyRows, "ready")}
                     aria-label="Download Ready to Sync CSV"
                     title="Export every ready resident matching the current search and batch filter, regardless of selection"
                     data-testid="download-ready-csv">
-                    <Download className="h-4 w-4 mr-2" /> CSV
+                    <Download className="h-4 w-4 mr-2" /> {exporting === "ready" ? "Exporting…" : "Resident CSV"}
                   </Button>
                 </div>
               </CardHeader>
@@ -463,7 +475,7 @@ export default function EastGateCatchUpPage() {
                   </div>
                 </div>
                 <p className="px-4 py-2 text-xs text-muted-foreground border-b">
-                  Select All and CSV include every ready resident matching your search and batch filter. CSV does not depend on checkbox selection. Review-required residents are excluded.
+                  CSV exports all matching residents in one file: names, addresses, contact details, PINs, plates, and credentials. Checkbox selection does not limit the export. Contains sensitive access information.
                 </p>
                 <ScrollArea className="h-[500px]">
                   {isError ? (
@@ -531,19 +543,19 @@ export default function EastGateCatchUpPage() {
                     {blockedRows.length} total
                   </Badge>
                   <Button variant="outline" size="sm"
-                    disabled={isLoading || isError || blockedRows.length === 0}
-                    onClick={() => downloadCatchUpCsv(blockedRows, "review")}
+                    disabled={isLoading || isError || blockedRows.length === 0 || exporting !== null}
+                    onClick={() => void exportResidentData(blockedRows, "review")}
                     aria-label="Download Review Required CSV"
                     title="Export every review-required resident matching the current search and batch filter"
                     data-testid="download-review-csv">
-                    <Download className="h-4 w-4 mr-2" /> CSV
+                    <Download className="h-4 w-4 mr-2" /> {exporting === "review" ? "Exporting…" : "Resident CSV"}
                   </Button>
                 </div>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="p-4 bg-amber-50/30 dark:bg-amber-950/10 border-b flex items-center gap-2 text-sm text-amber-800 dark:text-amber-400">
                   <Info className="h-4 w-4 flex-shrink-0" />
-                  These residents require approval or correction before they can be synced. CSV includes all rows matching your search and batch filter, with full reasons and errors.
+                  CSV exports all matching residents in one file: names, addresses, contact details, PINs, plates, and credentials—not sync errors. Contains sensitive access information.
                 </div>
                 <ScrollArea className="h-[500px]">
                   {isError ? (

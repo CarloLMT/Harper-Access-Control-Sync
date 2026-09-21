@@ -490,6 +490,27 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   # ─── Residents ───────────────────────────────────────────────────────────────
+  /residents/export:
+    post:
+      operationId: exportResidentData
+      tags: [residents]
+      summary: Download full resident information for a list of IDs (staff only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResidentExportSelection"
+      responses:
+        "200":
+          description: CSV with resident details, PINs, vehicles and credentials
+          content:
+            text/csv:
+              schema: { type: string }
+        "400":
+          description: Invalid selection
+        "409":
+          description: Some selected residents no longer exist
   /residents:
     get:
       operationId: listResidents
@@ -2627,6 +2648,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EastGateCatchUpResident"
+    ResidentExportSelection:
+      type: object
+      required: [residentIds]
+      properties:
+        residentIds:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          uniqueItems: true
+          items: { type: integer, minimum: 1 }
     EastGateCatchUpResident:
       type: object
       required: [id, firstName, lastName, address, eastStatus, eastError, batchId, eligible, blockedReason]

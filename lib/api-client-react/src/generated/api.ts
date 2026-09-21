@@ -91,6 +91,7 @@ import type {
   Resident,
   ResidentAccessPolicy,
   ResidentDetail,
+  ResidentExportSelection,
   ResidentGroupBody,
   ResidentHistoryReport,
   ResidentSiteAccess,
@@ -1676,6 +1677,92 @@ export const useUploadTenantLeaseDocument = <
   TContext
 > => {
   return useMutation(getUploadTenantLeaseDocumentMutationOptions(options));
+};
+
+/**
+ * @summary Download full resident information for a list of IDs (staff only)
+ */
+export const getExportResidentDataUrl = () => {
+  return `/api/residents/export`;
+};
+
+export const exportResidentData = async (
+  residentExportSelection: ResidentExportSelection,
+  options?: RequestInit,
+): Promise<string> => {
+  return customFetch<string>(getExportResidentDataUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(residentExportSelection),
+  });
+};
+
+export const getExportResidentDataMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exportResidentData>>,
+    TError,
+    { data: BodyType<ResidentExportSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof exportResidentData>>,
+  TError,
+  { data: BodyType<ResidentExportSelection> },
+  TContext
+> => {
+  const mutationKey = ["exportResidentData"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof exportResidentData>>,
+    { data: BodyType<ResidentExportSelection> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return exportResidentData(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExportResidentDataMutationResult = NonNullable<
+  Awaited<ReturnType<typeof exportResidentData>>
+>;
+export type ExportResidentDataMutationBody = BodyType<ResidentExportSelection>;
+export type ExportResidentDataMutationError = ErrorType<void>;
+
+/**
+ * @summary Download full resident information for a list of IDs (staff only)
+ */
+export const useExportResidentData = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof exportResidentData>>,
+    TError,
+    { data: BodyType<ResidentExportSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof exportResidentData>>,
+  TError,
+  { data: BodyType<ResidentExportSelection> },
+  TContext
+> => {
+  return useMutation(getExportResidentDataMutationOptions(options));
 };
 
 /**

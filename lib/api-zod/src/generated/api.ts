@@ -468,6 +468,19 @@ export const UploadTenantLeaseDocumentResponse = zod.object({
 });
 
 /**
+ * @summary Download full resident information for a list of IDs (staff only)
+ */
+
+export const exportResidentDataBodyResidentIdsMax = 10000;
+
+export const ExportResidentDataBody = zod.object({
+  residentIds: zod
+    .array(zod.number().min(1))
+    .min(1)
+    .max(exportResidentDataBodyResidentIdsMax),
+});
+
+/**
  * @summary List all residents with optional search/filter
  */
 export const ListResidentsQueryParams = zod.object({

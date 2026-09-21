@@ -29,6 +29,14 @@ export interface EastGateCatchUp {
   rows: EastGateCatchUpResident[];
 }
 
+export interface ResidentExportSelection {
+  /**
+   * @minItems 1
+   * @maxItems 10000
+   */
+  residentIds: number[];
+}
+
 export interface HealthStatus {
   status: string;
 }
