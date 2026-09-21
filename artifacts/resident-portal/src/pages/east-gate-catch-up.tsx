@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, Play, CheckSquare, Search, RefreshCw, StopCircle, AlertTriangle, AlertCircle } from "lucide-react";
+import { Info, Play, CheckSquare, Search, RefreshCw, StopCircle, AlertTriangle, AlertCircle, Download } from "lucide-react";
+import { downloadCatchUpCsv } from "@/lib/catch-up-csv";
 import { Layout } from "@/components/layout";
 import { 
   useGetEastGateCatchUp, 
@@ -419,14 +420,22 @@ export default function EastGateCatchUpPage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card className="shadow-sm">
-              <CardHeader className="pb-3 flex flex-row items-center justify-between border-b">
+              <CardHeader className="pb-3 flex flex-row flex-wrap gap-3 items-center justify-between border-b">
                 <div>
                   <CardTitle className="text-lg">Ready to Sync</CardTitle>
                   <CardDescription>Eligible residents lacking confirmation on East Gate</CardDescription>
                 </div>
-                <Badge variant="secondary" className="text-sm">
-                  {readyRows.length} total
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="text-sm">{readyRows.length} total</Badge>
+                  <Button variant="outline" size="sm"
+                    disabled={isLoading || isError || readyRows.length === 0}
+                    onClick={() => downloadCatchUpCsv(readyRows, "ready")}
+                    aria-label="Download Ready to Sync CSV"
+                    title="Export every ready resident matching the current search and batch filter, regardless of selection"
+                    data-testid="download-ready-csv">
+                    <Download className="h-4 w-4 mr-2" /> CSV
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="p-4 bg-muted/30 border-b flex flex-wrap gap-3 justify-between items-center">
@@ -454,7 +463,7 @@ export default function EastGateCatchUpPage() {
                   </div>
                 </div>
                 <p className="px-4 py-2 text-xs text-muted-foreground border-b">
-                  Select All includes every ready resident matching your search and batch filter. Review-required residents are excluded.
+                  Select All and CSV include every ready resident matching your search and batch filter. CSV does not depend on checkbox selection. Review-required residents are excluded.
                 </p>
                 <ScrollArea className="h-[500px]">
                   {isError ? (
@@ -512,19 +521,29 @@ export default function EastGateCatchUpPage() {
             </Card>
 
             <Card className="shadow-sm border-amber-200">
-              <CardHeader className="pb-3 flex flex-row items-center justify-between border-b bg-amber-50/50 dark:bg-amber-950/20">
+              <CardHeader className="pb-3 flex flex-row flex-wrap gap-3 items-center justify-between border-b bg-amber-50/50 dark:bg-amber-950/20">
                 <div>
                   <CardTitle className="text-lg text-amber-800 dark:text-amber-500">Review Required</CardTitle>
                   <CardDescription>Residents blocked from syncing to East Gate</CardDescription>
                 </div>
-                <Badge variant="outline" className="text-sm border-amber-300 text-amber-800 dark:text-amber-500">
-                  {blockedRows.length} total
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-sm border-amber-300 text-amber-800 dark:text-amber-500">
+                    {blockedRows.length} total
+                  </Badge>
+                  <Button variant="outline" size="sm"
+                    disabled={isLoading || isError || blockedRows.length === 0}
+                    onClick={() => downloadCatchUpCsv(blockedRows, "review")}
+                    aria-label="Download Review Required CSV"
+                    title="Export every review-required resident matching the current search and batch filter"
+                    data-testid="download-review-csv">
+                    <Download className="h-4 w-4 mr-2" /> CSV
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="p-4 bg-amber-50/30 dark:bg-amber-950/10 border-b flex items-center gap-2 text-sm text-amber-800 dark:text-amber-400">
                   <Info className="h-4 w-4 flex-shrink-0" />
-                  These residents require approval or correction before they can be synced.
+                  These residents require approval or correction before they can be synced. CSV includes all rows matching your search and batch filter, with full reasons and errors.
                 </div>
                 <ScrollArea className="h-[500px]">
                   {isError ? (
