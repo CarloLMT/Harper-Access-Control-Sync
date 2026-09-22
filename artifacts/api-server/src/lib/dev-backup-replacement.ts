@@ -260,6 +260,45 @@ function normalizePgDumpOwnership(sql: Buffer): Buffer {
   return Buffer.from(output.join(""), "utf8");
 }
 
+/**
+ * Filter PostgreSQL's archive catalog, not SQL text: SQL-looking values in COPY
+ * data, defaults, or comments must never be interpreted or rewritten here.
+ * The destination public schema already exists and must retain its metadata.
+ */
+function preservePublicSchemaRestoreList(list: string): string {
+  return list.split("\n").filter((line) => {
+    if (!line.trim() || line.startsWith(";")) return true;
+    const entry = /^\d+;\s+\d+\s+\d+\s+(.+)$/.exec(line);
+    if (!entry) throw safeError("Unrecognized normalized backup catalog entry.");
+    const description = entry[1];
+    if (/^(?:SCHEMA - public|(?:COMMENT|ACL|SECURITY LABEL) - SCHEMA public)(?:\s|$)/.test(description)) {
+      return false;
+    }
+    if (/^(?:SCHEMA |(?:COMMENT|ACL|SECURITY LABEL) - SCHEMA )/.test(description)) {
+      throw safeError("Normalized backup contains unsupported schema metadata.");
+    }
+    return true;
+  }).join("\n");
+}
+
+async function normalizeRehearsedBackup(databaseUrl: string, directory: string): Promise<string> {
+  const archiveFile = join(directory, "rehearsed.dump");
+  const catalogFile = join(directory, "rehearsed.list");
+  const filteredFile = join(directory, "restore.list");
+  const normalizedFile = join(directory, "normalized.sql");
+  await run("pg_dump", [
+    "--no-password", "--format=custom", "--schema=public", "--dbname", databaseUrl,
+  ], { stdoutFile: archiveFile });
+  await run("pg_restore", ["--list", archiveFile], { stdoutFile: catalogFile });
+  await writeFile(filteredFile, preservePublicSchemaRestoreList(await readFile(catalogFile, "utf8")), { mode: 0o600 });
+  await run("pg_restore", [
+    "--no-owner", "--no-acl", "--use-list", filteredFile, "--file=-", archiveFile,
+  ], { stdoutFile: normalizedFile });
+  const normalized = await readFile(normalizedFile, "utf8");
+  if (!normalized.trim()) throw safeError("Normalized backup was empty.");
+  return normalized;
+}
+
 const SCHEMA_FILTER = `n.nspname NOT IN ('pg_catalog','information_schema')
   AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp%'`;
 
@@ -489,15 +528,7 @@ export async function replaceDevelopmentFromBackup(
     if (!resident) throw safeError("Backup is missing the residents table.");
 
     onProgress("Normalizing rehearsed backup");
-    await run("pg_dump", [
-      "--no-password", "--format=plain", "--no-owner", "--no-acl",
-      "--schema=public", "--dbname", scratchUrl.toString(),
-    ], { stdoutFile: normalizedFile });
-    const normalized = await readFile(normalizedFile, "utf8");
-    if (!normalized.trim()) throw safeError("Normalized backup was empty.");
-    if (/\b(?:CREATE|ALTER|DROP|COMMENT\s+ON)\s+SCHEMA\b|\b(?:GRANT|REVOKE)\b[^\r\n;]*\bSCHEMA\b/i.test(normalized)) {
-      throw safeError("Normalized backup would alter the preserved public schema or its permissions.");
-    }
+    const normalized = await normalizeRehearsedBackup(scratchUrl.toString(), directory);
 
     // Rehearse the normalized, ownership-neutral dump too, not only the upload.
     const normalizedName = `replacement_${randomUUID().replaceAll("-", "")}`;
@@ -590,6 +621,8 @@ export async function replaceDevelopmentFromBackup(
 
 /** Pure helpers exposed only to make malformed-input and SQL-guard unit tests possible. */
 export const __devBackupReplacementTest = {
+  preservePublicSchemaRestoreList,
+  normalizeRehearsedBackup,
   validateTableColumns,
   validateAppDatabase,
   createScratchClient,

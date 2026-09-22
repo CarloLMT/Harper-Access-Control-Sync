@@ -110,3 +110,14 @@ pg_dump names COPY columns explicitly and preserves their data mapping.
 **How to apply:** Compare required column names independently of order while
 retaining missing/unexpected-column checks. Exercise compatibility against
 migrated schema metadata as well as newly created test tables.
+
+Use PostgreSQL archive catalog selection to exclude destination-schema metadata,
+not a regex over a complete SQL dump.
+
+**Why:** Even ownership-neutral pg_dump output can recreate or comment on public.
+Whole-dump text matching also mistakes SQL-looking resident data or comments for
+executable schema statements. Both caused or risked rejecting valid backups.
+
+**How to apply:** Preserve destination schema metadata while selecting application
+objects; verify normalization with an actual dump/restore in a disposable database,
+including literal SQL-looking values and differing source/destination schema ACLs.

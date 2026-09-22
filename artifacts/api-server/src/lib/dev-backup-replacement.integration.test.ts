@@ -50,14 +50,9 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
       await admin.query(`CREATE DATABASE "${scratch}" TEMPLATE template0`);
       created = true;
 
-      const setup = join(directory, "setup.sql");
-      await writeFile(setup, `CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
-        INSERT INTO public.sample (value) VALUES ('original');`, { mode: 0o600 });
-      assert.equal(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
-        "-v", "ON_ERROR_STOP=on", "-f", setup], { stdio: "ignore" }).status, 0);
-
       const liveRow = '{"id": 1, "value": "original"}';
-      const restoredRow = '{"id": 7, "value": "restored"}';
+      const restoredValue = "restored literal: CREATE SCHEMA public;";
+      const restoredRow = `{"id": 7, "value": "${restoredValue}"}`;
       const liveState = {
         tables: [{ schema: "public", table: "sample", count: 1, sha256: rowHash([liveRow]) }],
         sequences: [{ schema: "public", sequence: "sample_id_seq", last_value: "1", is_called: true }],
@@ -81,9 +76,52 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
       };
       const guard = `DO $guard$ BEGIN IF current_database() <> '${scratch}'
         THEN RAISE EXCEPTION 'scratch mismatch'; END IF; END $guard$;`;
-      const normalized = `CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
-        INSERT INTO public.sample (id,value) VALUES (7,'restored');
-        SELECT pg_catalog.setval('public.sample_id_seq', 7, true);`;
+
+      const sourceSetup = join(directory, "source.sql");
+      await writeFile(sourceSetup, `CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
+        INSERT INTO public.sample (id, value) VALUES (7, '${restoredValue}');
+        SELECT pg_catalog.setval('public.sample_id_seq', 7, true);
+        COMMENT ON TABLE public.sample IS 'CREATE SCHEMA public; is literal table metadata';
+        COMMENT ON SCHEMA public IS 'source schema comment must not be imported';
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC;`, { mode: 0o600 });
+      assert.equal(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-v", "ON_ERROR_STOP=on", "-f", sourceSetup], { stdio: "ignore" }).status, 0);
+
+      const schemaMetadata = async () => {
+        const client = subject.createScratchClient(target.toString());
+        await client.connect();
+        try {
+          const { rows } = await client.query(`SELECT
+            nspowner::regrole::text AS owner,
+            coalesce(nspacl::text, '') AS acl,
+            coalesce(obj_description(oid, 'pg_namespace'), '') AS comment
+            FROM pg_namespace WHERE nspname='public'`);
+          return rows[0];
+        } finally {
+          await client.end();
+        }
+      };
+      const sourceMetadata = await schemaMetadata();
+      const normalized = await subject.normalizeRehearsedBackup(target.toString(), directory);
+      assert.ok(normalized.includes(restoredValue),
+        "SQL-looking table data must survive normalization unchanged");
+      assert.match(normalized,
+        /COMMENT ON TABLE public\.sample IS 'CREATE SCHEMA public; is literal table metadata';/,
+        "SQL-looking table comments must not be treated as schema-level TOC entries");
+
+      const destinationSetup = join(directory, "destination.sql");
+      await writeFile(destinationSetup, `DROP TABLE public.sample;
+        CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
+        INSERT INTO public.sample (value) VALUES ('original');
+        COMMENT ON SCHEMA public IS 'destination schema comment must be preserved';
+        GRANT CREATE ON SCHEMA public TO PUBLIC;`, { mode: 0o600 });
+      assert.equal(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-v", "ON_ERROR_STOP=on", "-f", destinationSetup], { stdio: "ignore" }).status, 0);
+      const destinationMetadata = await schemaMetadata();
+      assert.equal(destinationMetadata.owner, sourceMetadata.owner);
+      assert.notEqual(destinationMetadata.acl, sourceMetadata.acl);
+      assert.notEqual(destinationMetadata.comment, sourceMetadata.comment);
+
       const replacement = subject.buildReplacementTransaction({
         liveInventory: inventory,
         liveState,
@@ -99,7 +137,13 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
 
       const verify = spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
         "-At", "-c", "SELECT id||':'||value FROM public.sample"], { encoding: "utf8" });
-      assert.equal(verify.stdout.trim(), "7:restored");
+      assert.equal(verify.stdout.trim(), `7:${restoredValue}`);
+      assert.deepEqual(await schemaMetadata(), destinationMetadata,
+        "replacement must preserve the destination public schema owner, ACL, and comment");
+      const tableComment = spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-At", "-c", "SELECT obj_description('public.sample'::regclass, 'pg_class')"],
+      { encoding: "utf8" });
+      assert.equal(tableComment.stdout.trim(), "CREATE SCHEMA public; is literal table metadata");
 
       const impossible = structuredClone(restoredState);
       impossible.tables[0].sha256 = "0".repeat(64);
@@ -107,7 +151,7 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
         liveInventory: inventory,
         liveState: restoredState,
         restoredState: impossible,
-        normalizedSql: normalized.replaceAll("restored", "must_rollback"),
+        normalizedSql: normalized.replaceAll(restoredValue, "must_rollback"),
         identityGuard: guard,
       });
       const rollbackFile = join(directory, "rollback.sql");
@@ -117,7 +161,7 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
       { stdio: "ignore" }).status, 0);
       const afterRollback = spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
         "-At", "-c", "SELECT id||':'||value FROM public.sample"], { encoding: "utf8" });
-      assert.equal(afterRollback.stdout.trim(), "7:restored");
+      assert.equal(afterRollback.stdout.trim(), `7:${restoredValue}`);
     } finally {
       if (created && /^replacement_test_[0-9a-f]{32}$/.test(scratch)) {
         await admin.query(`DROP DATABASE "${scratch}" WITH (FORCE)`);
