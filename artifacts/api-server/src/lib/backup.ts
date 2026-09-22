@@ -99,7 +99,7 @@ export async function createBackup(
 
   const recovery = options.purpose === "recovery";
   const fileName = recovery
-    ? `${RECOVERY_PREFIX}dev-safety-${timestamp()}-${randomUUID()}.sql.gz`
+    ? `${RECOVERY_PREFIX}recover-${timestamp()}-${randomUUID()}.sql.gz`
     : `${BACKUP_PREFIX}backup-${timestamp()}.sql.gz`;
   const file = getBucket().file(fileName);
 
