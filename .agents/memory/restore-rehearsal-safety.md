@@ -14,3 +14,15 @@ Do not interpret a request to fix restore error handling as permission to add au
 **Why:** The safety fix deliberately preserves conflict rejection; changing to overwrite semantics would introduce destructive behavior beyond that authorization.
 
 **How to apply:** Obtain explicit agreement on replacement scope and recovery safeguards before implementing a restore that clears existing tables.
+
+Pin recovery operations to an independently confirmed development cluster identity,
+not just the database name or NODE_ENV. Preserve the database and public-schema
+ownership/grants when clearing app objects.
+
+**Why:** Environment labels alone do not establish the connected database target,
+and removing the database or schema can also remove platform-managed permissions.
+
+**How to apply:** Compare the workspace connection with an explicitly targeted
+managed-development read before approval; refuse identity changes until independently
+reconfirmed. Compare restored contents before app restart because startup cleanup
+can modify restored records.
