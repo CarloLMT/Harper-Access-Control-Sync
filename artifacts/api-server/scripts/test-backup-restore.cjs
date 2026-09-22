@@ -2,7 +2,7 @@
 const { spawnSync } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const { Writable } = require("node:stream");
-const { gunzipSync } = require("node:zlib");
+const { gunzipSync, gzipSync } = require("node:zlib");
 const { ZipArchive } = require("archiver");
 const AdmZip = require("adm-zip");
 
@@ -62,13 +62,48 @@ async function main() {
     }
     console.log(`PASS: restored all ${expected.length} tables with matching backup row counts`);
     console.log("Restored key counts:", sql(target.toString(), baselineQuery));
+    const fingerprint = () => expected.map(([table]) => sql(target.toString(),
+      `SELECT md5(coalesce(string_agg(row_to_json(t)::text, E'\\n' ORDER BY row_to_json(t)::text), '')) FROM ${table} t`,
+    )).join(":");
+    const restoredFingerprint = fingerprint();
     // Existing tables must produce an explicit error, never a false success.
     let rejected = false;
     try { await service.restoreFromZip(zip); } catch { rejected = true; }
     console.log(rejected
       ? "PASS: restoring over existing tables was explicitly rejected"
       : "FAIL: restoring over existing tables reported success despite SQL conflicts");
-    if (!rejected) process.exitCode = 2;
+    if (!rejected) throw new Error("Conflict restore was not rejected");
+    if (fingerprint() !== restoredFingerprint) throw new Error("Conflict restore changed existing data");
+
+    async function expectRejected(label, operation) {
+      let failed = false;
+      try { await operation(); } catch { failed = true; }
+      if (!failed) throw new Error(`${label} incorrectly succeeded`);
+      console.log(`PASS: ${label} rejected`);
+    }
+    const partialSql = Buffer.from("CREATE TABLE public.restore_atomicity_probe (id integer);\nINSERT INTO public.restore_atomicity_probe VALUES (1);\nSELECT * FROM public.deliberately_missing_restore_table;\n");
+    await expectRejected("mid-restore SQL failure", () => service.restoreFromSqlGz(gzipSync(partialSql)));
+    if (sql(target.toString(), "SELECT to_regclass('public.restore_atomicity_probe') IS NULL") !== "t") {
+      throw new Error("Partial SQL changes were not rolled back");
+    }
+    console.log("PASS: table creation and insert before SQL failure both rolled back");
+    const corrupt = gzipSync(Buffer.from("CREATE TABLE public.corrupt_restore_probe (id integer);\n"));
+    corrupt[corrupt.length - 8] ^= 0xff;
+    await expectRejected("corrupted gzip", () => service.restoreFromSqlGz(corrupt));
+    await expectRejected("truncated gzip", () => service.restoreFromSqlGz(corrupt.subarray(0, -10)));
+    if (sql(target.toString(), "SELECT to_regclass('public.corrupt_restore_probe') IS NULL") !== "t") {
+      throw new Error("Corrupt backup executed SQL");
+    }
+    const multiple = new AdmZip();
+    multiple.addFile("one.sql.gz", gzipSync(partialSql));
+    multiple.addFile("two.sql.gz", gzipSync(partialSql));
+    await expectRejected("multiple-backup ZIP", () => service.restoreFromZip(multiple.toBuffer()));
+    const empty = new AdmZip();
+    empty.addFile("readme.txt", Buffer.from("Not a backup"));
+    await expectRejected("ZIP without SQL backup", () => service.restoreFromZip(empty.toBuffer()));
+    await expectRejected("invalid ZIP", () => service.restoreFromZip(Buffer.from("not a zip")));
+    if (fingerprint() !== restoredFingerprint) throw new Error("Failure tests changed restored data");
+    console.log("PASS: all restored table contents unchanged after failure tests");
   } finally {
     process.env.DATABASE_URL = source;
     if (created) {

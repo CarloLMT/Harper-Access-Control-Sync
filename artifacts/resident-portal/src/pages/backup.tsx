@@ -326,7 +326,8 @@ export default function BackupPage() {
             <CardDescription className="text-amber-700 dark:text-amber-300">
               Upload a <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.zip</code> or{" "}
               <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.sql.gz</code> backup file.{" "}
-              <strong>This will overwrite all current data.</strong>
+              <strong>Restore into an empty database only. Existing tables are not automatically replaced.</strong>{" "}
+              Use a single-backup ZIP, not Download All. SQL errors roll back the restore.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -365,7 +366,8 @@ export default function BackupPage() {
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm">
                 <p>You are about to restore from <strong className="font-mono text-xs">{pendingFile?.name}</strong>.</p>
-                <p className="font-semibold text-destructive">This will permanently overwrite all current data and cannot be undone.</p>
+                <p className="font-semibold text-destructive">This imports the backup into the connected database. It does not clear existing tables; SQL conflicts will fail and roll back the restore.</p>
+                <p>Use only a trusted backup in a prepared, isolated environment with background jobs stopped.</p>
                 <p>Are you sure you want to continue?</p>
               </div>
             </AlertDialogDescription>

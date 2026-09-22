@@ -181,30 +181,60 @@ export async function streamSingleBackupAsZip(
   return name.replace(/\.sql\.gz$/, ".zip");
 }
 
-async function runPsqlRestore(sqlStream: NodeJS.ReadableStream): Promise<void> {
+async function runPsqlRestore(sqlFile: string): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
   const { spawn } = await import("child_process");
   await new Promise<void>((resolve, reject) => {
-    const psql = spawn("psql", [databaseUrl], { stdio: ["pipe", "pipe", "pipe"] });
-    const errLines: string[] = [];
-    psql.stderr.on("data", (d: Buffer) => errLines.push(d.toString().trim()));
-    psql.on("error", (err) => reject(new Error(`psql failed to start: ${err.message}`)));
+    // --file is required for --single-transaction. Ignore user psql configuration
+    // and stop on the first SQL error so the entire restore rolls back.
+    const psql = spawn("psql", [
+      "--dbname", databaseUrl, "--no-psqlrc", "--no-password",
+      "--set", "ON_ERROR_STOP=on", "--single-transaction", "--file", sqlFile,
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    // Drain stderr without logging SQL, resident data, or connection credentials.
+    psql.stderr.resume();
+    psql.on("error", () => reject(new Error("Could not start the database restore process.")));
     psql.on("close", (code) => {
-      if (code !== 0) reject(new Error(`psql exited ${code}: ${errLines.join(" ")}`));
+      if (code !== 0) reject(new Error(
+        `Restore failed (psql exit ${code ?? "signal"}). SQL conflicts or a database error prevented completion. Restore into an empty database; existing tables are not automatically replaced.`,
+      ));
       else resolve();
     });
-    sqlStream.on("error", (err) => { psql.stdin.destroy(); reject(err); });
-    sqlStream.pipe(psql.stdin);
   });
 }
 
+let restoreInProgress = false;
+
 export async function restoreFromSqlGz(buffer: Buffer): Promise<void> {
+  if (restoreInProgress) throw new Error("A database restore is already in progress.");
+  restoreInProgress = true;
   const { createGunzip } = await import("zlib");
   const { Readable } = await import("stream");
-  const gz = createGunzip();
-  Readable.from(buffer).pipe(gz);
-  await runPsqlRestore(gz);
+  const { pipeline } = await import("stream/promises");
+  const { mkdtemp, rm } = await import("fs/promises");
+  const { createWriteStream } = await import("fs");
+  const { tmpdir } = await import("os");
+  const { join } = await import("path");
+  let directory: string | undefined;
+  try {
+    directory = await mkdtemp(join(tmpdir(), "portal-restore-"));
+    const sqlFile = join(directory, "backup.sql");
+    // Fully validate gzip (including its checksum) BEFORE executing any SQL.
+    // A truncated input stream must never commit an incomplete restore.
+    try {
+      await pipeline(Readable.from(buffer), createGunzip(), createWriteStream(sqlFile, { mode: 0o600 }));
+    } catch {
+      throw new Error("The backup could not be decompressed. It may be damaged or incomplete; no restore was started.");
+    }
+    await runPsqlRestore(sqlFile);
+  } finally {
+    try {
+      if (directory) await rm(directory, { recursive: true, force: true });
+    } finally {
+      restoreInProgress = false;
+    }
+  }
 }
 
 export async function restoreFromZip(buffer: Buffer): Promise<void> {
@@ -212,6 +242,7 @@ export async function restoreFromZip(buffer: Buffer): Promise<void> {
   const zip = new AdmZip(buffer);
   const entries = zip.getEntries().filter((e) => e.entryName.endsWith(".sql.gz"));
   if (entries.length === 0) throw new Error("No .sql.gz file found inside the zip archive");
+  if (entries.length !== 1) throw new Error("Choose a single-backup ZIP, not Download All. The archive contains multiple backups.");
   const sqlGzBuffer = entries[0].getData();
   await restoreFromSqlGz(sqlGzBuffer);
 }
