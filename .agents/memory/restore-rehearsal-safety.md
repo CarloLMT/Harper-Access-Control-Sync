@@ -71,6 +71,17 @@ layout and can crash before finally cleanup runs.
 backup library with worker logging disabled (without changing database targets),
 and journal the generated temporary database name before creating it for crash cleanup.
 
+Recovery dependency loading must not assume the workspace root is the current
+working directory. Use the owning workspace package's imports instead.
+
+**Why:** The managed API starts in its artifact directory. Root-relative runtime
+driver resolution failed before scratch rehearsal, despite passing isolated SQL
+transaction tests. Generic error handling then hid the failed step.
+
+**How to apply:** Test dependency initialization from a different working directory,
+and retain the recovery stage plus safe error codes without logging SQL, connection
+strings, or raw database errors.
+
 Once destructive dev recovery is explicitly approved, clear and restore in the
 same transaction, with data checks before commit and RESTRICT object removal.
 

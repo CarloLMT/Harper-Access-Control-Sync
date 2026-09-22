@@ -120,15 +120,19 @@ export function queueDevelopmentRestore(
         logger.info({ jobId: job.jobId, tableCount: result.tableCount }, "Development replacement verified");
       } catch (error) {
         // Never log exception objects from SQL, archives, or connection libraries.
+        const failedStage = job.stage;
+        const rawCode = error && typeof error === "object" && "code" in error ? error.code : undefined;
+        const errorCode = typeof rawCode === "string" && /^[A-Z0-9_]{3,40}$/.test(rawCode)
+          ? rawCode : undefined;
         job.state = replacementStarted ? "interrupted" : "failed";
-        job.stage = replacementStarted ? "Replacement needs operator review; development remains paused." : "Restore stopped before replacing development data.";
+        job.stage = replacementStarted ? "Replacement needs operator review; development remains paused." : `Stopped during: ${failedStage}. Development data was not replaced.`;
         job.error = replacementStarted
           ? "The replacement could not be confirmed. Keep development paused for verification; do not retry."
           : error instanceof SafeReplacementError ||
             (error instanceof Error && /^(Maintenance|A previous API request)/.test(error.message))
-            ? error.message : "Restore validation or safety backup failed. Development data was not replaced.";
+            ? error.message : `Restore could not complete this step${errorCode ? ` (${errorCode})` : ""}. Development data was not replaced.`;
         try { persistJob(job); } catch { /* Preserve maintenance if status cannot be saved. */ }
-        logger.warn({ jobId: job.jobId, stage: job.stage }, "Development replacement did not complete");
+        logger.warn({ jobId: job.jobId, failedStage, errorCode }, "Development replacement did not complete");
       } finally {
         // Uncertain commit/result must fail closed, not resume background UniFi jobs.
         if (job.state !== "interrupted") {

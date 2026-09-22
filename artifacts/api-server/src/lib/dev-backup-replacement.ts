@@ -8,11 +8,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, posix, resolve } from "node:path";
-import { createRequire } from "node:module";
+import { join, posix } from "node:path";
 import { spawn } from "node:child_process";
 import { gunzipSync } from "node:zlib";
-import { pool } from "@workspace/db";
+import { pool, DatabaseClient } from "@workspace/db";
 import { createBackup } from "./backup";
 
 const EXPECTED_IDENTITY = {
@@ -412,6 +411,10 @@ function sameSnapshot(left: Snapshot, right: Snapshot): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+function createScratchClient(connectionString: string) {
+  return new DatabaseClient({ connectionString });
+}
+
 /**
  * Fully rehearses an uploaded backup in a disposable UUID database, makes a
  * durable backup of current development, then atomically replaces permitted
@@ -431,10 +434,9 @@ export async function replaceDevelopmentFromBackup(
   onProgress("Normalizing backup ownership and grants");
   const rehearsableSql = normalizePgDumpOwnership(uploadedSql);
   const databaseUrl = process.env.DATABASE_URL!;
-  // Resolve pg through the workspace DB package, where it is a declared
-  // dependency, rather than relying on package-manager hoisting.
-  const require = createRequire(resolve("lib/db/package.json"));
-  const { Client } = require("pg") as { Client: new (options: { connectionString: string }) => any };
+  // The shared DB package owns this dependency. Never resolve it from cwd:
+  // managed API workflows start inside the artifact, not the workspace root.
+  onProgress("Connecting to development database");
   const lockClient = await pool.connect();
   const directory = await mkdtemp(join(tmpdir(), "resident-dev-replacement-"));
   await chmod(directory, 0o700);
@@ -463,7 +465,7 @@ export async function replaceDevelopmentFromBackup(
       "--dbname", scratchUrl.toString(), "--no-psqlrc", "--no-password",
       "--set", "ON_ERROR_STOP=on", "--single-transaction", "--file", rawFile,
     ]);
-    scratchClient = new Client({ connectionString: scratchUrl.toString() });
+    scratchClient = createScratchClient(scratchUrl.toString());
     await scratchClient.connect();
     const { rows: scratchIdentity } = await scratchClient.query("SELECT current_database() AS name");
     if (scratchIdentity[0]?.name !== scratchName) throw safeError("Disposable database identity check failed.");
@@ -499,7 +501,7 @@ export async function replaceDevelopmentFromBackup(
       "--dbname", normalizedUrl.toString(), "--no-psqlrc", "--no-password",
       "--set", "ON_ERROR_STOP=on", "--single-transaction", "--file", normalizedFile,
     ]);
-    scratchClient = new Client({ connectionString: normalizedUrl.toString() });
+    scratchClient = createScratchClient(normalizedUrl.toString());
     await scratchClient.connect();
     await validateAppDatabase(scratchClient);
     if (!sameSnapshot(expected, await snapshot(scratchClient))) {
@@ -574,6 +576,7 @@ export async function replaceDevelopmentFromBackup(
 
 /** Pure helpers exposed only to make malformed-input and SQL-guard unit tests possible. */
 export const __devBackupReplacementTest = {
+  createScratchClient,
   extractSql,
   normalizePgDumpOwnership,
   verificationSql,

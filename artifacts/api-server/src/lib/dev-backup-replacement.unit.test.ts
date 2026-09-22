@@ -2,9 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import AdmZip from "adm-zip";
+import { tmpdir } from "node:os";
 import { __devBackupReplacementTest as subject } from "./dev-backup-replacement";
 
 const dump = Buffer.from("--\n-- PostgreSQL database dump\n--\nCREATE TABLE public.example (id integer);\n");
+
+test("scratch database client resolves independently of the workflow working directory", () => {
+  const originalDirectory = process.cwd();
+  try {
+    process.chdir(tmpdir());
+    // Construct only: no connection, credentials, or database operations.
+    const client = subject.createScratchClient("postgresql://example:example@127.0.0.1:1/unused");
+    assert.equal(typeof client.connect, "function");
+    assert.equal(typeof client.end, "function");
+  } finally {
+    process.chdir(originalDirectory);
+  }
+});
 
 test("accepts a complete plain pg_dump gzip and exact one-file ZIP", async () => {
   const gzip = gzipSync(dump);
