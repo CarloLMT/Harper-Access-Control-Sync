@@ -22,6 +22,7 @@ import {
 } from "@workspace/db";
 import { createSiteClient, type UnifiAccessEvent } from "./unifi";
 import { logger } from "./logger";
+import { runBackgroundOperation } from "./dev-maintenance";
 
 const PULL_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 const PAGE_SIZE = 200; // keep pages small so a partial failure is easy to retry
@@ -303,9 +304,13 @@ export function startEventPuller(): void {
 
   // Seed known-unsupported sites from DB first, then kick off the first cycle.
   // This prevents a 404 flood on server restart for sites already marked unsupported.
-  void seedUnsupportedFromDb().then(() => {
-    void runPullCycle();
-    setInterval(() => { void runPullCycle(); }, PULL_INTERVAL_MS);
+  void runBackgroundOperation("event pull startup cycle", async () => {
+    await seedUnsupportedFromDb();
+    await runPullCycle();
+  }).then(() => {
+    setInterval(() => {
+      void runBackgroundOperation("event pull cycle", runPullCycle);
+    }, PULL_INTERVAL_MS);
   });
 
   logger.info({ intervalMs: PULL_INTERVAL_MS }, "Access event puller started");

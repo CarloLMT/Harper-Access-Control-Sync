@@ -8,6 +8,7 @@ import { startBackupScheduler } from "./lib/backup";
 import { startLeaseExpiryEnforcer } from "./lib/lease-expiry-enforcer";
 import { syncSiteDefaults } from "./lib/sync-site-defaults";
 import { startConsoleVerificationRecovery } from "./lib/console-verification";
+import { runBackgroundOperation } from "./lib/dev-maintenance";
 
 const rawPort = process.env["PORT"];
 
@@ -33,16 +34,16 @@ app.listen(port, (err) => {
   startEventPuller();
   startBackupScheduler();
   startLeaseExpiryEnforcer();
-  cleanupDuplicatesOnce().catch((e) =>
+  runBackgroundOperation("startup duplicate cleanup", cleanupDuplicatesOnce).catch((e) =>
     logger.error({ err: e }, "cleanup-duplicates: unexpected error")
   );
-  cleanupDuplicatesPhase2().catch((e) =>
+  runBackgroundOperation("startup phase two cleanup", cleanupDuplicatesPhase2).catch((e) =>
     logger.error({ err: e }, "cleanup-phase2: unexpected error")
   );
-  normalizeVehiclePlatesOnce().catch((e) =>
+  runBackgroundOperation("startup vehicle plate normalization", normalizeVehiclePlatesOnce).catch((e) =>
     logger.error({ err: e }, "normalize-vehicle-plates: unexpected error")
   );
-  syncSiteDefaults().catch((e) =>
+  runBackgroundOperation("startup site defaults sync", syncSiteDefaults).catch((e) =>
     logger.error({ err: e }, "sync-site-defaults: unexpected error")
   );
   startConsoleVerificationRecovery();

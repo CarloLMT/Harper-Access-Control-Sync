@@ -12,6 +12,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { createSiteClient, type UnifiPolicy, type UnifiUser } from "./unifi";
 import { logger } from "./logger";
+import { runBackgroundOperation } from "./dev-maintenance";
 
 export type VerificationStatus =
   | "verified" | "missing" | "policy_mismatch" | "identity_unmatched" | "pending_changes" | "unknown";
@@ -209,11 +210,11 @@ export async function recoverInterruptedConsoleVerifications(): Promise<void> {
 
 /** Starts safe stale-heartbeat recovery without any schema work at startup. */
 export function startConsoleVerificationRecovery(): void {
-  void recoverInterruptedConsoleVerifications().catch((error) =>
+  void runBackgroundOperation("console verification recovery", recoverInterruptedConsoleVerifications).catch((error) =>
     logger.error({ err: error }, "Console verification recovery failed"),
   );
   const timer = setInterval(() => {
-    void recoverInterruptedConsoleVerifications().catch((error) =>
+    void runBackgroundOperation("console verification recovery", recoverInterruptedConsoleVerifications).catch((error) =>
       logger.error({ err: error }, "Console verification recovery failed"),
     );
   }, 60_000);
@@ -370,7 +371,7 @@ export async function startConsoleVerificationRun(siteId: number) {
     }).returning();
     // Do not await snapshot initialization: the 202 response remains immediate.
     // scan owns the immutable eligible population captured above.
-    void scan(id, site, population).catch(async (error) => {
+    void runBackgroundOperation("console verification scan", () => scan(id, site, population)).catch(async (error) => {
       const message = error instanceof Error ? error.message : String(error);
       logger.error({ runId: id, err: message }, "Console verification worker crashed");
       await finishIncomplete(id, eligible, "failed", message);

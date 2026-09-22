@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { pool } from "@workspace/db";
+import { __devBackupReplacementTest as subject } from "./dev-backup-replacement";
+
+const enabled = process.env.DEV_BACKUP_REPLACEMENT_SCRATCH_TEST === "1";
+const expectedIdentity = {
+  system: "7637277438588342294",
+  database: "heliumdb",
+  oid: "16384",
+};
+
+function rowHash(rows: string[]): string {
+  const hash = createHash("sha256");
+  for (const row of rows.sort((a, b) => Buffer.from(a).compare(Buffer.from(b)))) {
+    hash.update(`${Buffer.byteLength(row)}:`).update(row);
+  }
+  return hash.digest("hex");
+}
+
+test("scratch replacement commits atomically and failed post-guard rolls everything back",
+  { skip: !enabled }, async () => {
+    const source = process.env.DATABASE_URL;
+    assert.ok(source, "DATABASE_URL is required");
+    const admin = await pool.connect();
+    const scratch = `replacement_test_${randomUUID().replaceAll("-", "")}`;
+    const target = new URL(source);
+    target.pathname = `/${scratch}`;
+    const directory = await mkdtemp(join(tmpdir(), "replacement-builder-test-"));
+    let created = false;
+    try {
+      const { rows } = await admin.query(`SELECT
+        (SELECT system_identifier::text FROM pg_control_system()) AS system,
+        current_database() AS database,
+        (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`);
+      assert.deepEqual(rows[0], expectedIdentity, "refusing scratch test on an unpinned cluster");
+      await admin.query(`CREATE DATABASE "${scratch}" TEMPLATE template0`);
+      created = true;
+
+      const setup = join(directory, "setup.sql");
+      await writeFile(setup, `CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
+        INSERT INTO public.sample (value) VALUES ('original');`, { mode: 0o600 });
+      assert.equal(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-v", "ON_ERROR_STOP=on", "-f", setup], { stdio: "ignore" }).status, 0);
+
+      const liveRow = '{"id": 1, "value": "original"}';
+      const restoredRow = '{"id": 7, "value": "restored"}';
+      const liveState = {
+        tables: [{ schema: "public", table: "sample", count: 1, sha256: rowHash([liveRow]) }],
+        sequences: [{ schema: "public", sequence: "sample_id_seq", last_value: "1", is_called: true }],
+      };
+      const restoredState = {
+        tables: [{ schema: "public", table: "sample", count: 1, sha256: rowHash([restoredRow]) }],
+        sequences: [{ schema: "public", sequence: "sample_id_seq", last_value: "7", is_called: true }],
+      };
+      const inventory = {
+        schemas: ["public"],
+        relations: [
+          { schema: "public", name: "sample", kind: "r" },
+          { schema: "public", name: "sample_pkey", kind: "i" },
+          { schema: "public", name: "sample_id_seq", kind: "S" },
+        ],
+        enums: [],
+        otherTypes: 0,
+        routines: 0,
+        extensions: ["plpgsql"],
+        largeObjects: 0,
+      };
+      const guard = `DO $guard$ BEGIN IF current_database() <> '${scratch}'
+        THEN RAISE EXCEPTION 'scratch mismatch'; END IF; END $guard$;`;
+      const normalized = `CREATE TABLE public.sample (id serial PRIMARY KEY, value text NOT NULL);
+        INSERT INTO public.sample (id,value) VALUES (7,'restored');
+        SELECT pg_catalog.setval('public.sample_id_seq', 7, true);`;
+      const replacement = subject.buildReplacementTransaction({
+        liveInventory: inventory,
+        liveState,
+        restoredState,
+        normalizedSql: normalized,
+        identityGuard: guard,
+      });
+      const replacementFile = join(directory, "replacement.sql");
+      await writeFile(replacementFile, replacement, { mode: 0o600 });
+      assert.equal(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-v", "ON_ERROR_STOP=on", "--single-transaction", "-f", replacementFile],
+      { stdio: "ignore" }).status, 0);
+
+      const verify = spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-At", "-c", "SELECT id||':'||value FROM public.sample"], { encoding: "utf8" });
+      assert.equal(verify.stdout.trim(), "7:restored");
+
+      const impossible = structuredClone(restoredState);
+      impossible.tables[0].sha256 = "0".repeat(64);
+      const rollbackSql = subject.buildReplacementTransaction({
+        liveInventory: inventory,
+        liveState: restoredState,
+        restoredState: impossible,
+        normalizedSql: normalized.replaceAll("restored", "must_rollback"),
+        identityGuard: guard,
+      });
+      const rollbackFile = join(directory, "rollback.sql");
+      await writeFile(rollbackFile, rollbackSql, { mode: 0o600 });
+      assert.notEqual(spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-v", "ON_ERROR_STOP=on", "--single-transaction", "-f", rollbackFile],
+      { stdio: "ignore" }).status, 0);
+      const afterRollback = spawnSync("psql", ["--dbname", target.toString(), "-X", "--no-password",
+        "-At", "-c", "SELECT id||':'||value FROM public.sample"], { encoding: "utf8" });
+      assert.equal(afterRollback.stdout.trim(), "7:restored");
+    } finally {
+      if (created && /^replacement_test_[0-9a-f]{32}$/.test(scratch)) {
+        await admin.query(`DROP DATABASE "${scratch}" WITH (FORCE)`);
+      }
+      admin.release();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });

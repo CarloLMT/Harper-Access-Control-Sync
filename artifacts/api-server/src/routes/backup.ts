@@ -4,8 +4,10 @@ import { ZipArchive } from "archiver";
 import {
   listBackups, createBackup, downloadBackup,
   streamAllBackupsAsZip, streamSingleBackupAsZip,
-  restoreFromSqlGz, restoreFromZip,
 } from "../lib/backup";
+import { canReplaceDevelopmentDatabase } from "../lib/dev-backup-replacement";
+import { queueDevelopmentRestore } from "../lib/dev-restore-job";
+import { requireAuth, requireStaff } from "../middleware/auth";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 500 * 1024 * 1024 } });
@@ -90,9 +92,19 @@ router.get("/backup/download-all", async (req, res): Promise<void> => {
   }
 });
 
-// Restore from .zip or .sql.gz
-router.post("/backup/restore", upload.single("file"), async (req, res): Promise<void> => {
+// Automatic overwrite is deliberately development-only; production never reaches upload.
+router.post("/backup/restore", requireAuth, requireStaff, (req, res, next): void => {
+  if (!canReplaceDevelopmentDatabase()) {
+    res.status(403).json({ error: "Database replacement is disabled outside development." });
+    return;
+  }
+  next();
+}, upload.single("file"), async (req, res): Promise<void> => {
   try {
+    if (req.body?.confirmation !== "REPLACE DEVELOPMENT") {
+      res.status(400).json({ error: "Type REPLACE DEVELOPMENT to confirm replacing all development data." });
+      return;
+    }
     const file = req.file;
     if (!file) { res.status(400).json({ error: "No file uploaded" }); return; }
     const name = file.originalname.toLowerCase();
@@ -100,17 +112,10 @@ router.post("/backup/restore", upload.single("file"), async (req, res): Promise<
       res.status(400).json({ error: "File must be a .zip or .sql.gz backup" });
       return;
     }
-    req.log.warn({ filename: file.originalname, bytes: file.size }, "Database restore initiated");
-    if (name.endsWith(".zip")) {
-      await restoreFromZip(file.buffer);
-    } else {
-      await restoreFromSqlGz(file.buffer);
-    }
-    req.log.warn({ filename: file.originalname }, "Database restore complete");
-    res.json({ ok: true, message: "Database restored successfully" });
+    const jobId = queueDevelopmentRestore(req.authUser!, file.buffer, name, res);
+    res.status(202).json({ jobId });
   } catch (err) {
-    req.log.error({ err }, "Restore failed");
-    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    res.status(409).json({ error: err instanceof Error ? err.message : "Restore could not start." });
   }
 });
 

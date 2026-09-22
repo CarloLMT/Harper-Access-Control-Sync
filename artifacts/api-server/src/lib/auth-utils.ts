@@ -1,5 +1,6 @@
 import { createHmac, scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
+import { sessionPredatesDevRestore } from "./dev-session-cutoff";
 
 const scryptAsync = promisify(scrypt);
 
@@ -88,6 +89,7 @@ export function verifyPortalToken(token: string): PortalTokenPayload | null {
     const raw = Buffer.from(data, "base64url").toString();
     if (!raw.startsWith(PORTAL_PREFIX)) return null;
     const payload = JSON.parse(raw.slice(PORTAL_PREFIX.length)) as PortalTokenPayload;
+    if (sessionPredatesDevRestore(payload.iat)) return null;
     if (Date.now() > payload.iat + PORTAL_TOKEN_EXPIRY_MS) return null;
     return payload;
   } catch {
@@ -95,7 +97,7 @@ export function verifyPortalToken(token: string): PortalTokenPayload | null {
   }
 }
 
-export function verifyToken(token: string): TokenPayload | null {
+export function verifyToken(token: string, allowRestoreStatus = false): TokenPayload | null {
   const dot = token.lastIndexOf(".");
   if (dot === -1) return null;
   const data = token.slice(0, dot);
@@ -104,6 +106,7 @@ export function verifyToken(token: string): TokenPayload | null {
   try {
     if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     const payload = JSON.parse(Buffer.from(data, "base64url").toString()) as TokenPayload;
+    if (!allowRestoreStatus && sessionPredatesDevRestore(payload.iat)) return null;
     if (Date.now() > payload.iat + TOKEN_EXPIRY_MS) return null;
     return payload;
   } catch {

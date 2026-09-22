@@ -15,6 +15,21 @@ Do not interpret a request to fix restore error handling as permission to add au
 
 **How to apply:** Obtain explicit agreement on replacement scope and recovery safeguards before implementing a restore that clears existing tables.
 
+Development browser replacement is now explicitly authorized as a product workflow:
+the user wants to upload a downloaded production backup through the dev portal's
+Restore button, replacing existing dev contents without a separate manual wipe.
+This is not authorization to execute a real replacement during feature testing or
+to enable replacement in production.
+
+**Why:** The requested workflow is replacement, not merging, and must be operable
+by staff in the portal rather than through agent-run recovery scripts.
+
+**How to apply:** Require an explicit destructive confirmation, a protected safety
+copy, a disposable rehearsal, and atomic clear/restore checks. Treat old session
+identities as invalid after replacement; a restored numeric user ID may belong to
+a different person. Recovery status must remain readable independently of those
+replaced account rows.
+
 Pin recovery operations to an independently confirmed development cluster identity,
 not just the database name or NODE_ENV. Preserve the database and public-schema
 ownership/grants when clearing app objects.

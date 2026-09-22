@@ -10,12 +10,15 @@
  */
 
 import { spawn } from "child_process";
+import { randomUUID } from "crypto";
 import { createGzip } from "zlib";
 import { Storage as GCSStorage } from "@google-cloud/storage";
 import { logger } from "./logger";
+import { runBackgroundOperation } from "./dev-maintenance";
 
 const SIDECAR = "http://127.0.0.1:1106";
 const BACKUP_PREFIX = "backups/";
+const RECOVERY_PREFIX = `${BACKUP_PREFIX}recovery/`;
 const MAX_BACKUPS = 14;
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -72,7 +75,9 @@ export async function listBackups(): Promise<BackupEntry[]> {
 async function pruneOldBackups(): Promise<void> {
   const [files] = await getBucket().getFiles({ prefix: BACKUP_PREFIX });
   const sorted = files
-    .filter((f) => f.name.endsWith(".sql.gz"))
+    // Recovery safety copies are deliberately durable and never participate
+    // in the rolling scheduled/manual-backup retention window.
+    .filter((f) => f.name.endsWith(".sql.gz") && !f.name.startsWith(RECOVERY_PREFIX))
     .sort((a, b) =>
       String(b.metadata.timeCreated ?? "").localeCompare(String(a.metadata.timeCreated ?? ""))
     );
@@ -82,56 +87,89 @@ async function pruneOldBackups(): Promise<void> {
   await Promise.all(toDelete.map((f) => f.delete()));
 }
 
-export async function createBackup(): Promise<{ name: string; sizeBytes: number }> {
+export interface CreateBackupOptions {
+  purpose?: "standard" | "recovery";
+}
+
+export async function createBackup(
+  options: CreateBackupOptions = {},
+): Promise<{ name: string; sizeBytes: number }> {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 
-  const fileName = `${BACKUP_PREFIX}backup-${timestamp()}.sql.gz`;
+  const recovery = options.purpose === "recovery";
+  const fileName = recovery
+    ? `${RECOVERY_PREFIX}dev-safety-${timestamp()}-${randomUUID()}.sql.gz`
+    : `${BACKUP_PREFIX}backup-${timestamp()}.sql.gz`;
   const file = getBucket().file(fileName);
 
   logger.info({ fileName }, "Starting database backup (pg_dump)");
 
-  await new Promise<void>((resolve, reject) => {
-    const pg = spawn("pg_dump", ["--no-password", "--format=plain", databaseUrl], {
-      stdio: ["ignore", "pipe", "pipe"],
+  let sizeBytes: number;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const pg = spawn("pg_dump", ["--no-password", "--format=plain", databaseUrl], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const gz = createGzip({ level: 6 });
+      const upload = file.createWriteStream({ contentType: "application/gzip", resumable: false });
+      let dumpComplete = false;
+      let uploadComplete = false;
+      let settled = false;
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        pg.kill();
+        gz.destroy();
+        upload.destroy();
+        reject(new Error(message));
+      };
+      const succeedIfComplete = () => {
+        if (!settled && dumpComplete && uploadComplete) {
+          settled = true;
+          resolve();
+        }
+      };
+
+      // Drain but never retain/log pg_dump output: it can contain object names.
+      pg.stderr!.resume();
+      pg.on("error", () => fail("Database backup process could not start."));
+      pg.on("close", (code) => {
+        if (code !== 0) {
+          fail(`Database backup process failed (exit ${code ?? "signal"}).`);
+          return;
+        }
+        dumpComplete = true;
+        succeedIfComplete();
+      });
+      gz.on("error", () => fail("Database backup compression failed."));
+      upload.on("error", () => fail("Database backup upload failed."));
+      upload.on("finish", () => {
+        uploadComplete = true;
+        succeedIfComplete();
+      });
+      pg.stdout!.pipe(gz).pipe(upload);
     });
-    const gz = createGzip({ level: 6 });
-    const upload = file.createWriteStream({ contentType: "application/gzip", resumable: false });
 
-    let pgCode: number | null = null;
-    const stderrLines: string[] = [];
+    const [meta] = await file.getMetadata();
+    sizeBytes = Number(meta.size ?? 0);
+    if (sizeBytes <= 0) throw new Error("Database backup upload completed without content.");
+  } catch {
+    // A failed stream can still leave a partial object. Never retain or prune
+    // around such an object, and do not expose provider/subprocess details.
+    await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+    throw new Error("Database backup did not complete; any partial upload was removed.");
+  }
 
-    pg.stderr.on("data", (d: Buffer) => stderrLines.push(d.toString().trim()));
-    pg.on("error", (err) => reject(new Error(`pg_dump failed to start: ${err.message}`)));
-    pg.on("close", (code) => {
-      pgCode = code;
-      if (code !== 0) {
-        gz.destroy(new Error(`pg_dump exited ${code}: ${stderrLines.join(" ")}`));
-      }
-    });
-
-    gz.on("error", (err) => { upload.destroy(err); reject(err); });
-    upload.on("error", reject);
-    upload.on("finish", () => {
-      if (pgCode !== null && pgCode !== 0) {
-        reject(new Error(`pg_dump exited ${pgCode}: ${stderrLines.join(" ")}`));
-      } else {
-        resolve();
-      }
-    });
-
-    pg.stdout.pipe(gz).pipe(upload);
-  });
-
-  const [meta] = await file.getMetadata();
-  const sizeBytes = Number(meta.size ?? 0);
   const name = fileName.slice(BACKUP_PREFIX.length);
 
   logger.info({ fileName, sizeBytes }, "Backup complete — uploaded to object storage");
 
-  await pruneOldBackups().catch((err) =>
-    logger.warn({ err }, "Backup prune failed (non-fatal)")
-  );
+  if (!recovery) {
+    await pruneOldBackups().catch((err) =>
+      logger.warn({ err }, "Backup prune failed (non-fatal)")
+    );
+  }
 
   return { name, sizeBytes };
 }
@@ -254,7 +292,7 @@ export function startBackupScheduler(): void {
   schedulerStarted = true;
 
   const run = () =>
-    createBackup().catch((err) =>
+    runBackgroundOperation("scheduled database backup", createBackup).catch((err) =>
       logger.error({ err }, "Scheduled backup failed")
     );
 

@@ -1,3 +1,5 @@
+import { runBackgroundOperation } from "./dev-maintenance";
+
 export interface ImportPreviewSiteState<TUser> {
   siteId: number;
   siteName: string;
@@ -97,7 +99,7 @@ export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
     };
     this.job = job;
 
-    void Promise.all(sites.map(async (site, index) => {
+    void runBackgroundOperation("import preview scanner", () => Promise.all(sites.map(async (site, index) => {
       try {
         const users = await scanner(site, (count) => {
           if (this.job === job) job.states[index].progressCount = count;
@@ -115,7 +117,7 @@ export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
       } finally {
         if (this.job === job) job.states[index].loading = false;
       }
-    })).finally(() => {
+    }))).finally(() => {
       if (this.job === job) {
         job.active = false;
         job.completedAt = this.now();

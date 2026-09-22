@@ -8,6 +8,7 @@ import {
 } from "@workspace/db";
 import { ListAccessEventsQueryParams } from "@workspace/api-zod";
 import { runPullCycle } from "../lib/event-puller";
+import { runBackgroundOperation } from "../lib/dev-maintenance";
 
 const router: IRouter = Router();
 
@@ -53,7 +54,7 @@ router.get("/events/pull-status", async (_req, res): Promise<void> => {
 
 router.post("/events/pull", async (req, res): Promise<void> => {
   req.log.info("Manual access event pull triggered");
-  void runPullCycle();
+  void runBackgroundOperation("manual event pull cycle", runPullCycle);
   res.json({ ok: true, message: "Pull cycle started" });
 });
 

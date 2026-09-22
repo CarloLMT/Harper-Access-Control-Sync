@@ -121,7 +121,9 @@ function Router() {
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PoolRegistrations />}
       </Route>
       <Route path="/backups">
-        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <BackupPage />}
+        {sessionStorage.getItem("backupRestoreJobId")
+          ? <BackupPage />
+          : !user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <BackupPage />}
       </Route>
       <Route path="/audit">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <AuditLog />}

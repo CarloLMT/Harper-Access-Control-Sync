@@ -1,3 +1,4 @@
+import { runBackgroundOperation } from "../lib/dev-maintenance";
 import { Router, type IRouter } from "express";
 import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, gt, lt, asc } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -607,7 +608,10 @@ router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> =
       total: eligibleResidents.length,
       running: true,
     }));
-    runBulkSyncBackground(jobId, eligibleResidents, report, undefined, siteIdsByResidentId).catch((err) => {
+    runBackgroundOperation(
+      "bulk sync retry",
+      () => runBulkSyncBackground(jobId, eligibleResidents, report, undefined, siteIdsByResidentId),
+    ).catch((err) => {
       handleBulkSyncBackgroundCrash(jobId, err, "Saved report retry background job crashed");
     });
   } finally {
@@ -1577,7 +1581,10 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   const siteIdsFilter = slugFilter !== null && slugFilter.length > 0 ? activeSiteIds : undefined;
 
   // Fire-and-forget — never awaited so the HTTP response is already sent
-  runBulkSyncBackground(jobId, pendingResidents, sessionReport, siteIdsFilter).catch((err) => {
+  runBackgroundOperation(
+    "bulk resident sync",
+    () => runBulkSyncBackground(jobId, pendingResidents, sessionReport, siteIdsFilter),
+  ).catch((err) => {
     handleBulkSyncBackgroundCrash(jobId, err, "Bulk sync background job crashed");
   });
   } finally {
@@ -1988,7 +1995,10 @@ router.post("/sync/intercom", async (req, res): Promise<void> => {
     finishedAt: null,
   };
 
-  void runIntercomSyncBackground(site.slug, token, site.bridgeHost, userType, units, req.log);
+  void runBackgroundOperation(
+    "intercom sync",
+    () => runIntercomSyncBackground(site.slug, token, site.bridgeHost!, userType, units, req.log),
+  );
 
   res.json({ dryRun: false, started: true, totalUnits: units.length, totalResidents, skipped });
 });

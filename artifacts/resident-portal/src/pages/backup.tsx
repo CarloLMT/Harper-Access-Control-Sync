@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -34,6 +35,49 @@ interface BackupEntry {
   name: string;
   createdAt: string;
   sizeBytes: number;
+}
+
+type RestoreState = "idle" | "pending" | "running" | "succeeded" | "failed" | "interrupted";
+
+interface RestoreCapabilities {
+  replacementAllowed: boolean;
+  reason?: string;
+}
+
+interface RestoreStatus {
+  jobId?: string;
+  state: RestoreState;
+  stage?: string;
+  error?: string;
+  safetyBackupName?: string;
+  tableCount?: number;
+  residentCount?: number;
+}
+
+const RESTORE_JOB_KEY = "backupRestoreJobId";
+const RESTORE_CONFIRMATION = "REPLACE DEVELOPMENT";
+
+async function responseError(res: Response, fallback: string): Promise<Error> {
+  try {
+    const body = await res.json() as { error?: string; reason?: string };
+    return new Error(body.error ?? body.reason ?? fallback);
+  } catch {
+    return new Error(fallback);
+  }
+}
+
+async function fetchRestoreCapabilities(): Promise<RestoreCapabilities> {
+  const res = await fetch("/api/backup/restore-capabilities", { credentials: "include" });
+  if (!res.ok) throw await responseError(res, "Could not determine whether replacement is available");
+  return res.json() as Promise<RestoreCapabilities>;
+}
+
+async function fetchRestoreStatus(jobId: string): Promise<RestoreStatus> {
+  const res = await fetch(`/api/backup/restore-status?jobId=${encodeURIComponent(jobId)}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw await responseError(res, "Could not check replacement status");
+  return res.json() as Promise<RestoreStatus>;
 }
 
 function formatBytes(bytes: number): string {
@@ -93,9 +137,26 @@ export default function BackupPage() {
   const queryClient = useQueryClient();
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
-  const [isRestoring, setIsRestoring] = useState(false);
+  const [isSubmittingRestore, setIsSubmittingRestore] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+  const [restoreJobId, setRestoreJobId] = useState<string | null>(
+    () => sessionStorage.getItem(RESTORE_JOB_KEY),
+  );
+  const [restoreStatus, setRestoreStatus] = useState<RestoreStatus | null>(null);
+  const [restoreStatusError, setRestoreStatusError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    data: restoreCapabilities,
+    isLoading: capabilitiesLoading,
+    error: capabilitiesError,
+  } = useQuery({
+    queryKey: ["backup-restore-capabilities"],
+    queryFn: fetchRestoreCapabilities,
+    staleTime: 60_000,
+    retry: false,
+  });
 
   const { data: backups, isLoading, error } = useQuery({
     queryKey: ["backup-list"],
@@ -113,6 +174,41 @@ export default function BackupPage() {
       toast({ title: "Backup failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     },
   });
+
+  useEffect(() => {
+    if (!restoreJobId) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const status = await fetchRestoreStatus(restoreJobId);
+        if (cancelled) return;
+        setRestoreStatus(status);
+        setRestoreStatusError(null);
+        if (status.state === "pending" || status.state === "running") {
+          timer = setTimeout(() => void poll(), 2_000);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setRestoreStatusError(err instanceof Error ? err.message : "Could not check replacement status");
+        timer = setTimeout(() => void poll(), 2_000);
+      }
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [restoreJobId]);
+
+  useEffect(() => {
+    if (restoreStatus?.state !== "succeeded") return;
+    queryClient.clear();
+    sessionStorage.removeItem(RESTORE_JOB_KEY);
+  }, [queryClient, restoreStatus?.state]);
 
   const handleDownloadOne = async (backup: BackupEntry) => {
     setDownloadingKey(backup.key);
@@ -147,31 +243,43 @@ export default function BackupPage() {
       e.target.value = "";
       return;
     }
+    setConfirmation("");
     setPendingFile(file);
   };
 
   const handleRestoreConfirm = async () => {
-    if (!pendingFile) return;
-    setIsRestoring(true);
-    setPendingFile(null);
+    if (!pendingFile || confirmation !== RESTORE_CONFIRMATION || !restoreCapabilities?.replacementAllowed) return;
+    setIsSubmittingRestore(true);
     try {
       const form = new FormData();
       form.append("file", pendingFile);
-      const res = await fetch("/api/backup/restore", { method: "POST", body: form });
-      const data = await res.json() as { ok?: boolean; error?: string };
-      if (!res.ok) throw new Error(data.error ?? "Restore failed");
-      toast({ title: "Restore complete", description: "Database has been restored successfully." });
-      void queryClient.invalidateQueries({ queryKey: ["backup-list"] });
-    } catch (err) {
-      toast({ title: "Restore failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
-    } finally {
-      setIsRestoring(false);
+      form.append("confirmation", RESTORE_CONFIRMATION);
+      const res = await fetch("/api/backup/restore", {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) throw await responseError(res, "Database replacement could not be started");
+      const data = await res.json() as { jobId: string };
+      if (!data.jobId) throw new Error("The server did not return a replacement job ID");
+      sessionStorage.setItem(RESTORE_JOB_KEY, data.jobId);
+      setRestoreStatus({ jobId: data.jobId, state: "pending", stage: "Replacement queued" });
+      setRestoreJobId(data.jobId);
+      setRestoreStatusError(null);
+      setPendingFile(null);
+      setConfirmation("");
       if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      toast({ title: "Replacement not started", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setIsSubmittingRestore(false);
     }
   };
 
   const mostRecent = backups?.[0];
   const totalSize = backups?.reduce((s, b) => s + b.sizeBytes, 0) ?? 0;
+  const restoreRunning = restoreStatus?.state === "pending" || restoreStatus?.state === "running";
+  const restoreBusy = isSubmittingRestore || restoreRunning || (!!restoreJobId && !restoreStatus);
 
   return (
     <Layout>
@@ -188,7 +296,7 @@ export default function BackupPage() {
               Full database snapshots — automatically created daily at midnight UTC, kept for 14 days.
             </p>
           </div>
-          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending} className="gap-2 shrink-0">
+          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || restoreBusy} className="gap-2 shrink-0">
             <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
             {createMutation.isPending ? "Backing up…" : "Back Up Now"}
           </Button>
@@ -316,21 +424,25 @@ export default function BackupPage() {
           </CardContent>
         </Card>
 
-        {/* Restore */}
+        {/* Replace development database */}
         <Card className="border-amber-200 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm text-amber-800 dark:text-amber-200 flex items-center gap-2">
               <Upload className="w-4 h-4" />
-              Restore from Backup
+              Replace Development from Backup
             </CardTitle>
             <CardDescription className="text-amber-700 dark:text-amber-300">
-              Upload a <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.zip</code> or{" "}
-              <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.sql.gz</code> backup file.{" "}
-              <strong>Restore into an empty database only. Existing tables are not automatically replaced.</strong>{" "}
-              Use a single-backup ZIP, not Download All. SQL errors roll back the restore.
+              Upload one production backup as a single-backup{" "}
+              <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.zip</code> or{" "}
+              <code className="font-mono text-xs bg-amber-100 dark:bg-amber-900 px-1 rounded">.sql.gz</code>.{" "}
+              Use only a trusted dump. Production is never changed by this operation.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p className="font-semibold text-destructive">All development data will be overwritten, including staff accounts.</p>
+              <p className="mt-1 text-muted-foreground">A safety backup of development is created before any data is cleared.</p>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -341,14 +453,55 @@ export default function BackupPage() {
             <Button
               variant="outline"
               className="gap-2 border-amber-400 text-amber-800 hover:bg-amber-100 dark:border-amber-600 dark:text-amber-300 dark:hover:bg-amber-900"
-              disabled={isRestoring}
+              disabled={restoreBusy || capabilitiesLoading || !restoreCapabilities?.replacementAllowed}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload className={`w-4 h-4 ${isRestoring ? "animate-pulse" : ""}`} />
-              {isRestoring ? "Restoring database…" : "Choose backup file to restore…"}
+              <Upload className={`w-4 h-4 ${restoreBusy ? "animate-pulse" : ""}`} />
+              {restoreBusy ? "Replacing development…" : "Choose production backup…"}
             </Button>
-            {isRestoring && (
-              <p className="text-xs text-muted-foreground mt-2 animate-pulse">This may take a moment…</p>
+            {!capabilitiesLoading && !restoreCapabilities?.replacementAllowed && (
+              <p className="text-sm text-amber-800 dark:text-amber-300">
+                Replacement is disabled: {restoreCapabilities?.reason ?? (capabilitiesError instanceof Error ? capabilitiesError.message : "this is not a development environment")}.
+              </p>
+            )}
+            {restoreStatus && restoreStatus.state !== "idle" && (
+              <div className="rounded-md border bg-background p-4 text-sm space-y-2" role="status">
+                <div className="flex items-center gap-2 font-semibold">
+                  {(restoreStatus.state === "pending" || restoreStatus.state === "running") && <RefreshCw className="h-4 w-4 animate-spin" />}
+                  {restoreStatus.state === "succeeded" && <CheckCircle2 className="h-4 w-4 text-green-600" />}
+                  {(restoreStatus.state === "failed" || restoreStatus.state === "interrupted") && <AlertCircle className="h-4 w-4 text-destructive" />}
+                  {restoreStatus.state === "pending" ? "Replacement pending" :
+                    restoreStatus.state === "running" ? "Replacement in progress" :
+                    restoreStatus.state === "succeeded" ? "Development replaced successfully" :
+                    restoreStatus.state === "failed" ? "Replacement failed" : "Replacement interrupted"}
+                </div>
+                {restoreStatus.stage && <p>Stage: <span className="font-medium">{restoreStatus.stage}</span></p>}
+                {restoreStatus.safetyBackupName && (
+                  <p>Safety backup: <code className="font-mono text-xs">{restoreStatus.safetyBackupName}</code></p>
+                )}
+                {restoreStatus.state === "succeeded" && (
+                  <>
+                    {(restoreStatus.tableCount !== undefined || restoreStatus.residentCount !== undefined) && (
+                      <p className="text-muted-foreground">
+                        {restoreStatus.tableCount !== undefined && `${restoreStatus.tableCount} tables`}
+                        {restoreStatus.tableCount !== undefined && restoreStatus.residentCount !== undefined && " · "}
+                        {restoreStatus.residentCount !== undefined && `${restoreStatus.residentCount} residents`}
+                      </p>
+                    )}
+                    <p className="font-semibold">Sign in with a staff account from the restored backup.</p>
+                    <Button onClick={() => { window.location.href = "/login"; }}>Sign in</Button>
+                  </>
+                )}
+                {restoreStatus.state === "failed" && (
+                  <p className="text-destructive">{restoreStatus.error ?? "The replacement failed. Development was not replaced successfully."}</p>
+                )}
+                {restoreStatus.state === "interrupted" && (
+                  <p className="text-destructive">The operation was interrupted. Review the server state and safety backup before taking action. It will not retry automatically.</p>
+                )}
+              </div>
+            )}
+            {restoreStatusError && restoreRunning && (
+              <p className="text-sm text-destructive">Status check failed: {restoreStatusError}. Retrying status only…</p>
             )}
           </CardContent>
         </Card>
@@ -356,31 +509,51 @@ export default function BackupPage() {
       </div>
 
       {/* Confirm dialog */}
-      <AlertDialog open={!!pendingFile} onOpenChange={(open) => { if (!open) setPendingFile(null); }}>
+      <AlertDialog open={!!pendingFile} onOpenChange={(open) => {
+        if (!open && !isSubmittingRestore) {
+          setPendingFile(null);
+          setConfirmation("");
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+      }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-destructive">
               <TriangleAlert className="w-5 h-5" />
-              Restore database?
+               Replace all development data?
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm">
-                <p>You are about to restore from <strong className="font-mono text-xs">{pendingFile?.name}</strong>.</p>
-                <p className="font-semibold text-destructive">This imports the backup into the connected database. It does not clear existing tables; SQL conflicts will fail and roll back the restore.</p>
-                <p>Use only a trusted backup in a prepared, isolated environment with background jobs stopped.</p>
-                <p>Are you sure you want to continue?</p>
+                <p>Production backup: <strong className="font-mono text-xs">{pendingFile?.name}</strong></p>
+                <p className="font-semibold text-destructive">This permanently overwrites all development data, including current staff accounts.</p>
+                <p>A safety backup is created before development is cleared. Production remains unchanged. Continue only with a trusted dump.</p>
+                <label htmlFor="restore-confirmation" className="block font-medium text-foreground pt-2">
+                  Type <code className="font-mono">{RESTORE_CONFIRMATION}</code> to continue
+                </label>
+                <Input
+                  id="restore-confirmation"
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                  autoComplete="off"
+                  disabled={isSubmittingRestore}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+            <AlertDialogCancel disabled={isSubmittingRestore} onClick={() => {
+              setPendingFile(null);
+              setConfirmation("");
+              if (fileInputRef.current) fileInputRef.current.value = "";
+            }}>
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={confirmation !== RESTORE_CONFIRMATION || isSubmittingRestore}
               onClick={() => void handleRestoreConfirm()}
             >
-              Yes, restore database
+              {isSubmittingRestore ? "Starting replacement…" : "Replace development"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

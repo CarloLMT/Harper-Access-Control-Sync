@@ -5,6 +5,8 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { attachUser } from "./middleware/auth";
 import { logger } from "./lib/logger";
+import { maintenanceMiddleware } from "./lib/dev-maintenance";
+import { restoreStatusHandler, restoreCapabilitiesHandler } from "./lib/dev-restore-job";
 
 const app: Express = express();
 
@@ -39,6 +41,9 @@ app.use(
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 app.use(cookieParser());
+app.get("/api/backup/restore-status", restoreStatusHandler);
+app.get("/api/backup/restore-capabilities", restoreCapabilitiesHandler);
+app.use(maintenanceMiddleware);
 app.use(attachUser);
 
 app.use("/api", router);

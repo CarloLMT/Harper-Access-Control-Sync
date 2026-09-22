@@ -17,6 +17,7 @@ import { eq, and, lt, isNull, isNotNull, gte, lte } from "drizzle-orm";
 import { logger } from "./logger";
 import { createSiteClient } from "./unifi";
 import { logActivity } from "./activity";
+import { runBackgroundOperation } from "./dev-maintenance";
 import {
   sendLeaseExpiringSoonEmail,
   sendLeaseRevokedEmail,
@@ -223,12 +224,12 @@ async function revokeExpiredTenants(): Promise<void> {
 
       // Send revocation email (non-blocking)
       if (tenant.email) {
-        sendLeaseRevokedEmail({
-          to: tenant.email,
-          name: `${tenant.firstName} ${tenant.lastName}`,
-          expiredOn: tenant.leaseExpiresAt!,
-          renewalUrl,
-        }).catch((err) =>
+        void runBackgroundOperation("lease revocation email", () => sendLeaseRevokedEmail({
+            to: tenant.email!,
+            name: `${tenant.firstName} ${tenant.lastName}`,
+            expiredOn: tenant.leaseExpiresAt!,
+            renewalUrl,
+          })).catch((err) =>
           logger.warn({ residentId: tenant.id, err }, "lease-expiry-enforcer: revocation email failed"),
         );
       }
@@ -251,11 +252,11 @@ function scheduleNextMidnightRun(): void {
   const msUntilMidnight = nextMidnight.getTime() - now.getTime();
 
   setTimeout(() => {
-    void runNightlyCycle().catch((err) =>
+    void runBackgroundOperation("lease expiry enforcer cycle", runNightlyCycle).catch((err) =>
       logger.error({ err }, "lease-expiry-enforcer: midnight run error"),
     );
     setInterval(() => {
-      void runNightlyCycle().catch((err) =>
+      void runBackgroundOperation("lease expiry enforcer cycle", runNightlyCycle).catch((err) =>
         logger.error({ err }, "lease-expiry-enforcer: interval run error"),
       );
     }, ENFORCER_INTERVAL_MS);
@@ -263,11 +264,13 @@ function scheduleNextMidnightRun(): void {
 }
 
 /** Exposed for dev-mode testing only */
-export { runNightlyCycle as runEnforcerCycleForTesting };
+export async function runEnforcerCycleForTesting(): Promise<void> {
+  await runBackgroundOperation("lease expiry enforcer dev cycle", runNightlyCycle);
+}
 
 export function startLeaseExpiryEnforcer(): void {
   logger.info("lease-expiry-enforcer: starting");
-  void runNightlyCycle().catch((err) =>
+  void runBackgroundOperation("lease expiry enforcer cycle", runNightlyCycle).catch((err) =>
     logger.error({ err }, "lease-expiry-enforcer: startup run error"),
   );
   scheduleNextMidnightRun();
