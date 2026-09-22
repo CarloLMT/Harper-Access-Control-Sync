@@ -417,7 +417,7 @@ async function exportResidents(req: import("express").Request, res: import("expr
   const ids = residents.map((r) => r.id);
 
   // 2. Credentials, vehicles, policies — one query each, keyed by residentId
-  const [creds, vehicles, rapRows] = await Promise.all([
+  const [creds, vehicles, rapRows, sites, siteAccounts] = await Promise.all([
     db.select().from(credentialsTable).where(inArray(credentialsTable.residentId, ids)),
     db.select().from(vehiclesTable).where(inArray(vehiclesTable.residentId, ids)),
     db
@@ -425,7 +425,18 @@ async function exportResidents(req: import("express").Request, res: import("expr
       .from(residentAccessPoliciesTable)
       .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
       .where(inArray(residentAccessPoliciesTable.residentId, ids)),
+    db.select().from(unifiSitesTable)
+      .where(eq(unifiSitesTable.isActive, true))
+      .orderBy(unifiSitesTable.name, unifiSitesTable.id),
+    db.select().from(residentUnifiAccountsTable)
+      .where(inArray(residentUnifiAccountsTable.residentId, ids)),
   ]);
+
+  const accountsByResident = new Map<number, Map<number, typeof siteAccounts[number]>>();
+  for (const account of siteAccounts) {
+    if (!accountsByResident.has(account.residentId)) accountsByResident.set(account.residentId, new Map());
+    accountsByResident.get(account.residentId)!.set(account.siteId, account);
+  }
 
   const credsByResident = new Map<number, typeof creds>();
   for (const c of creds) {
@@ -453,6 +464,8 @@ async function exportResidents(req: import("express").Request, res: import("expr
     "vehicles",
     "access_policies",
     "license_plates", "ez_tags", "toll_tag_numbers", "vehicle_nfc_cards",
+    "unifi_linked_sites",
+    ...sites.map(site => esc(`unifi_site_access_status: ${site.name}`)),
   ].join(",");
 
   const rows = residents.map((r) => {
@@ -499,6 +512,9 @@ async function exportResidents(req: import("express").Request, res: import("expr
       esc((vehiclesByResident.get(r.id) ?? []).map(v => v.rfidTag).filter(Boolean).join("; ")),
       esc((vehiclesByResident.get(r.id) ?? []).map(v => v.tollTagNumber).filter(Boolean).join("; ")),
       esc((vehiclesByResident.get(r.id) ?? []).map(v => v.nfcCard).filter(Boolean).join("; ")),
+      esc(sites.filter(site => accountsByResident.get(r.id)?.get(site.id)?.unifiUserId)
+        .map(site => site.name).join("; ")),
+      ...sites.map(site => esc(accountsByResident.get(r.id)?.get(site.id)?.syncStatus ?? "not_synced")),
     ].join(",");
   });
 
