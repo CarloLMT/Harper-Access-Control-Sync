@@ -673,12 +673,12 @@ export default function TenantsPage() {
                 />
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <Select value={expiryFilter} onValueChange={(v) => setExpiryFilter(v as ExpiryFilterOption)}>
+                <Select value={expiryFilter || "all"} onValueChange={(v) => setExpiryFilter(v === "all" ? "" : v as ExpiryFilterOption)}>
                   <SelectTrigger className="h-9 w-44 text-sm">
                     <SelectValue placeholder="All leases" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All leases</SelectItem>
+                    <SelectItem value="all">All leases</SelectItem>
                     <SelectItem value="expiring_soon">Expiring Soon</SelectItem>
                     <SelectItem value="expired">Expired</SelectItem>
                   </SelectContent>
