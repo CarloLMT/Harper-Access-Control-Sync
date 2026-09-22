@@ -224,6 +224,14 @@ function normalizePgDumpOwnership(sql: Buffer): Buffer {
     "i",
   );
   const aclStatement = /^(?:GRANT|REVOKE) [^;\r\n]+;$/i;
+  // Default ACLs refer to source roles just like object ACLs. Accept only a
+  // complete pg_dump statement; never carry source role defaults to the target.
+  const defaultAclStatement = new RegExp(
+    `^ALTER DEFAULT PRIVILEGES FOR ROLE ${role} IN SCHEMA ${identifier} ` +
+    `(?:GRANT (?:ALL(?: PRIVILEGES)?|[A-Z]+(?:, [A-Z]+)*) ON (?:TABLES|SEQUENCES|FUNCTIONS|ROUTINES|TYPES|SCHEMAS) TO ${role}(?: WITH GRANT OPTION)?|` +
+    `REVOKE (?:ALL(?: PRIVILEGES)?|[A-Z]+(?:, [A-Z]+)*) ON (?:TABLES|SEQUENCES|FUNCTIONS|ROUTINES|TYPES|SCHEMAS) FROM ${role});$`,
+    "i",
+  );
   const lines = sql.toString("utf8").match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const output: string[] = [];
   let inCopy = false;
@@ -242,7 +250,7 @@ function normalizePgDumpOwnership(sql: Buffer): Buffer {
       output.push(line);
       continue;
     }
-    if (ownerStatement.test(statement) || aclStatement.test(statement)) {
+    if (ownerStatement.test(statement) || aclStatement.test(statement) || defaultAclStatement.test(statement)) {
       // This intentionally includes public-schema ownership/ACL statements:
       // omitting them preserves the destination public schema's current owner
       // and grants instead of importing production role names.
@@ -337,10 +345,18 @@ function validateTableColumns(table: string, columns: string[]): void {
   }
 }
 
-async function validateAppDatabase(client: Queryable, requireUsableStaff = true): Promise<Inventory> {
+async function validateAppDatabase(
+  client: Queryable,
+  requireUsableStaff = true,
+  allowSourceSystem = false,
+): Promise<Inventory> {
   const found = await inventory(client);
-  if (JSON.stringify(found.schemas) !== JSON.stringify(["public"]) ||
-      found.relations.some((item) => item.schema !== "public" || !["r", "i", "S"].includes(item.kind)) ||
+  // Only the first disposable upload rehearsal may contain platform migration
+  // metadata. The normalized dump selects public only; target validation and
+  // replacement remain strictly app-only.
+  const allowedSchema = (schema: string) => schema === "public" || (allowSourceSystem && schema === "_system");
+  if (!found.schemas.includes("public") || found.schemas.some((schema) => !allowedSchema(schema)) ||
+      found.relations.some((item) => !allowedSchema(item.schema) || !["r", "i", "S"].includes(item.kind)) ||
       found.enums.some((item) => item.schema !== "public") ||
       found.otherTypes !== 0 || found.routines !== 0 || found.largeObjects !== 0 ||
       JSON.stringify(found.extensions) !== JSON.stringify(["plpgsql"])) {
@@ -522,7 +538,7 @@ export async function replaceDevelopmentFromBackup(
     await scratchClient.connect();
     const { rows: scratchIdentity } = await scratchClient.query("SELECT current_database() AS name");
     if (scratchIdentity[0]?.name !== scratchName) throw safeError("Disposable database identity check failed.");
-    await validateAppDatabase(scratchClient);
+    await validateAppDatabase(scratchClient, true, true);
     const expected = await snapshot(scratchClient);
     const resident = expected.tables.find((table) => table.table === "residents");
     if (!resident) throw safeError("Backup is missing the residents table.");
@@ -621,6 +637,8 @@ export async function replaceDevelopmentFromBackup(
 
 /** Pure helpers exposed only to make malformed-input and SQL-guard unit tests possible. */
 export const __devBackupReplacementTest = {
+  snapshot,
+  inventory,
   preservePublicSchemaRestoreList,
   normalizeRehearsedBackup,
   validateTableColumns,

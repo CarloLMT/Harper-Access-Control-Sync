@@ -152,4 +152,21 @@ test("fails closed on unsupported multiline role or ACL syntax", () => {
   assert.throws(() => subject.normalizePgDumpOwnership(Buffer.from(
     "ALTER FUNCTION public.example() OWNER TO prod_owner;\n",
   )), /unsupported multiline/);
+  assert.throws(() => subject.normalizePgDumpOwnership(Buffer.from(
+    "ALTER DEFAULT PRIVILEGES FOR ROLE prod_owner IN SCHEMA public\nGRANT ALL ON TABLES TO prod_owner;\n",
+  )), /unsupported multiline/);
+});
+
+test("removes complete default ACL statements but preserves identical COPY data", () => {
+  const statement = "ALTER DEFAULT PRIVILEGES FOR ROLE prod_owner IN SCHEMA public GRANT ALL ON TABLES TO prod_owner;";
+  const sql = Buffer.from(`${statement}
+ALTER DEFAULT PRIVILEGES FOR ROLE "prod-owner" IN SCHEMA public GRANT ALL ON SEQUENCES TO "prod-owner";
+ALTER DEFAULT PRIVILEGES FOR ROLE "prod-owner" IN SCHEMA public GRANT ALL ON TABLES TO "prod-owner" WITH GRANT OPTION;
+ALTER DEFAULT PRIVILEGES FOR ROLE prod_owner IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC;
+COPY public.example (value) FROM stdin;
+${statement}
+\\.
+`);
+  const normalized = subject.normalizePgDumpOwnership(sql).toString();
+  assert.equal(normalized, `COPY public.example (value) FROM stdin;\n${statement}\n\\.\n`);
 });

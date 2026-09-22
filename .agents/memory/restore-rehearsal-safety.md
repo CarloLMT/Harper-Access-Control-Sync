@@ -121,3 +121,14 @@ executable schema statements. Both caused or risked rejecting valid backups.
 **How to apply:** Preserve destination schema metadata while selecting application
 objects; verify normalization with an actual dump/restore in a disposable database,
 including literal SQL-looking values and differing source/destination schema ACLs.
+
+Production-style upload rehearsals must cover source-role default privileges
+(including WITH GRANT OPTION) and platform migration metadata, not just app tables.
+
+**Why:** Synthetic application-only dumps passed while a real uploaded production
+backup failed before rehearsal because it included both. Stripping source ACLs
+does not mean copying platform bookkeeping into the application database.
+
+**How to apply:** Test the provided backup through both disposable restores and
+populated-target replacement. Permit platform metadata only in the initial
+disposable source; restore only application objects to the destination.
