@@ -433,6 +433,24 @@ export default function ImportPage() {
                 Scanning or failed sites are excluded. Credentials and plates are exported as counts, as shown in the scan.
               </p>
             )}
+            {totalSelected > 0 && (
+              <div className="sticky top-0 z-20">
+                <Card className="border-primary bg-card shadow-md">
+                  <CardContent className="py-3 flex items-center justify-between gap-3 flex-wrap">
+                    <div className="text-sm">
+                      <span className="font-medium">{totalSelected.toLocaleString()} of {totalImportable.toLocaleString()} selected</span>
+                      <p className="text-muted-foreground text-xs mt-1">Groups &amp; credentials will be pulled from UniFi automatically</p>
+                    </div>
+                    <Button onClick={handleImport} disabled={isImporting} className="gap-2 shrink-0">
+                      {isImporting
+                        ? <><Loader2 className="w-4 h-4 animate-spin" /> Importing…</>
+                        : <><Download className="w-4 h-4" /> Import {totalSelected.toLocaleString()} resident{totalSelected !== 1 ? "s" : ""}</>
+                      }
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
             {sites?.map((site) => {
               const isExpanded = expanded[site.siteId] !== false;
               const importable = site.users.filter((u) => !u.alreadyImported);
@@ -582,25 +600,6 @@ export default function ImportPage() {
               );
             })}
 
-            {/* Sticky import bar */}
-            {totalSelected > 0 && (
-              <div className="sticky bottom-4 z-10">
-                <Card className="border-primary shadow-lg">
-                  <CardContent className="py-3 flex items-center justify-between gap-4 flex-wrap">
-                    <div className="text-sm">
-                      <span className="font-medium">{totalSelected} of {totalImportable} selected</span>
-                      <span className="text-muted-foreground ml-2 text-xs">Groups &amp; credentials will be pulled from UniFi automatically</span>
-                    </div>
-                    <Button onClick={handleImport} disabled={isImporting} className="gap-2">
-                      {isImporting
-                        ? <><Loader2 className="w-4 h-4 animate-spin" /> Importing…</>
-                        : <><Download className="w-4 h-4" /> Import {totalSelected} resident{totalSelected !== 1 ? "s" : ""}</>
-                      }
-                    </Button>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
           </>
         )}
       </div>
