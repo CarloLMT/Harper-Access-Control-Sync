@@ -1,7 +1,6 @@
 import { Router, type IRouter } from "express";
 import multer from "multer";
-import * as archiverModule from "archiver";
-const archiver = archiverModule as unknown as (format: string, options?: archiverModule.ArchiverOptions) => archiverModule.Archiver;
+import { ZipArchive } from "archiver";
 import {
   listBackups, createBackup, downloadBackup,
   streamAllBackupsAsZip, streamSingleBackupAsZip,
@@ -52,7 +51,7 @@ router.get("/backup/:key/download", async (req, res): Promise<void> => {
 // Per-backup zip download
 router.get("/backup/:key/download-zip", async (req, res): Promise<void> => {
   try {
-    const archive = archiver("zip", { zlib: { level: 1 } });
+    const archive = new ZipArchive({ zlib: { level: 1 } });
     archive.on("error", (err: Error) => {
       req.log.error({ err }, "Zip archive error");
       if (!res.headersSent) res.status(500).json({ error: "Archive error" });
@@ -77,7 +76,7 @@ router.get("/backup/download-all", async (req, res): Promise<void> => {
     const date = new Date().toISOString().slice(0, 10);
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="backups-${date}.zip"`);
-    const archive = archiver("zip", { zlib: { level: 1 } });
+    const archive = new ZipArchive({ zlib: { level: 1 } });
     archive.on("error", (err: Error) => {
       req.log.error({ err }, "Zip archive error");
       if (!res.headersSent) res.status(500).json({ error: "Archive error" });
