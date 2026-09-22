@@ -2093,12 +2093,20 @@ export const TestSiteConnectionResponse = zod.object({
 /**
  * @summary Read the last UniFi import preview; scan only on explicit refresh
  */
+
 export const GetImportPreviewQueryParams = zod.object({
   refresh: zod.coerce
     .boolean()
     .optional()
     .describe(
-      "Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.",
+      "True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.",
+    ),
+  retrySiteId: zod.coerce
+    .number()
+    .min(1)
+    .optional()
+    .describe(
+      "Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.",
     ),
 });
 
@@ -2128,7 +2136,10 @@ export const GetImportPreviewResponseItem = zod.object({
     }),
   ),
   error: zod.string().nullish(),
-  loading: zod.boolean(),
+  loading: zod.boolean().describe("True while scanning or queued."),
+  queued: zod
+    .boolean()
+    .describe("Waiting for the preceding site to finish scanning."),
   progressCount: zod.number(),
 });
 export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);

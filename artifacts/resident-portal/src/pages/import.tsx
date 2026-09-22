@@ -142,6 +142,7 @@ export default function ImportPage() {
     {
       query: {
         queryKey: getGetImportPreviewQueryKey(),
+        enabled: !isStartingRefresh,
         refetchInterval: (query) =>
           query.state.data?.some((site) => site.loading) ? 1_500 : false,
       },
@@ -240,15 +241,15 @@ export default function ImportPage() {
     doImport({ data: { residents } });
   }
 
-  async function handleRefresh() {
+  async function handleRefresh(retrySiteId?: number) {
     if (isStartingRefresh || isPreviewLoading) return;
     setIsStartingRefresh(true);
-    // A refresh represents a new inventory snapshot; never carry selections
-    // from the previous snapshot into it, even if starting the scan fails.
-    setSelected(new Map());
+    // Clear only selections whose inventory will be replaced.
+    setSelected((previous) => retrySiteId === undefined ? new Map() :
+      new Map([...previous].filter(([, user]) => user.siteId !== retrySiteId)));
     try {
       await queryClient.cancelQueries({ queryKey: getGetImportPreviewQueryKey() });
-      const refreshed = await getImportPreview({ refresh: true });
+      const refreshed = await getImportPreview(retrySiteId === undefined ? { refresh: true } : { retrySiteId });
       queryClient.setQueryData(getGetImportPreviewQueryKey(), refreshed);
     } catch (err) {
       toast({
@@ -413,12 +414,14 @@ export default function ImportPage() {
                           {site.loading && (
                             <Badge variant="secondary" className="text-xs font-normal gap-1">
                               <Loader2 className="w-3 h-3 animate-spin" />
-                              Loading
+                              {site.queued ? "Queued" : "Scanning"}
                             </Badge>
                           )}
                         </CardTitle>
                         <CardDescription className="mt-0.5">
-                          {site.loading
+                          {site.queued
+                            ? "Waiting for the preceding site to finish…"
+                            : site.loading
                             ? `${site.progressCount} users scanned so far…`
                             : site.error
                             ? site.error
@@ -426,6 +429,19 @@ export default function ImportPage() {
                         </CardDescription>
                       </div>
                       <div className="flex items-center gap-2">
+                        {site.error && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-xs h-7 gap-1"
+                            disabled={isStartingRefresh || isPreviewLoading || isImporting || isPulling}
+                            title={isPreviewLoading ? "Wait for the current scan to finish before retrying" : `Retry ${site.siteName} only`}
+                            onClick={() => void handleRefresh(site.siteId)}
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Retry site
+                          </Button>
+                        )}
                         {!site.loading && importable.length > 0 && (
                           <Button
                             size="sm"
@@ -467,7 +483,9 @@ export default function ImportPage() {
                   {isExpanded && site.loading && (
                     <CardContent className="pt-0 text-sm text-muted-foreground pb-4 flex items-center gap-2">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Reading the full UniFi inventory in 100-user pages. You can leave this page and return while it runs.
+                      {site.queued
+                        ? "Sites are scanned one at a time. This site will start automatically when its turn arrives."
+                        : "Reading the full UniFi inventory in 100-user pages. Timed-out pages are retried twice. You can leave this page and return while it runs."}
                     </CardContent>
                   )}
                   {isExpanded && !site.loading && !site.error && site.users.length === 0 && (

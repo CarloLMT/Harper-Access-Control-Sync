@@ -7,6 +7,7 @@ export interface ImportPreviewSiteState<TUser> {
   users: TUser[];
   error: string | null;
   loading: boolean;
+  queued: boolean;
   progressCount: number;
 }
 
@@ -74,42 +75,54 @@ export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
     return refresh ? undefined : this.snapshot();
   }
 
-  start(sites: TSite[], scanner: Scanner<TSite, TUser>): ImportPreviewSiteState<TUser>[] {
+  start(sites: TSite[], scanner: Scanner<TSite, TUser>, retrySiteId?: number): ImportPreviewSiteState<TUser>[] {
     if (this.job?.active) return this.snapshot();
 
+    const targets = retrySiteId === undefined ? sites : sites.filter((site) => site.id === retrySiteId);
+    if (retrySiteId !== undefined &&
+        (targets.length !== 1 || !this.job?.states.some((state) => state.siteId === retrySiteId && state.error))) {
+      throw new Error("No failed scan is available for this active site. Refresh the inventory first.");
+    }
+    const freshStates = targets.map((site) => ({
+      siteId: site.id,
+      siteName: site.name,
+      siteSlug: site.slug,
+      users: [] as TUser[],
+      error: null,
+      loading: true,
+      queued: true,
+      progressCount: 0,
+    }));
     const job: PreviewJob<TUser> = {
       active: true,
-      states: sites.map((site) => ({
-        siteId: site.id,
-        siteName: site.name,
-        siteSlug: site.slug,
-        users: [],
-        error: null,
-        loading: true,
-        progressCount: 0,
-      })),
+      states: retrySiteId === undefined ? freshStates : this.snapshot().map((state) =>
+        state.siteId === retrySiteId ? freshStates[0] : state),
     };
     this.job = job;
 
-    void runBackgroundOperation("import preview scanner", () => Promise.all(sites.map(async (site, index) => {
-      try {
-        const users = await scanner(site, (count) => {
-          if (this.job === job) job.states[index].progressCount = count;
-        });
-        if (this.job === job) {
-          job.states[index].users = users;
-          job.states[index].progressCount = users.length;
+    void runBackgroundOperation("import preview scanner", async () => {
+      for (const site of targets) {
+        const index = job.states.findIndex((state) => state.siteId === site.id);
+        job.states[index].queued = false;
+        try {
+          const users = await scanner(site, (count) => {
+            if (this.job === job) job.states[index].progressCount = count;
+          });
+          if (this.job === job) {
+            job.states[index].users = users;
+            job.states[index].progressCount = users.length;
+          }
+        } catch (error) {
+          if (this.job === job) {
+            // Strict scans are all-or-nothing: never expose a partial inventory.
+            job.states[index].users = [];
+            job.states[index].error = error instanceof Error ? error.message : String(error);
+          }
+        } finally {
+          if (this.job === job) job.states[index].loading = false;
         }
-      } catch (error) {
-        if (this.job === job) {
-          // Strict scans are all-or-nothing: never expose a partial inventory.
-          job.states[index].users = [];
-          job.states[index].error = error instanceof Error ? error.message : String(error);
-        }
-      } finally {
-        if (this.job === job) job.states[index].loading = false;
       }
-    }))).finally(() => {
+    }).finally(() => {
       if (this.job === job) {
         job.active = false;
       }

@@ -41,6 +41,33 @@ const USER_LIST_MAX_RETRIES = 2;
 const USER_LIST_RETRY_DELAY_MS = 5_000;
 export const STRICT_USER_LIST_PAGE_SIZE = 100;
 const STRICT_USER_LIST_MAX_PAGES = 10_000;
+const STRICT_USER_LIST_RETRY_DELAYS_MS = [2_000, 4_000] as const;
+
+type StrictInventoryDelay = (milliseconds: number) => void | Promise<void>;
+
+function isStrictInventoryTimeout(error: unknown): boolean {
+  if (error && typeof error === "object") {
+    const candidate = error as { name?: unknown; status?: unknown; statusCode?: unknown };
+    if (candidate.name === "AbortError" || candidate.status === 504 || candidate.statusCode === 504) return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /\b504\b|controller timed out|\btimeout\b|\btimed out\b/i.test(message);
+}
+
+async function fetchStrictInventoryPage(
+  fetchPage: (page: number, pageSize: number) => Promise<unknown>,
+  page: number,
+  delay: StrictInventoryDelay,
+): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchPage(page, STRICT_USER_LIST_PAGE_SIZE);
+    } catch (error) {
+      if (!isStrictInventoryTimeout(error) || attempt === STRICT_USER_LIST_RETRY_DELAYS_MS.length) throw error;
+      await delay(STRICT_USER_LIST_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+}
 
 /**
  * Read every inventory page or fail closed. This is deliberately separate from
@@ -50,11 +77,12 @@ const STRICT_USER_LIST_MAX_PAGES = 10_000;
 export async function fetchStrictUserInventory(
   fetchPage: (page: number, pageSize: number) => Promise<unknown>,
   onPage?: (inventoryCount: number, page: number) => void | Promise<void>,
+  delay: StrictInventoryDelay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
 ): Promise<UnifiUser[]> {
   const all: UnifiUser[] = [];
   const seenUserIds = new Set<string>();
   for (let page = 1; page <= STRICT_USER_LIST_MAX_PAGES; page++) {
-    const raw = await fetchPage(page, STRICT_USER_LIST_PAGE_SIZE);
+    const raw = await fetchStrictInventoryPage(fetchPage, page, delay);
     assertUnifiSuccess(raw, `user inventory page ${page}`);
     if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
       throw new Error(`Malformed UniFi user inventory page ${page}`);

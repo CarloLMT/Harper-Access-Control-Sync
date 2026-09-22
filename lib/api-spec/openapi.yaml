@@ -1902,7 +1902,14 @@ paths:
           required: false
           schema:
             type: boolean
-          description: Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
+          description: True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
+        - in: query
+          name: retrySiteId
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.
       responses:
         "200":
           description: Last import candidates per site, or an empty array when no scan is available. Reading never starts a scan.
@@ -1920,6 +1927,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/UnifiImportSitePreview"
+        "400":
+          description: Invalid retry parameters or no failed scan for this active site
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Error
           content:
@@ -3454,6 +3467,10 @@ components:
           type: ["string", "null"]
         loading:
           type: boolean
+          description: True while scanning or queued.
+        queued:
+          type: boolean
+          description: Waiting for the preceding site to finish scanning.
         progressCount:
           type: integer
       required:
@@ -3462,6 +3479,7 @@ components:
         - siteSlug
         - users
         - loading
+        - queued
         - progressCount
 
     ImportResidentEntry:

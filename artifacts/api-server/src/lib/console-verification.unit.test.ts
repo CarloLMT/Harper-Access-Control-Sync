@@ -24,13 +24,51 @@ test("strict user inventory fetches complete multi-page import inventory in 100-
   assert.equal(users[204].id, "u-204");
 });
 
-test("strict import inventory rejects a later-page timeout instead of returning earlier users", async () => {
-  await assert.rejects(() => fetchStrictUserInventory(async (page) => {
-    if (page === 2) throw new Error("504 Controller timed out");
-    return { data: Array.from({ length: 100 }, (_, index) => ({
-      id: `u-${index}`, first_name: "", last_name: "",
+test("strict import inventory retries the same timed-out page twice with production backoff", async () => {
+  const requests: number[] = [];
+  const delays: number[] = [];
+  const attempts = new Map<number, number>();
+  const users = await fetchStrictUserInventory(async (page) => {
+    requests.push(page);
+    const attempt = (attempts.get(page) ?? 0) + 1;
+    attempts.set(page, attempt);
+    if (page === 2 && attempt < 3) throw new Error(attempt === 1 ? "504 Controller timed out" : "request timeout");
+    return { total: 101, data: Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
+      id: `u-${(page - 1) * 100 + index}`, first_name: "", last_name: "",
     })) };
-  }), /504 Controller timed out/);
+  }, undefined, async (milliseconds) => { delays.push(milliseconds); });
+  assert.deepEqual(requests, [1, 2, 2, 2]);
+  assert.deepEqual(delays, [2_000, 4_000]);
+  assert.equal(users.length, 101);
+});
+
+test("strict import inventory fails closed after three timed-out attempts", async () => {
+  let attempts = 0;
+  const delays: number[] = [];
+  await assert.rejects(() => fetchStrictUserInventory(async () => {
+    attempts++;
+    const error = new Error("request aborted");
+    error.name = "AbortError";
+    throw error;
+  }, undefined, async (milliseconds) => { delays.push(milliseconds); }), /request aborted/);
+  assert.equal(attempts, 3);
+  assert.deepEqual(delays, [2_000, 4_000]);
+});
+
+test("strict import inventory does not retry permanent errors or malformed inventories", async () => {
+  let permanentAttempts = 0;
+  await assert.rejects(() => fetchStrictUserInventory(async () => {
+    permanentAttempts++;
+    throw new Error("401 Unauthorized");
+  }, undefined, async () => assert.fail("permanent errors must not be delayed")), /401 Unauthorized/);
+  assert.equal(permanentAttempts, 1);
+
+  let malformedAttempts = 0;
+  await assert.rejects(() => fetchStrictUserInventory(async () => {
+    malformedAttempts++;
+    return { data: "not-an-array" };
+  }, undefined, async () => assert.fail("malformed inventories must not be delayed")), /Malformed UniFi user inventory page/);
+  assert.equal(malformedAttempts, 1);
 });
 
 test("strict user inventory rejects a repeated page user instead of returning partial evidence", async () => {

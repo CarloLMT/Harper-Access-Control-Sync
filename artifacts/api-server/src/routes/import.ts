@@ -238,7 +238,13 @@ async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promi
 
 router.get("/import/preview", async (req, res): Promise<void> => {
   const refresh = req.query.refresh === "true" || req.query.refresh === "1";
-  const existing = importPreviewJobs.get(refresh);
+  const retryRaw = req.query.retrySiteId;
+  const retrySiteId = typeof retryRaw === "string" && /^[1-9]\d*$/.test(retryRaw) ? Number(retryRaw) : undefined;
+  if (retryRaw !== undefined && (retrySiteId === undefined || !Number.isSafeInteger(retrySiteId) || refresh)) {
+    res.status(400).json({ error: "Provide a positive retrySiteId without refresh." });
+    return;
+  }
+  const existing = importPreviewJobs.get(refresh || retrySiteId !== undefined);
   if (existing) {
     const { residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
     const current = applyImportPreviewLinks(existing, residentsBySiteUser, legacyLinked);
@@ -248,7 +254,7 @@ router.get("/import/preview", async (req, res): Promise<void> => {
 
   // Page loads, polling, focus refetches, and post-import linkage refreshes
   // are passive. Only an explicit refresh may contact the controllers.
-  if (!refresh) {
+  if (!refresh && retrySiteId === undefined) {
     res.json([]);
     return;
   }
@@ -257,6 +263,13 @@ router.get("/import/preview", async (req, res): Promise<void> => {
     .select()
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
+
+  if (retrySiteId !== undefined &&
+      (!sites.some((site) => site.id === retrySiteId) ||
+       !importPreviewJobs.get()?.some((site) => site.siteId === retrySiteId && site.error))) {
+    res.status(400).json({ error: "No failed scan is available for this active site. Refresh the inventory first." });
+    return;
+  }
 
   const { linkedBySite, residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
   const residentBySiteUser = new Map<string, number>();
@@ -300,6 +313,7 @@ router.get("/import/preview", async (req, res): Promise<void> => {
         };
       });
     },
+    retrySiteId,
   );
 
   res.status(202).json(results);

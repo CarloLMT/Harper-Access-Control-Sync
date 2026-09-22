@@ -25,3 +25,13 @@ background scans that prevent development database replacement.
 **How to apply:** Passive reads show the last available result or active progress.
 Only the Scan UniFi / Refresh action starts a scan; never add automatic expiry
 that silently launches controller reads.
+
+Favor lower controller load over total scan speed.
+
+**Why:** After West Gate NVR timed out on its first small page during a parallel
+scan, the user approved sequential scanning and bounded page retries. Parallelism
+was a suspected contributor, not a proven root cause.
+
+**How to apply:** Preserve this tradeoff when optimizing scans; do not restore
+parallel site requests solely to reduce elapsed time. A site-specific retry must
+retain successful inventories from other sites.

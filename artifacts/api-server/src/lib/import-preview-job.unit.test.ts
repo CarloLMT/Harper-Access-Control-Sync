@@ -5,6 +5,54 @@ import { applyImportPreviewLinks, ImportPreviewJobCache } from "./import-preview
 const site = { id: 1, name: "Main Gate", slug: "main" };
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+test("sites scan sequentially, failures advance the queue, and retries preserve other results", async () => {
+  const sites = [site, { ...site, id: 2 }, { ...site, id: 3 }];
+  const calls: number[] = [];
+  let finish!: (users: string[]) => void;
+  const pending = new Promise<string[]>((resolve) => { finish = resolve; });
+  const cache = new ImportPreviewJobCache<typeof site, string>();
+  const first = cache.start(sites, async (target, progress) => {
+    calls.push(target.id);
+    progress(100);
+    if (target.id === 1) return pending;
+    if (target.id === 2) throw new Error("controller timed out");
+    return ["last"];
+  });
+  await tick();
+  assert.deepEqual(calls, [1]);
+  assert.equal(first[0].queued, false);
+  assert.deepEqual(cache.get()?.map((state) => state.queued), [false, true, true]);
+  assert.deepEqual(cache.get(true)?.map((state) => state.loading), [true, true, true]);
+  finish(["first"]);
+  await tick();
+  assert.deepEqual(calls, [1, 2, 3]);
+  const before = cache.get()!;
+  assert.deepEqual(before.map((state) => state.loading), [false, false, false]);
+  assert.deepEqual(before[1].users, []);
+  assert.equal(before[1].error, "controller timed out");
+  let finishRetry!: (users: string[]) => void;
+  const retry = new Promise<string[]>((resolve) => { finishRetry = resolve; });
+  cache.start(sites, async (target) => { calls.push(target.id); return retry; }, 2);
+  cache.start(sites, async () => { throw new Error("must not start duplicate"); }, 2);
+  assert.deepEqual(calls, [1, 2, 3, 2]);
+  assert.deepEqual(cache.get()?.[0], before[0]);
+  assert.deepEqual(cache.get()?.[2], before[2]);
+  finishRetry(["recovered"]);
+  await tick();
+  assert.deepEqual(cache.get()?.[1].users, ["recovered"]);
+  assert.equal(cache.get()?.[1].error, null);
+  assert.throws(() => cache.start(sites, async () => [], 2), /No failed scan/);
+});
+
+test("retry cannot start without a failed cached site or when the site is inactive", async () => {
+  const cache = new ImportPreviewJobCache<typeof site, string>();
+  assert.throws(() => cache.start([site], async () => [], 1), /No failed scan/);
+  cache.start([site], async () => { throw new Error("timeout"); });
+  await tick();
+  assert.throws(() => cache.start([], async () => [], 1), /No failed scan/);
+  assert.equal(cache.get()?.[0].error, "timeout");
+});
+
 test("polls attach to one active preview scan and observe progress/completion", async () => {
   let calls = 0;
   let finish!: (users: string[]) => void;
@@ -36,6 +84,7 @@ test("polls attach to one active preview scan and observe progress/completion", 
     users: ["one", "two"],
     error: null,
     loading: false,
+    queued: false,
     progressCount: 2,
   });
 });
@@ -88,6 +137,7 @@ test("cached controller users receive current local import linkage", () => {
     siteName: "Main Gate",
     siteSlug: "main",
     loading: false,
+    queued: false,
     progressCount: 1,
     error: null,
     users: [{

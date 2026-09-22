@@ -615,7 +615,10 @@ export interface UnifiImportSitePreview {
   users: UnifiImportCandidate[];
   /** @nullable */
   error?: string | null;
+  /** True while scanning or queued. */
   loading: boolean;
+  /** Waiting for the preceding site to finish scanning. */
+  queued: boolean;
   progressCount: number;
 }
 
@@ -1699,9 +1702,14 @@ export type TriggerLdapRefresh200 = {
 
 export type GetImportPreviewParams = {
   /**
-   * Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
+   * True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
    */
   refresh?: boolean;
+  /**
+   * Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.
+   * @minimum 1
+   */
+  retrySiteId?: number;
 };
 
 export type ListAccessEventsParams = {
