@@ -326,7 +326,7 @@ export default function BackupPage() {
           <Card>
             <CardContent className="pt-5 text-center">
               <div className="text-2xl font-bold">{isLoading ? "—" : (currentBackups?.length ?? 0)}</div>
-              <div className="text-xs text-muted-foreground mt-1">This environment's backups</div>
+              <div className="text-xs text-muted-foreground mt-1">Backups stored</div>
             </CardContent>
           </Card>
           <Card>
