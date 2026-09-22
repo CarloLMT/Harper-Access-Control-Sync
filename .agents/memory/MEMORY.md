@@ -11,3 +11,4 @@
 - [Dependency compatibility](dependency-compatibility.md) — security overrides must preserve each consumer's API; verify archive libraries at runtime after upgrades.
 - [Restore rehearsal safety](restore-rehearsal-safety.md) — test backups in a disposable database without launching app jobs; dev credentials can reach live UniFi.
 - [Import preview controller limits](import-preview-controller-limits.md) — small pages need background polling; long preview requests trigger overlapping scans.
+- [Backup history rollout safety](backup-history-isolation.md) — preserve unknown origins; new storage must be outside older deployments' cleanup scope.

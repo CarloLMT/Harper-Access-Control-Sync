@@ -35,6 +35,7 @@ interface BackupEntry {
   name: string;
   createdAt: string;
   sizeBytes: number;
+  scope: "development" | "production" | "legacy";
 }
 
 type RestoreState = "idle" | "pending" | "running" | "succeeded" | "failed" | "interrupted";
@@ -293,8 +294,9 @@ export default function BackupPage() {
     }
   };
 
-  const mostRecent = backups?.[0];
-  const totalSize = backups?.reduce((s, b) => s + b.sizeBytes, 0) ?? 0;
+  const currentBackups = backups?.filter(b => b.scope !== "legacy");
+  const mostRecent = currentBackups?.[0];
+  const totalSize = currentBackups?.reduce((s, b) => s + b.sizeBytes, 0) ?? 0;
   const restoreRunning = restoreStatus?.state === "pending" || restoreStatus?.state === "running";
   const restoreBusy = isSubmittingRestore || restoreRunning || (!!restoreJobId && !restoreStatus);
 
@@ -310,7 +312,7 @@ export default function BackupPage() {
               Database Backups
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Full database snapshots — automatically created daily at midnight UTC, kept for 14 days.
+              Full database snapshots — automatically created daily at midnight UTC, retaining the latest 14 per environment.
             </p>
           </div>
           <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || restoreBusy} className="gap-2 shrink-0">
@@ -323,8 +325,8 @@ export default function BackupPage() {
         <div className="grid grid-cols-3 gap-4">
           <Card>
             <CardContent className="pt-5 text-center">
-              <div className="text-2xl font-bold">{isLoading ? "—" : (backups?.length ?? 0)}</div>
-              <div className="text-xs text-muted-foreground mt-1">Backups stored</div>
+              <div className="text-2xl font-bold">{isLoading ? "—" : (currentBackups?.length ?? 0)}</div>
+              <div className="text-xs text-muted-foreground mt-1">This environment's backups</div>
             </CardContent>
           </Card>
           <Card>
@@ -365,7 +367,8 @@ export default function BackupPage() {
               <div>
                 <CardTitle className="text-base">Backup History</CardTitle>
                 <CardDescription className="mt-0.5">
-                  Each backup downloads as a <code className="font-mono text-xs">.zip</code> file. Download all at once or pick individual snapshots.
+                  This environment keeps its latest 14 regular backups independently. Recovery copies are not automatically deleted.
+                  Legacy history is preserved separately; its original environment is unknown.
                 </CardDescription>
               </div>
               <Button
@@ -381,6 +384,11 @@ export default function BackupPage() {
             </div>
           </CardHeader>
           <CardContent>
+            {!isLoading && !error && currentBackups?.length === 0 && (
+              <p className="text-sm text-muted-foreground pb-4">
+                No backups in this environment's new history yet. Preserved legacy snapshots below are not assigned to either environment.
+              </p>
+            )}
             {isLoading ? (
               <div className="space-y-3">
                 {[1, 2, 3].map((i) => (
@@ -405,14 +413,22 @@ export default function BackupPage() {
               </div>
             ) : (
               <div className="divide-y">
-                {backups.map((backup, i) => {
+                {[...backups.filter(b => b.scope !== "legacy"), ...backups.filter(b => b.scope === "legacy")].map((backup, i, displayed) => {
                   const zipName = backup.name.replace(/\.sql\.gz$/, ".zip");
                   return (
-                    <div key={backup.key} className="flex items-center justify-between py-3 gap-4">
+                    <div key={backup.key}>
+                      {(i === 0 || backup.scope !== displayed[i - 1].scope) && (
+                        <h3 className="text-sm font-semibold pt-5 pb-2">
+                          {backup.scope === "legacy" ? "Preserved Legacy History — origin unknown" : `${backup.scope === "production" ? "Production" : "Development"} Backup History`}
+                        </h3>
+                      )}
+                    <div className="flex items-center justify-between py-3 gap-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-mono font-medium truncate">{zipName}</span>
-                          {i === 0 && <Badge variant="secondary" className="text-xs shrink-0">Latest</Badge>}
+                          {backup.scope === "legacy"
+                            ? <Badge variant="outline" className="text-xs shrink-0">Legacy · preserved</Badge>
+                            : i === 0 && <Badge variant="secondary" className="text-xs shrink-0">Latest</Badge>}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                           <span className="flex items-center gap-1">
@@ -433,6 +449,7 @@ export default function BackupPage() {
                         <Download className={`w-3.5 h-3.5 ${downloadingKey === backup.key ? "animate-pulse" : ""}`} />
                         {downloadingKey === backup.key ? "Downloading…" : "Download .zip"}
                       </Button>
+                    </div>
                     </div>
                   );
                 })}
