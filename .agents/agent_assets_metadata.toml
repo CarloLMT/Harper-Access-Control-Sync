@@ -140,3 +140,17 @@ mtime_ms = 1789678337722
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/dd99323f-8ca6-458d-9ba5-9b77b03c7dba/043327f1-f8e2-4744-acd9-7674647a90dc"
 storage_version_token = "1789678349926823"
 content_type = "text/csv"
+
+[[outputs]]
+id = "AYEzC5-dH0UoyKTK6B5zB"
+uri = "file://.local/recovery/dev-recovery-20260922T154203Z/dev-recovery-20260922T154203Z.zip"
+type = "unspecified"
+title = "Final development recovery backup"
+description = "ZIP containing the September 22, 2026 15:42:03 UTC SQL backup and table-count/checksum manifest. Contains sensitive resident and account data; store securely."
+logical_id = "00a9e462-4791-4306-98f4-df1ef1d0e866"
+content_hash = "sha256:b79b9e393e8b419eb99e0846b3d41f962e210e49a53a2230e735e663a34d65cf"
+size = 80904
+mtime_ms = 1790091723710
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/00a9e462-4791-4306-98f4-df1ef1d0e866/90b6383a-6412-4606-92ca-b83b4c012f56"
+storage_version_token = "1790091759487897"
+content_type = "application/octet-stream"

@@ -26,3 +26,21 @@ and removing the database or schema can also remove platform-managed permissions
 managed-development read before approval; refuse identity changes until independently
 reconfirmed. Compare restored contents before app restart because startup cleanup
 can modify restored records.
+
+Recheck managed workflow state at each recovery step; a previous stop is not a
+persistent maintenance lock.
+
+**Why:** Both dev services were running again on the next recovery turn after
+their stopped state had been verified. The trigger was not established.
+
+**How to apply:** Verify and, if needed, stop dev services again before backup or
+clearing, require no other dev database clients, and never assume cross-turn quiescence.
+
+Capture the final backup and table checksums from one exported PostgreSQL snapshot,
+and store recovery copies outside the normal pruned backup prefix.
+
+**Why:** Counts from a separate snapshot can disagree with an otherwise valid dump;
+routine retention must not delete the specifically approved recovery copy.
+
+**How to apply:** Use a read-only repeatable-read transaction shared with pg_dump,
+record the checksum algorithm in a manifest, and verify off-database copies by readback.

@@ -99,6 +99,31 @@ App startup runs not only scheduled jobs but also cleanup/normalization routines
 Therefore compare database contents BEFORE restart. Do not manually sync UniFi
 as part of the recovery test. Keep dev stopped after any failure.
 
+### Creating the final standalone backup
+
+After checking that both managed dev workflows are stopped, run:
+
+```sh
+NODE_ENV=development node artifacts/api-server/scripts/create-dev-recovery-backup.cjs
+```
+
+The script verifies the pinned dev identity and requires no other database clients.
+It creates a read-only repeatable-read transaction and exports its snapshot to
+pg_dump, so all table counts and SHA-256 data checksums describe the same snapshot
+as the SQL backup. Sequence state is also recorded; sequences are not transactional,
+so the absence of other database clients remains important.
+
+Outputs are a `.sql.gz`, a JSON verification manifest, and a ZIP containing both,
+inside `.local/recovery/` (excluded from Git, directory mode 0700/files 0600).
+The script saves all three to object storage under `recovery/dev/`, separately
+from the normal backup retention prefix, and checks each uploaded file by
+downloading it and comparing SHA-256. No public ACL is added. A completion report
+is written only after these checks pass. These files contain sensitive resident
+and authentication data and must not be committed or publicly shared.
+
+Before every subsequent recovery step, recheck workflow state rather than assuming
+services remain stopped between chat turns. No app restart is needed for these scripts.
+
 ## Verification performed during preparation
 
 - Syntax check passed.
