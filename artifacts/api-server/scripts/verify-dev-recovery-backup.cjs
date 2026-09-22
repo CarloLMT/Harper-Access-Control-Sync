@@ -126,7 +126,8 @@ async function main() {
   await writeFile(join(dir, "verification.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   console.log(`Verification report saved: ${dir}/verification.json`);
 }
-main().catch(() => {
+module.exports = { snapshot };
+if (require.main === module) main().catch(() => {
   console.error("Verification failed. STOP: do not clear dev. Review safe PASS messages above. No connection details or resident data logged.");
   process.exitCode = 1;
 });

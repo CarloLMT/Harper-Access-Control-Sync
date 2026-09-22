@@ -55,3 +55,13 @@ layout and can crash before finally cleanup runs.
 **How to apply:** Provide the API node_modules path for externals, load only the
 backup library with worker logging disabled (without changing database targets),
 and journal the generated temporary database name before creating it for crash cleanup.
+
+Once destructive dev recovery is explicitly approved, clear and restore in the
+same transaction, with data checks before commit and RESTRICT object removal.
+
+**Why:** A failed restore should roll back the clearing too, rather than leave an
+empty dev database. RESTRICT prevents unapproved dependent objects being removed.
+
+**How to apply:** Lock approved tables, recheck identity/data, drop only the
+approved tables/sequences/types, execute the pinned trusted dump, and verify
+counts/checksums/sequence state before committing. Keep app restart separate.

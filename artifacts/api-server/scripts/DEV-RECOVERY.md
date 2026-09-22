@@ -142,6 +142,36 @@ existing success report. The temporary database name is journaled locally before
 creation so an interrupted process can be cleaned up using its exact identifier.
 No wipe of the existing development database is included or authorized.
 
+### Explicitly approved development wipe and restore
+
+The separate `execute-approved-dev-recovery.cjs` operator script requires explicit
+user approval before its destructive command may be used. It is pinned to the
+verified backup and dev identity, refuses newer/different data or unexpected
+objects, and refuses a second run once its success report exists.
+
+Read-only preflight:
+
+```sh
+NODE_ENV=development node artifacts/api-server/scripts/execute-approved-dev-recovery.cjs --check-only
+```
+
+After explicit approval only:
+
+```sh
+NODE_ENV=development node artifacts/api-server/scripts/execute-approved-dev-recovery.cjs --approved-wipe-and-restore-development
+```
+
+Clearing the approved tables, sequences and enum types, loading the exact backup,
+and checking counts/checksums/sequence state all execute inside one psql transaction.
+The script locks the existing tables first, checks the identity and isolation
+again inside the transaction, and uses RESTRICT instead of broad CASCADE deletion.
+An SQL/checksum error rolls back the clearing as well as the restore.
+
+After commit it verifies data again, compares object inventory and public-schema
+permissions, and confirms all 22 table object IDs changed (actual recreation).
+The private `approved-restore-result.json` records the outcome. Dev is deliberately
+left stopped for the separate restart/sign-in validation step.
+
 ## Verification performed during preparation
 
 - Syntax check passed.
