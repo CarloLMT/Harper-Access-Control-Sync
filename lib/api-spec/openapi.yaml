@@ -1909,7 +1909,7 @@ paths:
           schema:
             type: integer
             minimum: 1
-          description: Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.
+          description: Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.
       responses:
         "200":
           description: Last import candidates per site, or an empty array when no scan is available. Reading never starts a scan.

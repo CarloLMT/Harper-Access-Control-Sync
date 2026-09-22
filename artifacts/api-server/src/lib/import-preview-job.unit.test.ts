@@ -41,15 +41,20 @@ test("sites scan sequentially, failures advance the queue, and retries preserve 
   await tick();
   assert.deepEqual(cache.get()?.[1].users, ["recovered"]);
   assert.equal(cache.get()?.[1].error, null);
-  assert.throws(() => cache.start(sites, async () => [], 2), /No failed scan/);
+  cache.start(sites, async (target) => { calls.push(target.id); return ["refreshed"]; }, 2);
+  await tick();
+  assert.deepEqual(calls, [1, 2, 3, 2, 2]);
+  assert.deepEqual(cache.get()?.[1].users, ["refreshed"]);
+  assert.deepEqual(cache.get()?.[0], before[0]);
+  assert.deepEqual(cache.get()?.[2], before[2]);
 });
 
-test("retry cannot start without a failed cached site or when the site is inactive", async () => {
+test("site refresh cannot start without a cached site or when the site is inactive", async () => {
   const cache = new ImportPreviewJobCache<typeof site, string>();
-  assert.throws(() => cache.start([site], async () => [], 1), /No failed scan/);
+  assert.throws(() => cache.start([site], async () => [], 1), /No cached scan/);
   cache.start([site], async () => { throw new Error("timeout"); });
   await tick();
-  assert.throws(() => cache.start([], async () => [], 1), /No failed scan/);
+  assert.throws(() => cache.start([], async () => [], 1), /No cached scan/);
   assert.equal(cache.get()?.[0].error, "timeout");
 });
 

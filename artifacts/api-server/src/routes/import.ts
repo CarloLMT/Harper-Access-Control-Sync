@@ -266,8 +266,8 @@ router.get("/import/preview", async (req, res): Promise<void> => {
 
   if (retrySiteId !== undefined &&
       (!sites.some((site) => site.id === retrySiteId) ||
-       !importPreviewJobs.get()?.some((site) => site.siteId === retrySiteId && site.error))) {
-    res.status(400).json({ error: "No failed scan is available for this active site. Refresh the inventory first." });
+       !importPreviewJobs.get()?.some((site) => site.siteId === retrySiteId))) {
+    res.status(400).json({ error: "No cached scan is available for this active site. Refresh the inventory first." });
     return;
   }
 

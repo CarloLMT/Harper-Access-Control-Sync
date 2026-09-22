@@ -2106,7 +2106,7 @@ export const GetImportPreviewQueryParams = zod.object({
     .min(1)
     .optional()
     .describe(
-      "Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.",
+      "Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.",
     ),
 });
 

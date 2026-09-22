@@ -80,8 +80,8 @@ export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
 
     const targets = retrySiteId === undefined ? sites : sites.filter((site) => site.id === retrySiteId);
     if (retrySiteId !== undefined &&
-        (targets.length !== 1 || !this.job?.states.some((state) => state.siteId === retrySiteId && state.error))) {
-      throw new Error("No failed scan is available for this active site. Refresh the inventory first.");
+        (targets.length !== 1 || !this.job?.states.some((state) => state.siteId === retrySiteId))) {
+      throw new Error("No cached scan is available for this active site. Refresh the inventory first.");
     }
     const freshStates = targets.map((site) => ({
       siteId: site.id,

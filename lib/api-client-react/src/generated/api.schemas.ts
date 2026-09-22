@@ -1706,7 +1706,7 @@ export type GetImportPreviewParams = {
    */
   refresh?: boolean;
   /**
-   * Explicitly retry only this failed active site, preserving other results. Cannot be combined with refresh. An active scan is reused.
+   * Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.
    * @minimum 1
    */
   retrySiteId?: number;

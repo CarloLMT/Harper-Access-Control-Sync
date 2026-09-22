@@ -486,19 +486,18 @@ export default function ImportPage() {
                           <Download className="w-3 h-3" />
                           Export CSV
                         </Button>
-                        {site.error && (
                           <Button
                             size="sm"
                             variant="outline"
                             className="text-xs h-7 gap-1"
                             disabled={isStartingRefresh || isPreviewLoading || isImporting || isPulling}
-                            title={isPreviewLoading ? "Wait for the current scan to finish before retrying" : `Retry ${site.siteName} only`}
+                            title={isPreviewLoading ? "Wait for the current scan to finish before refreshing" : `Refresh ${site.siteName} only`}
+                            aria-label={`Refresh ${site.siteName}`}
                             onClick={() => void handleRefresh(site.siteId)}
                           >
-                            <RefreshCw className="w-3 h-3" />
-                            Retry site
+                            <RefreshCw className={`w-3 h-3 ${site.loading && !site.queued ? "animate-spin" : ""}`} />
+                            Refresh
                           </Button>
-                        )}
                         {!site.loading && importable.length > 0 && (
                           <Button
                             size="sm"
