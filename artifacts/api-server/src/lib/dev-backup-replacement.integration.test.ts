@@ -39,6 +39,14 @@ test("scratch replacement commits atomically and failed post-guard rolls everyth
         current_database() AS database,
         (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`);
       assert.deepEqual(rows[0], expectedIdentity, "refusing scratch test on an unpinned cluster");
+      // Read-only validation of the migrated development schema. A compatible
+      // live schema must not be rejected solely for its physical column order.
+      await admin.query("BEGIN READ ONLY");
+      try {
+        await subject.validateAppDatabase(admin, false);
+      } finally {
+        await admin.query("ROLLBACK");
+      }
       await admin.query(`CREATE DATABASE "${scratch}" TEMPLATE template0`);
       created = true;
 

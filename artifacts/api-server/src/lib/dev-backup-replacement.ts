@@ -282,6 +282,22 @@ async function inventory(client: Queryable): Promise<Inventory> {
   return rows[0].value as Inventory;
 }
 
+function validateTableColumns(table: string, columns: string[]): void {
+  const expected = REQUIRED_COLUMNS[table];
+  if (!expected) throw safeError("Unknown application table compatibility check.");
+  const missing = expected.filter((column) => !columns.includes(column));
+  const unexpected = columns.filter((column) => !expected.includes(column));
+  // ALTER TABLE appends new columns. Physical order differs across otherwise
+  // identical schema histories; COPY in pg_dump names its columns explicitly.
+  if (missing.length || unexpected.length || columns.length !== expected.length) {
+    const details = [
+      missing.length ? `missing columns: ${missing.join(", ")}` : "",
+      unexpected.length ? `unexpected columns: ${unexpected.map((name) => /^[a-z_][a-z0-9_]*$/.test(name) ? name : "(unsupported name)").join(", ")}` : "",
+    ].filter(Boolean).join("; ");
+    throw safeError(`Backup has an incompatible ${table} table structure${details ? ` (${details})` : ""}.`);
+  }
+}
+
 async function validateAppDatabase(client: Queryable, requireUsableStaff = true): Promise<Inventory> {
   const found = await inventory(client);
   if (JSON.stringify(found.schemas) !== JSON.stringify(["public"]) ||
@@ -300,9 +316,7 @@ async function validateAppDatabase(client: Queryable, requireUsableStaff = true)
       [table],
     );
     const columns = rows.map((row) => String(row.column_name));
-    if (JSON.stringify(columns) !== JSON.stringify(REQUIRED_COLUMNS[table])) {
-      throw safeError(`Backup has an incompatible ${table} table structure.`);
-    }
+    validateTableColumns(table, columns);
   }
   if (requireUsableStaff) {
     const { rows } = await client.query(`SELECT EXISTS (
@@ -576,6 +590,8 @@ export async function replaceDevelopmentFromBackup(
 
 /** Pure helpers exposed only to make malformed-input and SQL-guard unit tests possible. */
 export const __devBackupReplacementTest = {
+  validateTableColumns,
+  validateAppDatabase,
   createScratchClient,
   extractSql,
   normalizePgDumpOwnership,

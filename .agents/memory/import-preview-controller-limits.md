@@ -15,3 +15,13 @@ Browser retries then overlapped full scans and increased controller load.
 the existing scan, and expose users only after a site's complete scan succeeds.
 Keep current local resident-linkage flags separate from cached controller data so
 an import can update its preview without another expensive controller scan.
+
+Import scanning is explicitly user-initiated, never triggered by opening the page,
+polling, focus changes, or cache expiry. A server restart means “Not scanned yet.”
+
+**Why:** The user requested manual scanning to avoid repeated controller load and
+background scans that prevent development database replacement.
+
+**How to apply:** Passive reads show the last available result or active progress.
+Only the Scan UniFi / Refresh action starts a scan; never add automatic expiry
+that silently launches controller reads.

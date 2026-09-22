@@ -1699,7 +1699,7 @@ export type TriggerLdapRefresh200 = {
 
 export type GetImportPreviewParams = {
   /**
-   * Start a fresh scan when no scan is already active
+   * Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
    */
   refresh?: boolean;
 };

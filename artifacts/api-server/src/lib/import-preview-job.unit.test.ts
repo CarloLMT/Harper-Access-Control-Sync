@@ -25,6 +25,7 @@ test("polls attach to one active preview scan and observe progress/completion", 
     return [];
   });
   assert.equal(calls, 1);
+  assert.equal(cache.get(true)?.[0].loading, true);
 
   finish(["one", "two"]);
   await tick();
@@ -52,7 +53,7 @@ test("failed strict scans expose an error and no partial users", async () => {
   assert.deepEqual(result?.[0].users, []);
 });
 
-test("refresh replaces an expired/completed job but never an active job", async () => {
+test("only explicit refresh replaces a completed job; active jobs are reused", async () => {
   let calls = 0;
   const cache = new ImportPreviewJobCache<typeof site, string>();
   cache.start([site], async () => [`run-${++calls}`]);
@@ -64,15 +65,21 @@ test("refresh replaces an expired/completed job but never an active job", async 
   assert.equal(calls, 2);
 });
 
-test("completed preview cache expires after its bounded lifetime", async () => {
-  let now = 1_000;
-  const cache = new ImportPreviewJobCache<typeof site, string>(500, () => now);
-  cache.start([site], async () => ["done"]);
+test("passive reads retain completed results and do not launch scans", async () => {
+  let calls = 0;
+  const cache = new ImportPreviewJobCache<typeof site, string>();
+  assert.equal(cache.get(), undefined);
+  assert.equal(cache.get(false), undefined);
+  assert.equal(calls, 0);
+  cache.start([site], async () => { calls++; return ["done"]; });
   await tick();
   assert.equal(cache.get()?.[0].users[0], "done");
-
-  now = 1_501;
-  assert.equal(cache.get(), undefined);
+  for (let visit = 0; visit < 20; visit++) {
+    assert.deepEqual(cache.get(false)?.[0].users, ["done"]);
+  }
+  assert.equal(calls, 1);
+  assert.equal(cache.get(true), undefined);
+  assert.equal(new ImportPreviewJobCache<typeof site, string>().get(), undefined);
 });
 
 test("cached controller users receive current local import linkage", () => {

@@ -56,7 +56,6 @@ type Scanner<TSite extends ImportPreviewSite, TUser> = (
 interface PreviewJob<TUser> {
   states: ImportPreviewSiteState<TUser>[];
   active: boolean;
-  completedAt?: number;
 }
 
 /**
@@ -67,19 +66,12 @@ interface PreviewJob<TUser> {
 export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
   private job?: PreviewJob<TUser>;
 
-  constructor(
-    private readonly successfulCacheMs = 5 * 60_000,
-    private readonly now: () => number = Date.now,
-  ) {}
-
   get(refresh = false): ImportPreviewSiteState<TUser>[] | undefined {
     if (!this.job) return undefined;
     if (this.job.active) return this.snapshot();
-    if (!refresh && this.job.completedAt !== undefined &&
-        this.now() - this.job.completedAt <= this.successfulCacheMs) {
-      return this.snapshot();
-    }
-    return undefined;
+    // Keep the last snapshot until an explicit refresh or process restart.
+    // Merely viewing the page must never trigger controller traffic.
+    return refresh ? undefined : this.snapshot();
   }
 
   start(sites: TSite[], scanner: Scanner<TSite, TUser>): ImportPreviewSiteState<TUser>[] {
@@ -120,7 +112,6 @@ export class ImportPreviewJobCache<TSite extends ImportPreviewSite, TUser> {
     }))).finally(() => {
       if (this.job === job) {
         job.active = false;
-        job.completedAt = this.now();
       }
     });
 

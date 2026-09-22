@@ -6654,7 +6654,7 @@ export const useTestSiteConnection = <
 };
 
 /**
- * @summary Fetch UniFi users across all active sites for import review
+ * @summary Read the last UniFi import preview; scan only on explicit refresh
  */
 export const getGetImportPreviewUrl = (params?: GetImportPreviewParams) => {
   const normalizedParams = new URLSearchParams();
@@ -6724,7 +6724,7 @@ export type GetImportPreviewQueryResult = NonNullable<
 export type GetImportPreviewQueryError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Fetch UniFi users across all active sites for import review
+ * @summary Read the last UniFi import preview; scan only on explicit refresh
  */
 
 export function useGetImportPreview<

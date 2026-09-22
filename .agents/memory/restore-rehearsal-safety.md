@@ -91,3 +91,13 @@ empty dev database. RESTRICT prevents unapproved dependent objects being removed
 **How to apply:** Lock approved tables, recheck identity/data, drop only the
 approved tables/sequences/types, execute the pinned trusted dump, and verify
 counts/checksums/sequence state before committing. Keep app restart separate.
+
+Do not use physical column order as a backup compatibility requirement.
+
+**Why:** Incremental migrations append columns, so a valid production-style table
+can have a different physical order from the current ORM declaration. Plain
+pg_dump names COPY columns explicitly and preserves their data mapping.
+
+**How to apply:** Compare required column names independently of order while
+retaining missing/unexpected-column checks. Exercise compatibility against
+migrated schema metadata as well as newly created test tables.

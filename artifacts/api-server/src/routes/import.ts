@@ -246,6 +246,13 @@ router.get("/import/preview", async (req, res): Promise<void> => {
     return;
   }
 
+  // Page loads, polling, focus refetches, and post-import linkage refreshes
+  // are passive. Only an explicit refresh may contact the controllers.
+  if (!refresh) {
+    res.json([]);
+    return;
+  }
+
   const sites = await db
     .select()
     .from(unifiSitesTable)

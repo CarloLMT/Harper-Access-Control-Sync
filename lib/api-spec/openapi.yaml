@@ -1895,17 +1895,17 @@ paths:
     get:
       operationId: getImportPreview
       tags: [import]
-      summary: Fetch UniFi users across all active sites for import review
+      summary: Read the last UniFi import preview; scan only on explicit refresh
       parameters:
         - in: query
           name: refresh
           required: false
           schema:
             type: boolean
-          description: Start a fresh scan when no scan is already active
+          description: Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
       responses:
         "200":
-          description: List of importable candidates per site
+          description: Last import candidates per site, or an empty array when no scan is available. Reading never starts a scan.
           content:
             application/json:
               schema:

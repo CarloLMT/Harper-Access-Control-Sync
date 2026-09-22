@@ -247,6 +247,7 @@ export default function ImportPage() {
     // from the previous snapshot into it, even if starting the scan fails.
     setSelected(new Map());
     try {
+      await queryClient.cancelQueries({ queryKey: getGetImportPreviewQueryKey() });
       const refreshed = await getImportPreview({ refresh: true });
       queryClient.setQueryData(getGetImportPreviewQueryKey(), refreshed);
     } catch (err) {
@@ -299,13 +300,13 @@ export default function ImportPage() {
               size="sm"
               className="gap-2"
               onClick={() => void handleRefresh()}
-              disabled={isStartingRefresh || isPreviewLoading}
+              disabled={isLoading || isStartingRefresh || isPreviewLoading}
               title={isPreviewLoading ? "A UniFi inventory scan is already running" : "Start a fresh UniFi inventory scan"}
             >
               {isStartingRefresh || isPreviewLoading
                 ? <Loader2 className="w-4 h-4 animate-spin" />
                 : <RefreshCw className="w-4 h-4" />}
-              {isPreviewLoading ? "Scanning…" : "Refresh"}
+              {isStartingRefresh || isPreviewLoading ? "Scanning…" : sites?.length ? "Refresh" : "Scan UniFi"}
             </Button>
           </div>
         </div>
@@ -362,7 +363,7 @@ export default function ImportPage() {
           <Card>
             <CardContent className="flex items-center gap-3 py-8 text-muted-foreground">
               <Loader2 className="w-5 h-5 animate-spin" />
-              Fetching users from all connected sites…
+              Checking for previous scan results…
             </CardContent>
           </Card>
         ) : error ? (
@@ -373,6 +374,22 @@ export default function ImportPage() {
           </Card>
         ) : (
           <>
+            {!sites?.length ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Not scanned yet</CardTitle>
+                  <CardDescription>
+                    No scan results are available. Click Scan UniFi to read users from connected sites.
+                    Opening this page does not contact UniFi.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            ) : !isPreviewLoading && (
+              <p className="text-sm text-muted-foreground">
+                Showing the last scan results. Click Refresh to check for changes in UniFi.
+                Results are kept until the server restarts.
+              </p>
+            )}
             {sites?.map((site) => {
               const isExpanded = expanded[site.siteId] !== false;
               const importable = site.users.filter((u) => !u.alreadyImported);

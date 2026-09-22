@@ -7,6 +7,31 @@ import { __devBackupReplacementTest as subject } from "./dev-backup-replacement"
 
 const dump = Buffer.from("--\n-- PostgreSQL database dump\n--\nCREATE TABLE public.example (id integer);\n");
 
+const migratedResidentColumns = [
+  "id", "first_name", "last_name", "unit_number", "address", "email", "phone",
+  "role", "notes", "unifi_user_id", "sync_status", "sync_error", "synced_at",
+  "created_at", "updated_at", "source", "sec_first_name", "sec_last_name",
+  "sec_address", "sec_email", "sec_phone", "archived_at", "self_registered",
+  "resident_type", "lease_expires_at", "has_pending_changes",
+];
+
+test("accepts residents and vehicles with columns appended by schema migrations", () => {
+  assert.doesNotThrow(() => subject.validateTableColumns("residents", migratedResidentColumns));
+  assert.doesNotThrow(() => subject.validateTableColumns("residents", [...migratedResidentColumns].reverse()));
+  assert.doesNotThrow(() => subject.validateTableColumns("vehicles", [
+    "id", "resident_id", "license_plate", "state", "make", "model", "color",
+    "is_primary", "created_at", "year", "rfid_tag", "toll_tag_number", "nfc_card",
+  ]));
+});
+
+test("still rejects missing and unexpected columns with useful details", () => {
+  assert.throws(() => subject.validateTableColumns("residents",
+    migratedResidentColumns.filter((name) => name !== "lease_expires_at")),
+  /missing columns: lease_expires_at/);
+  assert.throws(() => subject.validateTableColumns("residents",
+    [...migratedResidentColumns, "unknown_field"]), /unexpected columns: unknown_field/);
+});
+
 test("scratch database client resolves independently of the workflow working directory", () => {
   const originalDirectory = process.cwd();
   try {

@@ -2091,13 +2091,15 @@ export const TestSiteConnectionResponse = zod.object({
 });
 
 /**
- * @summary Fetch UniFi users across all active sites for import review
+ * @summary Read the last UniFi import preview; scan only on explicit refresh
  */
 export const GetImportPreviewQueryParams = zod.object({
   refresh: zod.coerce
     .boolean()
     .optional()
-    .describe("Start a fresh scan when no scan is already active"),
+    .describe(
+      "Only true starts a fresh scan. Omitted or false returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.",
+    ),
 });
 
 export const GetImportPreviewResponseItem = zod.object({
