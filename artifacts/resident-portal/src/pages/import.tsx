@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
+import { downloadUnifiScanCsv } from "@/lib/unifi-scan-csv";
 import {
   useGetImportPreview,
   getImportPreview,
@@ -149,6 +150,24 @@ export default function ImportPage() {
     },
   );
   const isPreviewLoading = sites?.some((site) => site.loading) ?? false;
+  const exportableSites = sites?.filter(site => !site.loading && !site.queued && !site.error && site.users.length > 0) ?? [];
+  const handleExport = (siteId?: number) => {
+    const exportSites = siteId === undefined ? exportableSites : exportableSites.filter(site => site.siteId === siteId);
+    try {
+      const count = downloadUnifiScanCsv(exportSites, siteId === undefined ? "all-scanned-sites" : `${exportSites[0]?.siteName ?? "site"}-${siteId}`);
+      const omitted = siteId === undefined
+        ? sites?.filter(site => site.loading || site.queued || site.error).map(site => site.siteName) ?? []
+        : [];
+      toast({
+        title: `Exported ${count.toLocaleString()} scanned users`,
+        description: omitted.length
+          ? `Incomplete or failed sites excluded: ${omitted.join(", ")}. Export those sites after a successful scan.`
+          : "Includes all scanned users, regardless of import selection or status.",
+      });
+    } catch (error) {
+      toast({ title: "Export failed", description: error instanceof Error ? error.message : "Could not export scan results.", variant: "destructive" });
+    }
+  };
   const { mutate: doImport, isPending: isImporting } = useImportResidents({
     mutation: {
       onSuccess: (data) => {
@@ -283,6 +302,17 @@ export default function ImportPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={exportableSites.length === 0 || isStartingRefresh}
+              onClick={() => handleExport()}
+              title="Export every user from completed site scans, including already-imported users"
+            >
+              <Download className="w-4 h-4" />
+              Export Scanned CSV
+            </Button>
             {totalAlreadyImported > 0 && (
               <Button
                 variant="outline"
@@ -391,6 +421,12 @@ export default function ImportPage() {
                 Results are kept until the server restarts.
               </p>
             )}
+            {exportableSites.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                CSV exports include all users from completed scans, not just selected users.
+                Scanning or failed sites are excluded. Credentials and plates are exported as counts, as shown in the scan.
+              </p>
+            )}
             {sites?.map((site) => {
               const isExpanded = expanded[site.siteId] !== false;
               const importable = site.users.filter((u) => !u.alreadyImported);
@@ -428,7 +464,18 @@ export default function ImportPage() {
                             : `${site.users.length} users — ${importable.length} ready to import, ${alreadyDone.length} already in ResiSync`}
                         </CardDescription>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs h-7 gap-1"
+                          disabled={isStartingRefresh || site.loading || site.queued || !!site.error || site.users.length === 0}
+                          onClick={() => handleExport(site.siteId)}
+                          title={`Export scanned users from ${site.siteName}`}
+                        >
+                          <Download className="w-3 h-3" />
+                          Export CSV
+                        </Button>
                         {site.error && (
                           <Button
                             size="sm"
