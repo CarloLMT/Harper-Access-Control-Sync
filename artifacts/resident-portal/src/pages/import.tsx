@@ -41,6 +41,8 @@ interface SelectedUser {
   address: string;
 }
 
+const USERS_PER_PAGE = 50;
+
 interface UserRowProps {
   user: UnifiImportCandidate;
   siteId: number;
@@ -131,6 +133,7 @@ export default function ImportPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [sitePages, setSitePages] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<Map<string, SelectedUser>>(new Map());
   const [unitNumbers, setUnitNumbers] = useState<Record<string, string>>({});
   const [addresses, setAddresses] = useState<Record<string, string>>({});
@@ -263,6 +266,7 @@ export default function ImportPage() {
   async function handleRefresh(retrySiteId?: number) {
     if (isStartingRefresh || isPreviewLoading) return;
     setIsStartingRefresh(true);
+    setSitePages(previous => retrySiteId === undefined ? {} : { ...previous, [retrySiteId]: 0 });
     // Clear only selections whose inventory will be replaced.
     setSelected((previous) => retrySiteId === undefined ? new Map() :
       new Map([...previous].filter(([, user]) => user.siteId !== retrySiteId)));
@@ -435,6 +439,10 @@ export default function ImportPage() {
                 selected.has(`${site.siteId}:${u.unifiUserId}`)
               ).length;
               const allChecked = importable.length > 0 && siteSelected === importable.length;
+              const pageCount = Math.max(1, Math.ceil(site.users.length / USERS_PER_PAGE));
+              const page = Math.min(sitePages[site.siteId] ?? 0, pageCount - 1);
+              const firstRow = page * USERS_PER_PAGE;
+              const visibleUsers = site.users.slice(firstRow, firstRow + USERS_PER_PAGE);
 
               return (
                 <Card key={site.siteId}>
@@ -503,7 +511,9 @@ export default function ImportPage() {
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7"
-                          onClick={() => setExpanded((p) => ({ ...p, [site.siteId]: !isExpanded }))}
+                          aria-label={`${isExpanded ? "Collapse" : "Expand"} ${site.siteName}`}
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpanded((p) => ({ ...p, [site.siteId]: p[site.siteId] === false }))}
                         >
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </Button>
@@ -512,7 +522,32 @@ export default function ImportPage() {
                   </CardHeader>
                   {isExpanded && !site.error && site.users.length > 0 && (
                     <CardContent className="pt-0">
-                      {site.users.map((user) => (
+                      <div className="flex items-center justify-between gap-2 flex-wrap border-b py-3">
+                        <p className="text-xs text-muted-foreground">
+                          Showing {firstRow + 1}–{Math.min(firstRow + USERS_PER_PAGE, site.users.length)} of {site.users.length.toLocaleString()} users.
+                          {" "}Select all and CSV export include the entire NVR.
+                        </p>
+                        {pageCount > 1 && (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={page === 0}
+                              aria-label={`Previous page for ${site.siteName}`}
+                              onClick={() => setSitePages(p => ({ ...p, [site.siteId]: page - 1 }))}
+                            >Previous</Button>
+                            <span className="text-xs text-muted-foreground">Page {page + 1} of {pageCount}</span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={page + 1 >= pageCount}
+                              aria-label={`Next page for ${site.siteName}`}
+                              onClick={() => setSitePages(p => ({ ...p, [site.siteId]: page + 1 }))}
+                            >Next</Button>
+                          </div>
+                        )}
+                      </div>
+                      {visibleUsers.map((user) => (
                         <UserRow
                           key={user.unifiUserId}
                           user={user}
