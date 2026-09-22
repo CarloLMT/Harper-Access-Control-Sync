@@ -101,8 +101,8 @@ router.post("/backup/restore", requireAuth, requireStaff, (req, res, next): void
   next();
 }, upload.single("file"), async (req, res): Promise<void> => {
   try {
-    if (req.body?.confirmation !== "REPLACE DEVELOPMENT") {
-      res.status(400).json({ error: "Type REPLACE DEVELOPMENT to confirm replacing all development data." });
+    if (req.body?.confirmation !== "RESTORE BACKUP") {
+      res.status(400).json({ error: "Type RESTORE BACKUP to confirm overwriting all current data." });
       return;
     }
     const file = req.file;

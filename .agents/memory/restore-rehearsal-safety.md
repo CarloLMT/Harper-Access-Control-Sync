@@ -21,6 +21,15 @@ Restore button, replacing existing dev contents without a separate manual wipe.
 This is not authorization to execute a real replacement during feature testing or
 to enable replacement in production.
 
+The portal should describe this as a normal “Restore from Backup” flow, not a
+production-to-development import.
+
+**Why:** The user explicitly requested environment-neutral restoration wording.
+This is a presentation request, not permission to remove environment or identity guards.
+
+**How to apply:** Keep headings, file selection, confirmations, and displayed job
+messages neutral while preserving overwrite warnings and all backend restrictions.
+
 **Why:** The requested workflow is replacement, not merging, and must be operable
 by staff in the portal rather than through agent-run recovery scripts.
 
