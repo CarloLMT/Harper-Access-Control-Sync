@@ -26,6 +26,8 @@ import {
   Users,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   CloudDownload,
   Key,
   Car,
@@ -522,29 +524,31 @@ export default function ImportPage() {
                   </CardHeader>
                   {isExpanded && !site.error && site.users.length > 0 && (
                     <CardContent className="pt-0">
-                      <div className="flex items-center justify-between gap-2 flex-wrap border-b py-3">
-                        <p className="text-xs text-muted-foreground">
-                          Showing {firstRow + 1}–{Math.min(firstRow + USERS_PER_PAGE, site.users.length)} of {site.users.length.toLocaleString()} users.
-                          {" "}Select all and CSV export include the entire NVR.
-                        </p>
+                      <div className="flex items-center justify-end gap-3 border-b border-border/50 pb-2 pt-1">
+                        <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                          {firstRow + 1}–{Math.min(firstRow + USERS_PER_PAGE, site.users.length)} of {site.users.length.toLocaleString()}
+                        </span>
                         {pageCount > 1 && (
-                          <div className="flex items-center gap-2">
+                          <nav className="flex items-center gap-0.5" aria-label={`${site.siteName} user pages`}>
                             <Button
-                              size="sm"
-                              variant="outline"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 rounded-md text-muted-foreground disabled:opacity-30"
                               disabled={page === 0}
                               aria-label={`Previous page for ${site.siteName}`}
+                              title="Previous 50 users"
                               onClick={() => setSitePages(p => ({ ...p, [site.siteId]: page - 1 }))}
-                            >Previous</Button>
-                            <span className="text-xs text-muted-foreground">Page {page + 1} of {pageCount}</span>
+                            ><ChevronLeft className="h-4 w-4" /></Button>
                             <Button
-                              size="sm"
-                              variant="outline"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 rounded-md text-muted-foreground disabled:opacity-30"
                               disabled={page + 1 >= pageCount}
                               aria-label={`Next page for ${site.siteName}`}
+                              title="Next 50 users"
                               onClick={() => setSitePages(p => ({ ...p, [site.siteId]: page + 1 }))}
-                            >Next</Button>
-                          </div>
+                            ><ChevronRight className="h-4 w-4" /></Button>
+                          </nav>
                         )}
                       </div>
                       {visibleUsers.map((user) => (
