@@ -9,3 +9,4 @@
 - [Required credential completion](required-credential-completion.md) — green sync must not hide plate/PIN/NFC failures; duplicate credentials require same-user ownership confirmation.
 - [Resident export intent](resident-export-intent.md) — catch-up exports mean one bulk spreadsheet of actual resident details and credentials, not sync errors.
 - [Dependency compatibility](dependency-compatibility.md) — security overrides must preserve each consumer's API; verify archive libraries at runtime after upgrades.
+- [Restore rehearsal safety](restore-rehearsal-safety.md) — test backups in a disposable database without launching app jobs; dev credentials can reach live UniFi.
