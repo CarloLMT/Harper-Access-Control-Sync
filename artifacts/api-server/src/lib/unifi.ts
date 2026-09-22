@@ -58,13 +58,15 @@ async function fetchStrictInventoryPage(
   fetchPage: (page: number, pageSize: number) => Promise<unknown>,
   page: number,
   delay: StrictInventoryDelay,
+  pageSize: number,
+  retryDelays: readonly number[],
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetchPage(page, STRICT_USER_LIST_PAGE_SIZE);
+      return await fetchPage(page, pageSize);
     } catch (error) {
-      if (!isStrictInventoryTimeout(error) || attempt === STRICT_USER_LIST_RETRY_DELAYS_MS.length) throw error;
-      await delay(STRICT_USER_LIST_RETRY_DELAYS_MS[attempt]);
+      if (!isStrictInventoryTimeout(error) || attempt === retryDelays.length) throw error;
+      await delay(retryDelays[attempt]);
     }
   }
 }
@@ -78,11 +80,17 @@ export async function fetchStrictUserInventory(
   fetchPage: (page: number, pageSize: number) => Promise<unknown>,
   onPage?: (inventoryCount: number, page: number) => void | Promise<void>,
   delay: StrictInventoryDelay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  options: { pageSize?: number; retryDelaysMs?: readonly number[]; interPageDelayMs?: number } = {},
 ): Promise<UnifiUser[]> {
+  const pageSize = options.pageSize ?? STRICT_USER_LIST_PAGE_SIZE;
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > STRICT_USER_LIST_PAGE_SIZE) {
+    throw new Error("Invalid strict inventory page size");
+  }
   const all: UnifiUser[] = [];
   const seenUserIds = new Set<string>();
   for (let page = 1; page <= STRICT_USER_LIST_MAX_PAGES; page++) {
-    const raw = await fetchStrictInventoryPage(fetchPage, page, delay);
+    const raw = await fetchStrictInventoryPage(fetchPage, page, delay, pageSize,
+      options.retryDelaysMs ?? STRICT_USER_LIST_RETRY_DELAYS_MS);
     assertUnifiSuccess(raw, `user inventory page ${page}`);
     if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
       throw new Error(`Malformed UniFi user inventory page ${page}`);
@@ -102,10 +110,11 @@ export async function fetchStrictUserInventory(
     }
     await onPage?.(all.length, page);
     const total = inventoryTotal(raw);
-    if (total !== null && (all.length > total || (users.length < STRICT_USER_LIST_PAGE_SIZE && all.length < total))) {
+    if (total !== null && (all.length > total || (users.length < pageSize && all.length < total))) {
       throw new Error(`Truncated UniFi user inventory page ${page}; controller reports ${total} total users`);
     }
-    if ((total !== null && all.length === total) || users.length < STRICT_USER_LIST_PAGE_SIZE) return all;
+    if ((total !== null && all.length === total) || users.length < pageSize) return all;
+    if (options.interPageDelayMs) await delay(options.interPageDelayMs);
   }
   throw new Error(`UniFi user inventory exceeded ${STRICT_USER_LIST_MAX_PAGES} pages`);
 }
@@ -575,9 +584,15 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async listUsersStrict(onPage?: (inventoryCount: number, page: number) => void | Promise<void>): Promise<UnifiUser[]> {
+      // These controllers repeatedly exceed the bridge's 10s deadline at 100
+      // users, including late pages. Keep a smaller fixed size for the entire
+      // scan: changing size mid-scan would change offsets and skip users.
+      const slowGate = siteSlug === "east-gate-nvr" || siteSlug === "west-gate-nvr";
       return fetchStrictUserInventory(
         (page, pageSize) => req<unknown>("GET", `${ACCESS_API}/users?page_size=${pageSize}&page_num=${page}`),
         onPage,
+        undefined,
+        slowGate ? { pageSize: 25, retryDelaysMs: [5_000, 10_000], interPageDelayMs: 750 } : {},
       );
     },
 

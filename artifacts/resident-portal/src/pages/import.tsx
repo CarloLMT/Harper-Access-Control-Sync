@@ -588,7 +588,7 @@ export default function ImportPage() {
                       <Loader2 className="w-4 h-4 animate-spin" />
                       {site.queued
                         ? "Sites are scanned one at a time. This site will start automatically when its turn arrives."
-                        : "Reading the full UniFi inventory in 100-user pages. Timed-out pages are retried twice. You can leave this page and return while it runs."}
+                        : "Reading the full UniFi inventory in small batches. East and West Gate use 25 users per request to reduce timeouts. Timed-out pages are retried twice. You can leave this page and return while it runs."}
                     </CardContent>
                   )}
                   {isExpanded && !site.loading && !site.error && site.users.length === 0 && (

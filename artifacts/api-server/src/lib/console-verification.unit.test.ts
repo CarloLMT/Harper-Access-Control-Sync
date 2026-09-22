@@ -8,6 +8,39 @@ import {
 
 // These unit tests use in-memory mocked page payloads only; they never construct
 // a controller client or issue an HTTP request.
+test("slow gate pages stay at 25 users, retry late timeouts, and retain every user", async () => {
+  const requests: Array<[number, number]> = [];
+  const delays: number[] = [];
+  let lateAttempts = 0;
+  const users = await fetchStrictUserInventory(async (page, size) => {
+    requests.push([page, size]);
+    if (page === 38 && ++lateAttempts < 3) throw new Error("504 Controller timed out");
+    const offset = (page - 1) * size;
+    return { total: 953, data: Array.from({ length: Math.min(size, 953 - offset) },
+      (_, i) => ({ id: `u-${offset + i}`, first_name: "", last_name: "" })) };
+  }, undefined, ms => { delays.push(ms); },
+  { pageSize: 25, retryDelaysMs: [5000, 10000], interPageDelayMs: 750 });
+  assert.equal(users.length, 953);
+  assert.equal(new Set(users.map(u => u.id)).size, 953);
+  assert.equal(users[952].id, "u-952");
+  assert.ok(requests.every(([, size]) => size === 25));
+  assert.equal(requests.filter(([page]) => page === 38).length, 3);
+  assert.equal(delays.filter(ms => ms === 750).length, 38);
+  assert.deepEqual(delays.filter(ms => ms !== 750), [5000, 10000]);
+});
+
+test("slow gate inventories still reject truncation and persistent late timeouts", async () => {
+  await assert.rejects(() => fetchStrictUserInventory(async () => ({
+    total: 30, data: [{ id: "u-0" }],
+  }), undefined, () => {}, { pageSize: 25 }), /Truncated/);
+  let failures = 0;
+  await assert.rejects(() => fetchStrictUserInventory(async page => {
+    if (page === 2) { failures++; throw new Error("504 Controller timed out"); }
+    return { data: Array.from({ length: 25 }, (_, i) => ({ id: `u-${i}` })) };
+  }, undefined, () => {}, { pageSize: 25 }), /Controller timed out/);
+  assert.equal(failures, 3);
+});
+
 test("strict user inventory fetches complete multi-page import inventory in 100-user pages", async () => {
   const requests: Array<[number, number]> = [];
   const users = await fetchStrictUserInventory(async (page, pageSize) => {

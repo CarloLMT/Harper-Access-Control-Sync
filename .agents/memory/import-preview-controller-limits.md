@@ -35,3 +35,14 @@ was a suspected contributor, not a proven root cause.
 **How to apply:** Preserve this tradeoff when optimizing scans; do not restore
 parallel site requests solely to reduce elapsed time. A site-specific retry must
 retain successful inventories from other sites.
+
+Keep the page size fixed throughout each strict inventory scan, including retries.
+
+**Why:** Page-number pagination calculates offsets from page size. Reducing size
+partway through a scan changes the offset and can duplicate or skip residents.
+East/West Gate timeouts have occurred late in scans, not only on the first page;
+reachability alone does not establish that larger pages are safe.
+
+**How to apply:** Choose a conservative size before page one for slow controllers.
+If size must change, restart the inventory from page one rather than continuing
+with the old page number. Preserve duplicate and total-count validation.

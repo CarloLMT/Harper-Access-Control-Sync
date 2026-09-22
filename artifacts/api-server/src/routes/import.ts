@@ -287,7 +287,7 @@ router.get("/import/preview", async (req, res): Promise<void> => {
         throw new Error(`API token not configured (${site.tokenEnvKey})`);
       }
       const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
-      // Keep strict 100-user pagination. A later-page failure rejects the whole
+      // Keep strict bounded pagination. A later-page failure rejects the whole
       // site and the job cache never exposes a partial importable inventory.
       const users = await client.listUsersStrict((inventoryCount) => {
         onProgress(inventoryCount);
