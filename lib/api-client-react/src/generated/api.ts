@@ -57,6 +57,7 @@ import type {
   GetConsoleVerificationResultsParams,
   GetCredentialBreakdownReportParams,
   GetGateActivityReportParams,
+  GetImportPreviewParams,
   GetPeakUsageReportParams,
   GetRecentActivityParams,
   GetResidentHistoryReportParams,
@@ -6655,41 +6656,60 @@ export const useTestSiteConnection = <
 /**
  * @summary Fetch UniFi users across all active sites for import review
  */
-export const getGetImportPreviewUrl = () => {
-  return `/api/import/preview`;
+export const getGetImportPreviewUrl = (params?: GetImportPreviewParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/import/preview?${stringifiedParams}`
+    : `/api/import/preview`;
 };
 
 export const getImportPreview = async (
+  params?: GetImportPreviewParams,
   options?: RequestInit,
 ): Promise<UnifiImportSitePreview[]> => {
-  return customFetch<UnifiImportSitePreview[]>(getGetImportPreviewUrl(), {
+  return customFetch<UnifiImportSitePreview[]>(getGetImportPreviewUrl(params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetImportPreviewQueryKey = () => {
-  return [`/api/import/preview`] as const;
+export const getGetImportPreviewQueryKey = (
+  params?: GetImportPreviewParams,
+) => {
+  return [`/api/import/preview`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetImportPreviewQueryOptions = <
   TData = Awaited<ReturnType<typeof getImportPreview>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getImportPreview>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: GetImportPreviewParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getImportPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetImportPreviewQueryKey();
+  const queryKey =
+    queryOptions?.queryKey ?? getGetImportPreviewQueryKey(params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getImportPreview>>
-  > = ({ signal }) => getImportPreview({ signal, ...requestOptions });
+  > = ({ signal }) => getImportPreview(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getImportPreview>>,
@@ -6710,15 +6730,18 @@ export type GetImportPreviewQueryError = ErrorType<ErrorResponse>;
 export function useGetImportPreview<
   TData = Awaited<ReturnType<typeof getImportPreview>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getImportPreview>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetImportPreviewQueryOptions(options);
+>(
+  params?: GetImportPreviewParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getImportPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetImportPreviewQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

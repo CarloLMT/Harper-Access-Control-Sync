@@ -615,6 +615,8 @@ export interface UnifiImportSitePreview {
   users: UnifiImportCandidate[];
   /** @nullable */
   error?: string | null;
+  loading: boolean;
+  progressCount: number;
 }
 
 export interface ImportResidentEntry {
@@ -1693,6 +1695,13 @@ export type TriggerLdapRefresh200 = {
   ok: boolean;
   message: string;
   residentCount?: number;
+};
+
+export type GetImportPreviewParams = {
+  /**
+   * Start a fresh scan when no scan is already active
+   */
+  refresh?: boolean;
 };
 
 export type ListAccessEventsParams = {

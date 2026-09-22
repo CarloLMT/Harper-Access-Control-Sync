@@ -1896,9 +1896,24 @@ paths:
       operationId: getImportPreview
       tags: [import]
       summary: Fetch UniFi users across all active sites for import review
+      parameters:
+        - in: query
+          name: refresh
+          required: false
+          schema:
+            type: boolean
+          description: Start a fresh scan when no scan is already active
       responses:
         "200":
           description: List of importable candidates per site
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnifiImportSitePreview"
+        "202":
+          description: Scan started or still in progress
           content:
             application/json:
               schema:
@@ -3437,11 +3452,17 @@ components:
             $ref: "#/components/schemas/UnifiImportCandidate"
         error:
           type: ["string", "null"]
+        loading:
+          type: boolean
+        progressCount:
+          type: integer
       required:
         - siteId
         - siteName
         - siteSlug
         - users
+        - loading
+        - progressCount
 
     ImportResidentEntry:
       type: object

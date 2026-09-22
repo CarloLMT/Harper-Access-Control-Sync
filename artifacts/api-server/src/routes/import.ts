@@ -16,8 +16,46 @@ import {
   assertResidentIdentityAvailable,
   ResidentIdentityConflictError,
 } from "../lib/resident-identity";
+import { applyImportPreviewLinks, ImportPreviewJobCache } from "../lib/import-preview-job";
 
 const router: IRouter = Router();
+
+type ImportPreviewUser = {
+  unifiUserId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  groups: string[];
+  credentialCount: number;
+  licensePlateCount: number;
+  alreadyImported: boolean;
+  existingResidentId: number | null;
+};
+
+type ImportPreviewSite = typeof unifiSitesTable.$inferSelect;
+const importPreviewJobs = new ImportPreviewJobCache<ImportPreviewSite, ImportPreviewUser>();
+
+async function loadImportPreviewLinks() {
+  const accounts = await db.select().from(residentUnifiAccountsTable);
+  const linkedBySite = new Map<number, Set<string>>();
+  const residentsBySiteUser = new Map<number, Map<string, number>>();
+  for (const account of accounts) {
+    if (!linkedBySite.has(account.siteId)) linkedBySite.set(account.siteId, new Set());
+    if (!residentsBySiteUser.has(account.siteId)) residentsBySiteUser.set(account.siteId, new Map());
+    if (account.unifiUserId) {
+      linkedBySite.get(account.siteId)!.add(account.unifiUserId);
+      residentsBySiteUser.get(account.siteId)!.set(account.unifiUserId, account.residentId);
+    }
+  }
+
+  const residentsWithLegacyId = await db
+    .select({ unifiUserId: residentsTable.unifiUserId })
+    .from(residentsTable);
+  const legacyLinked = new Set(
+    residentsWithLegacyId.filter((resident) => resident.unifiUserId).map((resident) => resident.unifiUserId!)
+  );
+  return { linkedBySite, residentsBySiteUser, legacyLinked };
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -198,84 +236,66 @@ async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promi
 
 // ─── GET /import/preview ──────────────────────────────────────────────────────
 
-router.get("/import/preview", async (_req, res): Promise<void> => {
+router.get("/import/preview", async (req, res): Promise<void> => {
+  const refresh = req.query.refresh === "true" || req.query.refresh === "1";
+  const existing = importPreviewJobs.get(refresh);
+  if (existing) {
+    const { residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
+    const current = applyImportPreviewLinks(existing, residentsBySiteUser, legacyLinked);
+    res.status(current.some((site) => site.loading) ? 202 : 200).json(current);
+    return;
+  }
+
   const sites = await db
     .select()
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
 
-  const accounts = await db.select().from(residentUnifiAccountsTable);
-  const linkedBySite = new Map<number, Set<string>>();
+  const { linkedBySite, residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
   const residentBySiteUser = new Map<string, number>();
-  for (const acc of accounts) {
-    if (!linkedBySite.has(acc.siteId)) linkedBySite.set(acc.siteId, new Set());
-    if (acc.unifiUserId) {
-      linkedBySite.get(acc.siteId)!.add(acc.unifiUserId);
-      residentBySiteUser.set(`${acc.siteId}:${acc.unifiUserId}`, acc.residentId);
+  for (const [siteId, residentsByUser] of residentsBySiteUser) {
+    for (const [unifiUserId, residentId] of residentsByUser) {
+      residentBySiteUser.set(`${siteId}:${unifiUserId}`, residentId);
     }
   }
 
-  const residentsWithLegacyId = await db
-    .select({ id: residentsTable.id, unifiUserId: residentsTable.unifiUserId })
-    .from(residentsTable);
-  const legacyLinked = new Set(
-    residentsWithLegacyId.filter((r) => r.unifiUserId).map((r) => r.unifiUserId!)
-  );
-
-  const results = await Promise.all(
-    sites.map(async (site) => {
+  const results = importPreviewJobs.start(
+    sites,
+    async (site, onProgress) => {
       const token = process.env[site.tokenEnvKey];
       if (!token) {
-        return {
-          siteId: site.id,
-          siteName: site.name,
-          siteSlug: site.slug,
-          users: [],
-          error: `API token not configured (${site.tokenEnvKey})`,
-        };
+        throw new Error(`API token not configured (${site.tokenEnvKey})`);
       }
-      try {
-        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
-        const users = await client.listUsers();
-        const linked = linkedBySite.get(site.id) ?? new Set();
+      const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+      // Keep strict 100-user pagination. A later-page failure rejects the whole
+      // site and the job cache never exposes a partial importable inventory.
+      const users = await client.listUsersStrict((inventoryCount) => {
+        onProgress(inventoryCount);
+      });
+      const linked = linkedBySite.get(site.id) ?? new Set();
 
+      return users.map((u) => {
+        const alreadyImported = linked.has(u.id) || legacyLinked.has(u.id);
+        const key = `${site.id}:${u.id}`;
         return {
-          siteId: site.id,
-          siteName: site.name,
-          siteSlug: site.slug,
-          error: null,
-          users: users.map((u) => {
-            const alreadyImported = linked.has(u.id) || legacyLinked.has(u.id);
-            const key = `${site.id}:${u.id}`;
-            return {
-              unifiUserId: u.id,
-              firstName: u.first_name ?? "",
-              lastName: u.last_name ?? "",
-              email: u.email ?? "",
-              groups: (u.groups ?? []).map((g) => g.name),
-              credentialCount:
-                (u.nfc_cards?.length ?? 0) +
-                (u.pin_code ? 1 : 0) +
-                (u.touch_pass ? 1 : 0),
-              licensePlateCount: 0,
-              alreadyImported,
-              existingResidentId: residentBySiteUser.get(key) ?? null,
-            };
-          }),
+          unifiUserId: u.id,
+          firstName: u.first_name ?? "",
+          lastName: u.last_name ?? "",
+          email: u.email ?? "",
+          groups: (u.groups ?? []).map((g) => g.name),
+          credentialCount:
+            (u.nfc_cards?.length ?? 0) +
+            (u.pin_code ? 1 : 0) +
+            (u.touch_pass ? 1 : 0),
+          licensePlateCount: 0,
+          alreadyImported,
+          existingResidentId: residentBySiteUser.get(key) ?? null,
         };
-      } catch (err) {
-        return {
-          siteId: site.id,
-          siteName: site.name,
-          siteSlug: site.slug,
-          users: [],
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
-    })
+      });
+    },
   );
 
-  res.json(results);
+  res.status(202).json(results);
 });
 
 // ─── POST /import/residents ───────────────────────────────────────────────────

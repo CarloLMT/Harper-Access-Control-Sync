@@ -2093,6 +2093,13 @@ export const TestSiteConnectionResponse = zod.object({
 /**
  * @summary Fetch UniFi users across all active sites for import review
  */
+export const GetImportPreviewQueryParams = zod.object({
+  refresh: zod.coerce
+    .boolean()
+    .optional()
+    .describe("Start a fresh scan when no scan is already active"),
+});
+
 export const GetImportPreviewResponseItem = zod.object({
   siteId: zod.number(),
   siteName: zod.string(),
@@ -2119,6 +2126,8 @@ export const GetImportPreviewResponseItem = zod.object({
     }),
   ),
   error: zod.string().nullish(),
+  loading: zod.boolean(),
+  progressCount: zod.number(),
 });
 export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);
 

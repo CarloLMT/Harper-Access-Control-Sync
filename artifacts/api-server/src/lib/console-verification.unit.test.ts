@@ -8,6 +8,31 @@ import {
 
 // These unit tests use in-memory mocked page payloads only; they never construct
 // a controller client or issue an HTTP request.
+test("strict user inventory fetches complete multi-page import inventory in 100-user pages", async () => {
+  const requests: Array<[number, number]> = [];
+  const users = await fetchStrictUserInventory(async (page, pageSize) => {
+    requests.push([page, pageSize]);
+    return {
+      total: 205,
+      data: Array.from({ length: page < 3 ? 100 : 5 }, (_, index) => ({
+        id: `u-${(page - 1) * 100 + index}`, first_name: "", last_name: "",
+      })),
+    };
+  });
+  assert.deepEqual(requests, [[1, 100], [2, 100], [3, 100]]);
+  assert.equal(users.length, 205);
+  assert.equal(users[204].id, "u-204");
+});
+
+test("strict import inventory rejects a later-page timeout instead of returning earlier users", async () => {
+  await assert.rejects(() => fetchStrictUserInventory(async (page) => {
+    if (page === 2) throw new Error("504 Controller timed out");
+    return { data: Array.from({ length: 100 }, (_, index) => ({
+      id: `u-${index}`, first_name: "", last_name: "",
+    })) };
+  }), /504 Controller timed out/);
+});
+
 test("strict user inventory rejects a repeated page user instead of returning partial evidence", async () => {
   await assert.rejects(() => fetchStrictUserInventory(async (page) => ({
     data: page === 1

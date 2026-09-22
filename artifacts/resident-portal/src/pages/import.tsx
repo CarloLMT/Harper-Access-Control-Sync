@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
   useGetImportPreview,
+  getImportPreview,
+  getGetImportPreviewQueryKey,
   useImportResidents,
   usePullFromUnifi,
 } from "@workspace/api-client-react";
@@ -125,20 +128,34 @@ function UserRow({ user, siteId: _siteId, selected, onToggle, unitNumber, addres
 
 export default function ImportPage() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<Map<string, SelectedUser>>(new Map());
   const [unitNumbers, setUnitNumbers] = useState<Record<string, string>>({});
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [pullResult, setPullResult] = useState<{ synced: number; failed: number; errors: string[] } | null>(null);
+  const [isStartingRefresh, setIsStartingRefresh] = useState(false);
 
-  const { data: sites, isLoading, error, refetch, isRefetching } = useGetImportPreview();
+  const { data: sites, isLoading, error, refetch } = useGetImportPreview(
+    undefined,
+    {
+      query: {
+        queryKey: getGetImportPreviewQueryKey(),
+        refetchInterval: (query) =>
+          query.state.data?.some((site) => site.loading) ? 1_500 : false,
+      },
+    },
+  );
+  const isPreviewLoading = sites?.some((site) => site.loading) ?? false;
   const { mutate: doImport, isPending: isImporting } = useImportResidents({
     mutation: {
       onSuccess: (data) => {
         setImportResult(data);
         setPullResult(null);
         setSelected(new Map());
+        // Local linkage is refreshed by every preview GET; do not rescan all
+        // controllers just because residents were imported into this database.
         void refetch();
         toast({
           title: `Import complete`,
@@ -223,6 +240,26 @@ export default function ImportPage() {
     doImport({ data: { residents } });
   }
 
+  async function handleRefresh() {
+    if (isStartingRefresh || isPreviewLoading) return;
+    setIsStartingRefresh(true);
+    // A refresh represents a new inventory snapshot; never carry selections
+    // from the previous snapshot into it, even if starting the scan fails.
+    setSelected(new Map());
+    try {
+      const refreshed = await getImportPreview({ refresh: true });
+      queryClient.setQueryData(getGetImportPreviewQueryKey(), refreshed);
+    } catch (err) {
+      toast({
+        title: "Could not refresh preview",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+    } finally {
+      setIsStartingRefresh(false);
+    }
+  }
+
   const totalSelected = selected.size;
   const totalAlreadyImported = sites?.reduce(
     (sum, s) => sum + s.users.filter((u) => u.alreadyImported).length,
@@ -257,9 +294,18 @@ export default function ImportPage() {
                 Pull from UniFi
               </Button>
             )}
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => void refetch()} disabled={isRefetching}>
-              {isRefetching ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              Refresh
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => void handleRefresh()}
+              disabled={isStartingRefresh || isPreviewLoading}
+              title={isPreviewLoading ? "A UniFi inventory scan is already running" : "Start a fresh UniFi inventory scan"}
+            >
+              {isStartingRefresh || isPreviewLoading
+                ? <Loader2 className="w-4 h-4 animate-spin" />
+                : <RefreshCw className="w-4 h-4" />}
+              {isPreviewLoading ? "Scanning…" : "Refresh"}
             </Button>
           </div>
         </div>
@@ -347,15 +393,23 @@ export default function ImportPage() {
                           {site.error && (
                             <Badge variant="destructive" className="text-xs font-normal">Error</Badge>
                           )}
+                          {site.loading && (
+                            <Badge variant="secondary" className="text-xs font-normal gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Loading
+                            </Badge>
+                          )}
                         </CardTitle>
                         <CardDescription className="mt-0.5">
-                          {site.error
+                          {site.loading
+                            ? `${site.progressCount} users scanned so far…`
+                            : site.error
                             ? site.error
                             : `${site.users.length} users — ${importable.length} ready to import, ${alreadyDone.length} already in ResiSync`}
                         </CardDescription>
                       </div>
                       <div className="flex items-center gap-2">
-                        {importable.length > 0 && (
+                        {!site.loading && importable.length > 0 && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -393,7 +447,13 @@ export default function ImportPage() {
                       ))}
                     </CardContent>
                   )}
-                  {isExpanded && !site.error && site.users.length === 0 && (
+                  {isExpanded && site.loading && (
+                    <CardContent className="pt-0 text-sm text-muted-foreground pb-4 flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Reading the full UniFi inventory in 100-user pages. You can leave this page and return while it runs.
+                    </CardContent>
+                  )}
+                  {isExpanded && !site.loading && !site.error && site.users.length === 0 && (
                     <CardContent className="pt-0 text-sm text-muted-foreground pb-4">
                       No users found on this site.
                     </CardContent>
