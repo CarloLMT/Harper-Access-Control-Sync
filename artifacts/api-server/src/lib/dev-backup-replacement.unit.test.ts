@@ -74,6 +74,20 @@ test("accepts a complete plain pg_dump gzip and exact one-file ZIP", async () =>
   assert.deepEqual(await subject.extractSql(zip.toBuffer(), "safe.zip"), dump);
 });
 
+test("accepts single recovery downloads but not nested or multi-backup archives", async () => {
+  const recovery = new AdmZip();
+  recovery.addFile("recovery/", Buffer.alloc(0));
+  recovery.addFile("recovery/dev-safety-test.sql.gz", gzipSync(dump));
+  assert.deepEqual(await subject.extractSql(recovery.toBuffer(), "recovery.zip"), dump);
+  recovery.addFile("second.sql.gz", gzipSync(dump));
+  await assert.rejects(subject.extractSql(recovery.toBuffer(), "multi.zip"), /exactly one/);
+  for (const name of ["other/safe.sql.gz", "recovery/nested/safe.sql.gz"]) {
+    const zip = new AdmZip();
+    zip.addFile(name, gzipSync(dump));
+    await assert.rejects(subject.extractSql(zip.toBuffer(), "nested.zip"), /exactly one/);
+  }
+});
+
 test("rejects corruption, extra ZIP entries, and executable psql meta commands", async () => {
   await assert.rejects(subject.extractSql(Buffer.from("not gzip"), "bad.sql.gz"), /damaged/);
   const zip = new AdmZip();

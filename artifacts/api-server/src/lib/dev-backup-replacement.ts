@@ -170,10 +170,15 @@ async function extractSql(buffer: Buffer, filename: string): Promise<Buffer> {
       throw safeError("The uploaded ZIP is damaged or invalid.");
     }
     const entries = archive.getEntries().filter((entry) => !entry.isDirectory);
+    const entryName = entries.length === 1 ? entries[0].entryName : "";
+    const entryBase = posix.basename(entryName);
+    // Single recovery downloads retain their recovery/ storage prefix. Read the
+    // bytes directly, never extract paths to disk or allow arbitrary nesting.
+    const supportedPath = entryName === entryBase || entryName === `recovery/${entryBase}`;
     if (entries.length !== 1 ||
         !entries[0].entryName.toLowerCase().endsWith(".sql.gz") ||
-        posix.basename(entries[0].entryName) !== entries[0].entryName) {
-      throw safeError("ZIP must contain exactly one top-level .sql.gz backup and no other files.");
+        !supportedPath || /[\\:\0]/.test(entryName)) {
+      throw safeError("ZIP must contain exactly one .sql.gz backup at the top level or inside recovery/, and no other files.");
     }
     try {
       gzip = entries[0].getData();
