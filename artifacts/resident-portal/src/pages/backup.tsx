@@ -367,8 +367,7 @@ export default function BackupPage() {
               <div>
                 <CardTitle className="text-base">Backup History</CardTitle>
                 <CardDescription className="mt-0.5">
-                  This environment keeps its latest 14 regular backups independently. Recovery copies are not automatically deleted.
-                  Legacy history is preserved separately; its original environment is unknown.
+                  The latest 14 regular backups are retained. Recovery copies and archived backups are excluded from automatic cleanup.
                 </CardDescription>
               </div>
               <Button
@@ -386,7 +385,7 @@ export default function BackupPage() {
           <CardContent>
             {!isLoading && !error && currentBackups?.length === 0 && (
               <p className="text-sm text-muted-foreground pb-4">
-                No backups in this environment's new history yet. Preserved legacy snapshots below are not assigned to either environment.
+                No recent backups yet. Click Back Up Now to create one.
               </p>
             )}
             {isLoading ? (
@@ -419,7 +418,7 @@ export default function BackupPage() {
                     <div key={backup.key}>
                       {(i === 0 || backup.scope !== displayed[i - 1].scope) && (
                         <h3 className="text-sm font-semibold pt-5 pb-2">
-                          {backup.scope === "legacy" ? "Preserved Legacy History — origin unknown" : `${backup.scope === "production" ? "Production" : "Development"} Backup History`}
+                          {backup.scope === "legacy" ? "Archived Backups" : "Recent Backups"}
                         </h3>
                       )}
                     <div className="flex items-center justify-between py-3 gap-4">
@@ -427,7 +426,7 @@ export default function BackupPage() {
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-mono font-medium truncate">{zipName}</span>
                           {backup.scope === "legacy"
-                            ? <Badge variant="outline" className="text-xs shrink-0">Legacy · preserved</Badge>
+                            ? <Badge variant="outline" className="text-xs shrink-0">Archived</Badge>
                             : i === 0 && <Badge variant="secondary" className="text-xs shrink-0">Latest</Badge>}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
