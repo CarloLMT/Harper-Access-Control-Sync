@@ -44,3 +44,14 @@ routine retention must not delete the specifically approved recovery copy.
 
 **How to apply:** Use a read-only repeatable-read transaction shared with pg_dump,
 record the checksum algorithm in a manifest, and verify off-database copies by readback.
+
+Standalone backup-library bundles must resolve external dependencies from the API
+package and avoid the development logger's worker transport.
+
+**Why:** A bundle under /tmp cannot locate package dependencies by normal relative
+resolution; bundling the development Pino worker also fails outside its package
+layout and can crash before finally cleanup runs.
+
+**How to apply:** Provide the API node_modules path for externals, load only the
+backup library with worker logging disabled (without changing database targets),
+and journal the generated temporary database name before creating it for crash cleanup.

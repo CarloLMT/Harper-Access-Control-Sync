@@ -124,6 +124,24 @@ and authentication data and must not be committed or publicly shared.
 Before every subsequent recovery step, recheck workflow state rather than assuming
 services remain stopped between chat turns. No app restart is needed for these scripts.
 
+### Verifying the selected final backup
+
+The verification script is deliberately pinned to the selected step-3 filename and
+SHA-256. With dev stopped:
+
+```sh
+pnpm --filter @workspace/api-server exec esbuild src/lib/backup.ts --bundle --platform=node --format=cjs --external:@google-cloud/storage --outfile=/tmp/dev-recovery-backup-service.cjs
+NODE_PATH="$PWD/artifacts/api-server/node_modules" NODE_ENV=development node artifacts/api-server/scripts/verify-dev-recovery-backup.cjs /tmp/dev-recovery-backup-service.cjs
+```
+
+It compares current dev against the manifest, restores only into a generated
+temporary database, verifies exact table membership, counts, data hashes, and
+sequence values/flags, then removes that database and rechecks all dev data.
+A restricted `verification.json` records success. It refuses to overwrite an
+existing success report. The temporary database name is journaled locally before
+creation so an interrupted process can be cleaned up using its exact identifier.
+No wipe of the existing development database is included or authorized.
+
 ## Verification performed during preparation
 
 - Syntax check passed.
