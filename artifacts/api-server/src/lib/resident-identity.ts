@@ -45,7 +45,7 @@ export async function acquireResidentIdentityLocks(
     // inventories can otherwise require tens of thousands of SQL calls.
     await tx.execute(sql`
       SELECT pg_advisory_xact_lock(hashtextextended(lock_key, 0))
-      FROM unnest(${lockKeys}::text[]) AS lock_key
+      FROM unnest(${sql.param(lockKeys)}::text[]) AS lock_key
       ORDER BY lock_key
     `);
   }

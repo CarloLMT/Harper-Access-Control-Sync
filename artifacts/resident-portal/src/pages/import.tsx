@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { downloadUnifiScanCsv } from "@/lib/unifi-scan-csv";
+import { getImportOutcome } from "@/lib/import-outcome";
 import {
   useGetImportPreview,
   getImportPreview,
@@ -252,8 +253,9 @@ export default function ImportPage() {
         void queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetRecentActivityQueryKey() });
         toast({
-          title: `Import complete`,
-          description: `${data.imported + data.linked + data.updated} accounts processed successfully.`,
+          title: getImportOutcome(data).title,
+          description: getImportOutcome(data).description,
+          variant: getImportOutcome(data).hasErrors ? "destructive" : "default",
         });
       },
       onError: (err) => {
@@ -470,14 +472,16 @@ export default function ImportPage() {
 
         {/* Result banners */}
         {importResult && (
-          <Card className="border-green-200 bg-green-50 dark:bg-green-950/20 dark:border-green-900 shadow-sm">
+          <Card className={`shadow-sm ${getImportOutcome(importResult).hasErrors ? "border-red-200 bg-red-50 text-red-900 dark:bg-red-950/20 dark:border-red-900 dark:text-red-300" : "border-green-200 bg-green-50 text-green-900 dark:bg-green-950/20 dark:border-green-900 dark:text-green-300"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 mt-0.5 shrink-0 text-green-600 dark:text-green-500" />
-                <div className="flex-1">
-                  <p className="font-semibold text-green-900 dark:text-green-300 text-base">Import complete</p>
+                {getImportOutcome(importResult).hasErrors
+                  ? <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
+                  : <CheckCircle className="w-5 h-5 mt-0.5 shrink-0 text-green-600 dark:text-green-500" />}
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-base">{getImportOutcome(importResult).title}</p>
 
-                  <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2 text-sm text-green-800 dark:text-green-400">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2 text-sm">
                     {importResult.imported > 0 && <span><strong>{importResult.imported}</strong> new profiles created</span>}
                     {importResult.linked > 0 && <span><strong>{importResult.linked}</strong> accounts newly linked</span>}
                     {importResult.updated > 0 && <span><strong>{importResult.updated}</strong> linked accounts updated</span>}
@@ -485,7 +489,7 @@ export default function ImportPage() {
                     {importResult.skipped > 0 && <span><strong>{importResult.skipped}</strong> skipped</span>}
                   </div>
 
-                  <p className="text-xs mt-3 opacity-80 text-green-800 dark:text-green-400">Check the results and warnings below for any records left unchanged or incomplete controller details.</p>
+                  <p className="text-xs mt-3 opacity-80">{getImportOutcome(importResult).failed ? getImportOutcome(importResult).description : "Check the results and warnings below for any records left unchanged or incomplete controller details."}</p>
 
                   {importResult.warnings?.length > 0 && (
                     <div className="mt-3 p-3 bg-amber-100/50 dark:bg-amber-900/20 rounded border border-amber-200/50 dark:border-amber-800/50">
@@ -499,7 +503,7 @@ export default function ImportPage() {
                     <div className="mt-3 p-3 bg-red-100/50 dark:bg-red-900/20 rounded border border-red-200/50 dark:border-red-800/50">
                       <p className="font-semibold text-red-800 dark:text-red-300 text-xs mb-1">Errors:</p>
                       <ul className="space-y-1 text-red-700 dark:text-red-400 text-xs">
-                        {importResult.errors.map((e, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0" /> <span>{e}</span></li>)}
+                        {importResult.errors.map((e, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0" /> <span className="min-w-0 break-words [overflow-wrap:anywhere]">{e}</span></li>)}
                       </ul>
                     </div>
                   )}
