@@ -65,12 +65,12 @@ export default function NewTicketPage() {
     <Layout>
       <div className="max-w-2xl mx-auto space-y-6 pb-12">
         {/* Back + heading */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-start gap-2 sm:items-center sm:gap-4">
           <Button variant="ghost" size="icon" onClick={() => navigate("/tickets")}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
               <Ticket className="h-5 w-5" />
               New Support Ticket
             </h1>
@@ -99,7 +99,7 @@ export default function NewTicketPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="category">
                   Category <span className="text-destructive">*</span>
@@ -155,7 +155,7 @@ export default function NewTicketPage() {
             <CardTitle className="text-base">Resident Information <span className="text-muted-foreground font-normal text-sm">(optional)</span></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="residentName">Resident Name</Label>
                 <Input

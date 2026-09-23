@@ -405,7 +405,7 @@ export default function ImportPage() {
           </Card>
         ) : error ? (
           <Card className="border-red-200">
-            <CardContent className="py-6 text-sm text-red-600">
+            <CardContent className="py-6 text-sm text-red-600 break-words">
               Failed to fetch import preview: {error.message}
             </CardContent>
           </Card>
@@ -482,7 +482,7 @@ export default function ImportPage() {
                             </Badge>
                           )}
                         </CardTitle>
-                        <CardDescription className="mt-0.5">
+                        <CardDescription className="mt-0.5 break-words">
                           {site.queued
                             ? "Waiting for the preceding site to finish…"
                             : site.loading

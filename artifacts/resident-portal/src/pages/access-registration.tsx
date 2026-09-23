@@ -116,7 +116,7 @@ export default function AccessRegistration() {
   }
 
   return (
-    <div className="min-h-screen flex items-start justify-center bg-muted/40 p-4 pt-8">
+    <div className="min-h-screen flex items-start justify-center bg-muted/40 px-3 py-6 sm:p-4 sm:pt-8 overflow-x-hidden">
       <div className="w-full max-w-2xl space-y-6">
 
         {/* Branding */}
@@ -139,7 +139,7 @@ export default function AccessRegistration() {
         </div>
 
         {done ? (
-          <div className="bg-card rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
+          <div className="bg-card rounded-xl shadow-sm border p-6 sm:p-10 flex flex-col items-center gap-4 text-center">
             <CheckCircle2 className="h-14 w-14 text-green-500" />
             <div>
               <p className="font-bold text-xl">Registration Submitted!</p>
@@ -157,14 +157,14 @@ export default function AccessRegistration() {
           </div>
         ) : (
           <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
-            <div className="border-b px-6 py-5">
+            <div className="border-b px-4 py-4 sm:px-6 sm:py-5">
               <h2 className="font-semibold text-lg">Access Registration Form</h2>
               <p className="text-sm text-muted-foreground mt-0.5">
                 Submit your information to request community access. Our staff will review and contact you.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="px-6 py-6 space-y-6">
+            <form onSubmit={handleSubmit} className="px-4 py-5 sm:px-6 sm:py-6 space-y-6">
 
               {/* Primary Resident */}
               <div className="space-y-4">
@@ -172,7 +172,7 @@ export default function AccessRegistration() {
                   <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Primary Resident</h3>
                   <Separator className="mt-1.5" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="firstName" label="First Name" required placeholder="Jane"
                     value={firstName} onChange={setFirstName} disabled={submitting} autoFocus />
                   <Field id="lastName" label="Last Name" required placeholder="Smith"
@@ -180,7 +180,7 @@ export default function AccessRegistration() {
                 </div>
                 <Field id="address" label="Address" required placeholder="123 Harpers Preserve Blvd"
                   value={address} onChange={setAddress} disabled={submitting} />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="email" label="Email" required type="email" placeholder="jane@example.com"
                     value={email} onChange={setEmail} disabled={submitting} autoComplete="email" />
                   <Field id="phone" label="Phone Number" required type="tel" placeholder="(555) 000-0000"
@@ -196,7 +196,7 @@ export default function AccessRegistration() {
                   </h3>
                   <Separator className="mt-1.5" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="secFirstName" label="First Name" placeholder="John"
                     value={secFirstName} onChange={setSecFirstName} disabled={submitting} />
                   <Field id="secLastName" label="Last Name" placeholder="Smith"
@@ -204,7 +204,7 @@ export default function AccessRegistration() {
                 </div>
                 <Field id="secAddress" label="Address" placeholder="Same or different address"
                   value={secAddress} onChange={setSecAddress} disabled={submitting} />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="secEmail" label="Email" type="email" placeholder="john@example.com"
                     value={secEmail} onChange={setSecEmail} disabled={submitting} />
                   <Field id="secPhone" label="Phone Number" type="tel" placeholder="(555) 000-0000"
@@ -222,7 +222,7 @@ export default function AccessRegistration() {
                 </div>
 
                 {vehicles.map((v, i) => (
-                  <div key={i} className="border rounded-lg p-4 space-y-3 bg-muted/20">
+                  <div key={i} className="border rounded-lg p-3 sm:p-4 space-y-3 bg-muted/20 min-w-0">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                         <Car className="w-4 h-4" />
@@ -236,7 +236,7 @@ export default function AccessRegistration() {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor={`vYear${i}`}>Year</Label>
                         <Input id={`vYear${i}`} placeholder="2022" value={v.year}
@@ -253,7 +253,7 @@ export default function AccessRegistration() {
                           onChange={(e) => updateVehicle(i, "model", e.target.value)} disabled={submitting} />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor={`vColor${i}`}>Color</Label>
                         <Input id={`vColor${i}`} placeholder="Silver" value={v.color}

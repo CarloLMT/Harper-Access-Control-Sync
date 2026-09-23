@@ -95,7 +95,7 @@ export default function Login() {
   const isSetup = setupNeeded;
 
   return (
-    <div className="min-h-screen flex items-start justify-center bg-muted/40 p-4 pt-8">
+    <div className="min-h-[100dvh] flex items-start justify-center bg-muted/40 p-4 pt-8">
       <div className="w-full max-w-sm space-y-6">
         {/* Branding */}
         <div className="text-center space-y-2">
@@ -106,25 +106,25 @@ export default function Login() {
 
         {/* Tab switcher */}
         {!isSetup && (
-          <div className="flex rounded-lg border bg-muted/50 p-1 gap-1">
+          <div className="grid grid-cols-2 sm:flex sm:flex-row rounded-lg border bg-muted/50 p-1 gap-1">
             <button type="button"
-              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors bg-background shadow-sm text-foreground">
+              className="col-span-1 sm:flex-1 rounded-md py-1.5 px-2 text-xs font-medium transition-colors bg-background shadow-sm text-foreground">
               Staff Sign In
             </button>
             <button type="button" onClick={() => navigate("/tenant-portal")}
-              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
-              <Home className="h-3 w-3" />
-              Tenant Services
+              className="col-span-1 sm:flex-1 rounded-md py-1.5 px-2 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <Home className="h-3 w-3 shrink-0" />
+              <span className="truncate">Tenant Services</span>
             </button>
             <button type="button" onClick={() => navigate("/amenities-registration")}
-              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
-              <Waves className="h-3 w-3" />
-              Amenities
+              className="col-span-1 sm:flex-1 rounded-md py-1.5 px-2 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <Waves className="h-3 w-3 shrink-0" />
+              <span className="truncate">Amenities</span>
             </button>
             <button type="button" onClick={() => navigate("/portal")}
-              className="flex-1 rounded-md py-1.5 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
-              <UserCheck className="h-3 w-3" />
-              My Info
+              className="col-span-1 sm:flex-1 rounded-md py-1.5 px-2 text-xs font-medium transition-colors text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
+              <UserCheck className="h-3 w-3 shrink-0" />
+              <span className="truncate">My Info</span>
             </button>
           </div>
         )}

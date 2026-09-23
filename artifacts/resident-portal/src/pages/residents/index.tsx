@@ -577,10 +577,10 @@ export default function Residents() {
         <SyncSessionReport jobId={jobProgress?.id} running={jobProgress?.running} />
 
         {/* Operational resident views */}
-        <div className="flex gap-1 border-b">
+        <div className="flex gap-1 border-b overflow-x-auto whitespace-nowrap scrollbar-hide pb-px">
           <button
             onClick={() => switchResidentGroup("sync_eligible")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
               !showArchived && residentGroup === "sync_eligible"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -590,7 +590,7 @@ export default function Residents() {
           </button>
           <button
             onClick={() => switchResidentGroup("unverified_tenants")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
               !showArchived && residentGroup === "unverified_tenants"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -600,7 +600,7 @@ export default function Residents() {
           </button>
           <button
             onClick={() => switchResidentGroup("new_registrations")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
               !showArchived && residentGroup === "new_registrations"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -610,7 +610,7 @@ export default function Residents() {
           </button>
           <button
             onClick={() => switchTab(true)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
+            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
               showArchived
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"

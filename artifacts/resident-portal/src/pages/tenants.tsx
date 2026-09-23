@@ -605,7 +605,7 @@ export default function TenantsPage() {
 
   return (
     <Layout>
-      <div className="flex flex-col gap-6 p-6">
+      <div className="flex flex-col gap-6 p-4 sm:p-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
@@ -618,7 +618,7 @@ export default function TenantsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total</CardDescription>
@@ -663,7 +663,7 @@ export default function TenantsPage() {
         <Card>
           <CardHeader className="pb-4">
             <div className="flex items-center gap-3 flex-wrap">
-              <div className="relative flex-1 max-w-sm">
+              <div className="relative w-full sm:flex-1 sm:max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search by name, email, address…"
@@ -672,9 +672,9 @@ export default function TenantsPage() {
                   className="pl-9 h-9"
                 />
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
                 <Select value={expiryFilter || "all"} onValueChange={(v) => setExpiryFilter(v === "all" ? "" : v as ExpiryFilterOption)}>
-                  <SelectTrigger className="h-9 w-44 text-sm">
+                  <SelectTrigger className="h-9 w-full sm:w-44 text-sm">
                     <SelectValue placeholder="All leases" />
                   </SelectTrigger>
                   <SelectContent>
@@ -684,10 +684,10 @@ export default function TenantsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
                 <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" />
                 <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-                  <SelectTrigger className="h-9 w-52 text-sm">
+                  <SelectTrigger className="h-9 w-full sm:w-52 text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

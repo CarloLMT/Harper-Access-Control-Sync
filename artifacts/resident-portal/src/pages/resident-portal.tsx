@@ -302,15 +302,15 @@ export default function ResidentPortal() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex flex-col">
       <header className="bg-white border-b shadow-sm">
-        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
+        <div className="max-w-2xl mx-auto px-3 py-3 sm:px-4 sm:py-4 flex items-center gap-3">
           <div className="p-2 bg-blue-100 rounded-lg">
             <Shield className="h-5 w-5 text-blue-700" />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <h1 className="font-semibold text-base leading-tight">Harpers Preserve HOA</h1>
             <p className="text-xs text-muted-foreground">Resident Self-Service</p>
           </div>
-          <Link href="/login" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
+          <Link href="/login" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors shrink-0">
             <ChevronLeft className="h-3.5 w-3.5" />
             Staff login
           </Link>
@@ -319,7 +319,7 @@ export default function ResidentPortal() {
 
       {step !== "lookup" && <StepBar step={step} />}
 
-      <main className="flex-1 flex items-start justify-center px-4 py-10">
+      <main className="flex-1 flex items-start justify-center px-3 py-6 sm:px-4 sm:py-10 overflow-x-hidden">
         <div className="w-full max-w-xl">
 
           {/* ── Step 1: Lookup ── */}
@@ -332,7 +332,7 @@ export default function ResidentPortal() {
                 </p>
               </div>
 
-              <form onSubmit={handleLookup} className="bg-white rounded-xl border shadow-sm p-6 space-y-4">
+              <form onSubmit={handleLookup} className="bg-white rounded-xl border shadow-sm p-4 sm:p-6 space-y-4">
                 <Field
                   id="lookupEmail" label="Email Address" type="email"
                   value={lookupEmail} onChange={setLookupEmail}
@@ -438,7 +438,7 @@ export default function ResidentPortal() {
                   </div>
                 </div>
 
-                <div className="px-6 py-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                <div className="px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
                   <div>
                     <span className="text-muted-foreground text-xs uppercase tracking-wide">Email</span>
                     <p className="mt-0.5 font-medium">{resident.email || <span className="text-muted-foreground italic">Not on file</span>}</p>
@@ -447,7 +447,7 @@ export default function ResidentPortal() {
                     <span className="text-muted-foreground text-xs uppercase tracking-wide">Phone</span>
                     <p className="mt-0.5 font-medium">{resident.phone || <span className="text-muted-foreground italic">Not on file</span>}</p>
                   </div>
-                  <div className="col-span-2 mt-1">
+                  <div className="sm:col-span-2 mt-1">
                     <span className="text-muted-foreground text-xs uppercase tracking-wide">Vehicles on file</span>
                     <p className="mt-0.5 font-medium">
                       {resident.vehicles.length === 0
@@ -457,12 +457,12 @@ export default function ResidentPortal() {
                   </div>
                 </div>
 
-                <div className="px-6 py-4 flex items-center gap-3">
+                <div className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-3">
                   <Button className="flex-1" onClick={() => setStep("edit")}>
                     <CheckCircle2 className="h-4 w-4 mr-2" />
                     Yes, that's me — Continue
                   </Button>
-                  <Button variant="outline" onClick={reset}>
+                  <Button variant="outline" onClick={reset} className="w-full sm:w-auto">
                     Not me
                   </Button>
                 </div>
@@ -477,7 +477,7 @@ export default function ResidentPortal() {
           {/* ── Step 4: Edit ── */}
           {step === "edit" && resident && (
             <div className="space-y-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-3 flex items-center gap-3">
+              <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
                 <Edit2 className="h-4 w-4 text-blue-700 shrink-0" />
                 <div className="flex-1 text-sm">
                   <span className="font-semibold">{resident.firstName} {resident.lastName}</span>
@@ -489,12 +489,12 @@ export default function ResidentPortal() {
               </div>
 
               {/* Contact info */}
-              <div className="bg-white rounded-xl border shadow-sm p-6">
+              <div className="bg-white rounded-xl border shadow-sm p-4 sm:p-6">
                 <h2 className="text-base font-semibold mb-1">Contact Information</h2>
                 <p className="text-xs text-muted-foreground mb-4">Updates apply immediately.</p>
 
                 <form onSubmit={handleSaveContact} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Field id="email" label="Email" type="email" placeholder="email@example.com"
                       value={email} onChange={setEmail} disabled={contactSaving} />
                     <Field id="phone" label="Phone" placeholder="(555) 000-0000"
@@ -502,7 +502,7 @@ export default function ResidentPortal() {
                   </div>
 
                   <SectionTitle>Secondary Contact (optional)</SectionTitle>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Field id="secFirstName" label="First Name"
                       value={secFirstName} onChange={setSecFirstName} disabled={contactSaving} />
                     <Field id="secLastName" label="Last Name"
@@ -533,8 +533,8 @@ export default function ResidentPortal() {
               </div>
 
               {/* Vehicles */}
-              <div className="bg-white rounded-xl border shadow-sm p-6">
-                <div className="flex items-center justify-between mb-4">
+              <div className="bg-white rounded-xl border shadow-sm p-4 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div>
                     <h2 className="text-base font-semibold">Vehicles</h2>
                     <p className="text-xs text-muted-foreground mt-0.5">Your registered vehicles on file.</p>
@@ -556,7 +556,7 @@ export default function ResidentPortal() {
                     <div
                       key={v.id}
                       className={cn(
-                        "flex items-center gap-3 px-4 py-3 rounded-lg border bg-slate-50",
+                        "flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-lg border bg-slate-50",
                         removingId === v.id && "opacity-50",
                       )}
                     >
@@ -586,8 +586,8 @@ export default function ResidentPortal() {
                 {showAddVehicle && (
                   <form onSubmit={handleAddVehicle} className="mt-4 pt-4 border-t space-y-3">
                     <p className="text-sm font-medium">New Vehicle</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="col-span-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
                         <Field id="vPlate" label="License Plate *" placeholder="ABC1234"
                           value={vPlate} onChange={(v) => setVPlate(v.replace(/[\s-]+/g, "").toUpperCase())} disabled={vehicleSaving} />
                       </div>
@@ -599,7 +599,7 @@ export default function ResidentPortal() {
                         value={vMake} onChange={setVMake} disabled={vehicleSaving} />
                       <Field id="vModel" label="Model" placeholder="Camry"
                         value={vModel} onChange={setVModel} disabled={vehicleSaving} />
-                      <div className="col-span-2">
+                      <div className="sm:col-span-2">
                         <Field id="vColor" label="Color" placeholder="White"
                           value={vColor} onChange={setVColor} disabled={vehicleSaving} />
                       </div>
@@ -612,7 +612,7 @@ export default function ResidentPortal() {
                       </div>
                     )}
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button type="submit" size="sm" disabled={vehicleSaving || !vPlate.trim()}>
                         {vehicleSaving ? <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Adding…</> : "Add Vehicle"}
                       </Button>

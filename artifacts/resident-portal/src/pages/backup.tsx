@@ -302,10 +302,10 @@ export default function BackupPage() {
 
   return (
     <Layout>
-      <div className="p-6 max-w-4xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <Database className="w-6 h-6" />
@@ -315,14 +315,14 @@ export default function BackupPage() {
               Full database snapshots — automatically created daily at midnight UTC, retaining the latest 14 per environment.
             </p>
           </div>
-          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || restoreBusy} className="gap-2 shrink-0">
+          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || restoreBusy} className="gap-2 w-full sm:w-auto shrink-0">
             <RefreshCw className={`w-4 h-4 ${createMutation.isPending ? "animate-spin" : ""}`} />
             {createMutation.isPending ? "Backing up…" : "Back Up Now"}
           </Button>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card>
             <CardContent className="pt-5 text-center">
               <div className="text-2xl font-bold">{isLoading ? "—" : (currentBackups?.length ?? 0)}</div>
@@ -363,7 +363,7 @@ export default function BackupPage() {
         {/* Backup list */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <CardTitle className="text-base">Backup History</CardTitle>
                 <CardDescription className="mt-0.5">
@@ -373,7 +373,7 @@ export default function BackupPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-2 shrink-0"
+                className="gap-2 w-full sm:w-auto shrink-0"
                 onClick={() => void handleDownloadAll()}
                 disabled={downloadingAll || !backups || backups.length === 0}
               >
@@ -421,7 +421,7 @@ export default function BackupPage() {
                           {backup.scope === "legacy" ? "Archived Backups" : "Recent Backups"}
                         </h3>
                       )}
-                    <div className="flex items-center justify-between py-3 gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-mono font-medium truncate">{zipName}</span>

@@ -218,9 +218,9 @@ export default function IntercomSync() {
 
         {/* Header */}
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-start sm:items-center gap-2 mb-1">
             <PhoneCall className="h-5 w-5 text-primary" />
-            <h1 className="text-2xl font-bold">Intercom Directory Sync</h1>
+            <h1 className="text-xl sm:text-2xl font-bold">Intercom Directory Sync</h1>
           </div>
           <p className="text-muted-foreground text-sm">
             Creates one intercom entry per unit so visitors see <strong>Unit 101</strong> instead of
@@ -348,7 +348,7 @@ export default function IntercomSync() {
         {progress && (
           <Card className={progress.failed > 0 && !progress.running ? "border-destructive/40" : ""}>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base flex items-center gap-2">
                   {progress.running ? (
                     <><Loader2 className="h-4 w-4 animate-spin text-blue-500" />Sync in progress…</>
@@ -376,7 +376,7 @@ export default function IntercomSync() {
                 </div>
               )}
 
-              <div className="grid grid-cols-4 gap-3 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                 <div>
                   <div className="text-xl font-bold text-green-600 dark:text-green-400">{progress.created}</div>
                   <div className="text-xs text-muted-foreground mt-0.5">Created</div>
@@ -439,7 +439,7 @@ export default function IntercomSync() {
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40">
                       <th className="text-left px-4 py-2 text-xs font-medium text-muted-foreground">Unit name</th>

@@ -365,7 +365,7 @@ export default function TenantRegistration() {
   }
 
   return (
-    <div className="min-h-screen flex items-start justify-center bg-muted/40 p-4 pt-8">
+    <div className="min-h-screen flex items-start justify-center bg-muted/40 px-3 py-6 sm:p-4 sm:pt-8 overflow-x-hidden">
       <div className="w-full max-w-2xl space-y-6">
 
         {/* Back */}
@@ -386,7 +386,7 @@ export default function TenantRegistration() {
 
         {/* Step indicator */}
         {step !== "done" && (
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
             <div className="flex items-center gap-2">
               <div className={cn(
                 "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors",
@@ -404,7 +404,7 @@ export default function TenantRegistration() {
               </span>
             </div>
 
-            <ChevronRight className="h-4 w-4 text-muted-foreground mx-1" />
+            <ChevronRight className="h-4 w-4 text-muted-foreground mx-1 rotate-90 sm:rotate-0" />
 
             <div className="flex items-center gap-2">
               <div className={cn(
@@ -429,7 +429,7 @@ export default function TenantRegistration() {
 
         {/* ── DONE ──────────────────────────────────────────────────────────── */}
         {step === "done" && (
-          <div className="bg-card rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
+          <div className="bg-card rounded-xl shadow-sm border p-6 sm:p-10 flex flex-col items-center gap-4 text-center">
             <CheckCircle2 className="h-16 w-16 text-green-500" />
             <div>
               <p className="font-bold text-xl">Registration Submitted!</p>
@@ -447,14 +447,14 @@ export default function TenantRegistration() {
         {/* ── STEP 1: TENANT INFORMATION ────────────────────────────────────── */}
         {step === "info" && (
           <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
-            <div className="border-b px-6 py-5">
+            <div className="border-b px-4 py-4 sm:px-6 sm:py-5">
               <h2 className="font-semibold text-lg">Step 1 — Tenant Information</h2>
               <p className="text-sm text-muted-foreground mt-0.5">
                 Submit your information and lease document to request community access as a tenant.
               </p>
             </div>
 
-            <form onSubmit={handleInfoSubmit} className="px-6 py-6 space-y-6">
+            <form onSubmit={handleInfoSubmit} className="px-4 py-5 sm:px-6 sm:py-6 space-y-6">
 
               {/* Primary Resident */}
               <div className="space-y-4">
@@ -462,7 +462,7 @@ export default function TenantRegistration() {
                   <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Primary Resident</h3>
                   <Separator className="mt-1.5" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="firstName" label="First Name" required placeholder="Jane"
                     value={firstName} onChange={(v) => setFirstName(toTitleCase(v))}
                     disabled={infoSubmitting} autoFocus />
@@ -478,7 +478,7 @@ export default function TenantRegistration() {
                   placeholder="456 Harpers Preserve Dr, Unit 2A"
                   value={propertyAddress} onChange={(v) => setPropertyAddress(toTitleCase(v))}
                   disabled={infoSubmitting} />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="email" label="Email" required type="email" placeholder="jane@example.com"
                     value={email} onChange={setEmail} disabled={infoSubmitting} autoComplete="email" />
                   <Field id="phone" label="Phone Number" required type="tel" placeholder="(555) 000-0000"
@@ -494,14 +494,14 @@ export default function TenantRegistration() {
                   </h3>
                   <Separator className="mt-1.5" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="secFirstName" label="First Name" placeholder="John"
                     value={secFirstName} onChange={(v) => setSecFirstName(toTitleCase(v))} disabled={infoSubmitting} />
                   <Field id="secLastName" label="Last Name" placeholder="Smith"
                     value={secLastName} onChange={(v) => setSecLastName(toTitleCase(v))} disabled={infoSubmitting} />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label htmlFor="secAddress" className="text-sm font-medium">Address</label>
                     <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm text-muted-foreground">
                       <input type="checkbox" checked={secSameAddress}
@@ -522,7 +522,7 @@ export default function TenantRegistration() {
                     disabled={infoSubmitting || secSameAddress}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="secEmail" label="Email" type="email" placeholder="john@example.com"
                     value={secEmail} onChange={setSecEmail} disabled={infoSubmitting} />
                   <Field id="secPhone" label="Phone Number" type="tel" placeholder="(555) 000-0000"
@@ -540,7 +540,7 @@ export default function TenantRegistration() {
                 </div>
 
                 {vehicles.map((v, i) => (
-                  <div key={i} className="border rounded-lg p-4 space-y-3 bg-muted/20">
+                  <div key={i} className="border rounded-lg p-3 sm:p-4 space-y-3 bg-muted/20 min-w-0">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                         <Car className="w-4 h-4" />
@@ -554,7 +554,7 @@ export default function TenantRegistration() {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor={`vYear${i}`}>Year</Label>
                         <Input id={`vYear${i}`} placeholder="2022" value={v.year}
@@ -574,7 +574,7 @@ export default function TenantRegistration() {
                           disabled={infoSubmitting} className="h-9" />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor={`vColor${i}`}>Color</Label>
                         <Input id={`vColor${i}`} placeholder="Silver" value={v.color}
@@ -623,13 +623,13 @@ export default function TenantRegistration() {
                 </div>
                 <Field id="landlordName" label="Landlord Name" placeholder="John Doe"
                   value={landlordName} onChange={(v) => setLandlordName(toTitleCase(v))} disabled={infoSubmitting} />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="landlordPhone" label="Landlord Phone" type="tel" placeholder="(555) 000-0000"
                     value={landlordPhone} onChange={setLandlordPhone} disabled={infoSubmitting} />
                   <Field id="landlordEmail" label="Landlord Email" type="email" placeholder="landlord@example.com"
                     value={landlordEmail} onChange={setLandlordEmail} disabled={infoSubmitting} />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field id="leaseStart" label="Lease Start Date" type="date"
                     value={leaseStart} onChange={setLeaseStart} disabled={infoSubmitting} />
                   <Field id="leaseEnd" label="Lease End Date" type="date"
@@ -703,7 +703,7 @@ export default function TenantRegistration() {
               <h2 className="font-bold text-xl text-white text-center tracking-wide">Pool Rules</h2>
               <p className="text-green-200 text-sm text-center mt-1">Harper's Preserve Community Association</p>
             </div>
-            <div className="px-6 py-6 space-y-4">
+            <div className="px-4 py-5 sm:px-6 sm:py-6 space-y-4">
               <p className="font-bold text-base text-center text-destructive">NO LIFEGUARD ON DUTY — SWIM AT YOUR OWN RISK</p>
               <ol className="list-decimal list-outside ml-5 space-y-3 text-sm leading-relaxed">
                 <li>Proper identification required. Residents must accompany guests.</li>
@@ -757,8 +757,8 @@ export default function TenantRegistration() {
         {/* ── POOL WAIVER ───────────────────────────────────────────────────── */}
         {step === "pool-waiver" && (
           <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
-            <div className="bg-green-900 px-6 py-5 flex items-center justify-center gap-4">
-              <div className="flex items-center gap-3">
+            <div className="bg-green-900 px-3 py-5 sm:px-6 flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
                 <div className="border-2 border-green-300 px-3 py-1">
                   <span className="text-white font-serif font-bold tracking-[0.3em] text-lg uppercase">Harper's</span>
                 </div>
@@ -769,7 +769,7 @@ export default function TenantRegistration() {
               </div>
             </div>
 
-            <div className="px-8 py-6 space-y-5 text-sm leading-relaxed">
+            <div className="px-4 py-5 sm:px-8 sm:py-6 space-y-5 text-sm leading-relaxed">
               <p className="font-bold text-center text-base">Harpers Preserve CAI</p>
 
               <p>
@@ -834,7 +834,7 @@ export default function TenantRegistration() {
                     <Label htmlFor="waiverMinorRelationship">Relationship to Minor</Label>
                     <Input id="waiverMinorRelationship" value={waiverMinorRelationship}
                       onChange={(e) => setWaiverMinorRelationship(toTitleCase(e.target.value))}
-                      placeholder="e.g. Parent, Guardian" className="h-9 w-48" />
+                      placeholder="e.g. Parent, Guardian" className="h-9 w-full sm:w-48" />
                   </div>
                 </div>
               </div>
@@ -846,7 +846,7 @@ export default function TenantRegistration() {
                   onCleared={() => { setWaiverSigned(false); setWaiverSignatureData(""); }}
                   onDataURL={(url) => setWaiverSignatureData(url)}
                 />
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label htmlFor="waiverName">Name (printed) <span className="text-destructive">*</span></Label>
                     <Input id="waiverName" value={waiverName}
@@ -870,7 +870,7 @@ export default function TenantRegistration() {
               {/* Witness */}
               <div className="space-y-3 border-t pt-4">
                 <p className="text-sm font-semibold">Witnessed by:</p>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label htmlFor="waiverWitnessName">Name (printed)</Label>
                     <Input id="waiverWitnessName" value={waiverWitnessName}
@@ -914,7 +914,7 @@ export default function TenantRegistration() {
         {step === "pool" && (
           <form onSubmit={handlePoolSubmit}>
             <div className="bg-card rounded-xl shadow-sm border overflow-hidden">
-              <div className="border-b px-6 py-5 flex items-center gap-3">
+              <div className="border-b px-4 py-4 sm:px-6 sm:py-5 flex items-start sm:items-center gap-3">
                 <Waves className="h-5 w-5 text-blue-600 shrink-0" />
                 <div>
                   <h2 className="font-semibold text-lg">Step 2 — Pool Registration</h2>
@@ -924,8 +924,8 @@ export default function TenantRegistration() {
                 </div>
               </div>
 
-              <div className="px-6 py-6 space-y-6">
-                <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+              <div className="px-4 py-5 sm:px-6 sm:py-6 space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                   <Field id="poolName" label="Name" required value={poolName} onChange={setPoolName}
                     disabled={poolSubmitting} placeholder="Full name" />
                   <Field id="cellPhone" label="Cell Phone" value={cellPhone} onChange={setCellPhone}
@@ -940,19 +940,19 @@ export default function TenantRegistration() {
                   <Label htmlFor="streetAddress">
                     Street Address<span className="text-destructive ml-0.5">*</span>
                   </Label>
-                  <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
                     <Input id="streetAddress" value={streetAddress}
                       onChange={(e) => setStreetAddress(toTitleCase(e.target.value))}
                       placeholder="123 Harpers Preserve Blvd" disabled={poolSubmitting} className="h-9" />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                       <Label htmlFor="otherPhone" className="text-sm whitespace-nowrap">Other Phone</Label>
                       <Input id="otherPhone" value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)}
-                        placeholder="(555) 000-0000" disabled={poolSubmitting} className="h-9 w-40" type="tel" />
+                        placeholder="(555) 000-0000" disabled={poolSubmitting} className="h-9 w-full sm:w-40" type="tel" />
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                   <Field id="email1" label="Email 1" required type="email" value={email1} onChange={setEmail1}
                     disabled={poolSubmitting} placeholder="name@example.com" />
                   <Field id="email2" label="Email 2" type="email" value={email2} onChange={setEmail2}
@@ -963,7 +963,7 @@ export default function TenantRegistration() {
 
                 {/* Pool Access Persons */}
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <p className="font-semibold text-sm">Registered Persons for Pool Access</p>
                     <Button type="button" variant="outline" size="sm"
                       onClick={() => setPoolPersons((prev) => [...prev, emptyPerson()])}
@@ -972,14 +972,14 @@ export default function TenantRegistration() {
                     </Button>
                   </div>
                   <div className="space-y-3">
-                    <div className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 px-1">
+                    <div className="hidden sm:grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 px-1">
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Name</span>
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Relationship</span>
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Age</span>
                       <span />
                     </div>
                     {poolPersons.map((person, i) => (
-                      <div key={i} className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center">
+                      <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center border rounded-md p-3 sm:border-0 sm:p-0">
                         <Input value={person.name}
                           onChange={(e) => updatePerson(i, "name", toTitleCase(e.target.value))}
                           placeholder="Full name" disabled={poolSubmitting} className="h-9" />

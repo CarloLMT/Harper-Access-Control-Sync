@@ -84,10 +84,10 @@ export default function PoolRegistration() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/40 flex items-start justify-center py-10 px-4">
+    <div className="min-h-screen bg-muted/40 flex items-start justify-center px-3 py-6 sm:px-4 sm:py-10 overflow-x-hidden">
       <div className="w-full max-w-3xl">
         {done ? (
-          <div className="bg-white rounded-xl shadow-sm border p-10 flex flex-col items-center gap-4 text-center">
+          <div className="bg-white rounded-xl shadow-sm border p-6 sm:p-10 flex flex-col items-center gap-4 text-center">
             <CheckCircle2 className="h-14 w-14 text-green-500" />
             <div>
               <p className="font-bold text-xl">Pool Registration Submitted!</p>
@@ -100,7 +100,7 @@ export default function PoolRegistration() {
           <form onSubmit={handleSubmit}>
             <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
               {/* Header */}
-              <div className="bg-white border-b px-8 py-6 text-center">
+              <div className="bg-white border-b px-4 py-5 sm:px-8 sm:py-6 text-center">
                 <div className="flex items-center justify-center gap-2 mb-1">
                   <Waves className="h-5 w-5 text-blue-600" />
                 </div>
@@ -110,9 +110,9 @@ export default function PoolRegistration() {
                 <p className="text-sm font-medium mt-0.5">Registration Form and Usage Release Agreement</p>
               </div>
 
-              <div className="px-8 py-6 space-y-6">
+              <div className="px-4 py-5 sm:px-8 sm:py-6 space-y-6">
                 {/* Name + Cell Phone */}
-                <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                   <Field id="name" label="Name" required value={name} onChange={setName} disabled={submitting} placeholder="Full name" />
                   <Field id="cellPhone" label="Cell Phone" value={cellPhone} onChange={setCellPhone} disabled={submitting} placeholder="(555) 000-0000" type="tel" />
                   <Field id="spouseName" label="Spouse's Name" value={spouseName} onChange={setSpouseName} disabled={submitting} placeholder="Full name" />
@@ -124,23 +124,23 @@ export default function PoolRegistration() {
                   <Label htmlFor="streetAddress" className="text-sm">
                     Street Address<span className="text-destructive ml-0.5">*</span>
                   </Label>
-                  <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
                     <Input
                       id="streetAddress" value={streetAddress} onChange={(e) => setStreetAddress(e.target.value)}
                       placeholder="123 Harpers Preserve Blvd" disabled={submitting} className="h-9"
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                       <Label htmlFor="otherPhone" className="text-sm whitespace-nowrap">Other Phone</Label>
                       <Input
                         id="otherPhone" value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)}
-                        placeholder="(555) 000-0000" disabled={submitting} className="h-9 w-40" type="tel"
+                        placeholder="(555) 000-0000" disabled={submitting} className="h-9 w-full sm:w-40" type="tel"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Email 1 + Email 2 */}
-                <div className="grid grid-cols-2 gap-x-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                   <Field id="email1" label="Email 1" required type="email" value={email1} onChange={setEmail1} disabled={submitting} placeholder="name@example.com" />
                   <Field id="email2" label="Email 2" type="email" value={email2} onChange={setEmail2} disabled={submitting} placeholder="spouse@example.com" />
                 </div>
@@ -148,7 +148,7 @@ export default function PoolRegistration() {
                 {/* Check as Applicable */}
                 <div>
                   <Label className="text-sm font-medium">Check as Applicable</Label>
-                  <div className="flex items-center gap-6 mt-2">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mt-2">
                     {(["resident", "tenant", "guest"] as const).map((type) => (
                       <label key={type} className="flex items-center gap-2 cursor-pointer select-none">
                         <input
@@ -170,7 +170,7 @@ export default function PoolRegistration() {
 
                 {/* Pool Access Persons */}
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <p className="font-semibold text-sm">Registered Person for Pool Access</p>
                     <Button type="button" variant="outline" size="sm" onClick={addPerson} disabled={submitting} className="gap-1.5">
                       <Plus className="h-3.5 w-3.5" /> Add Person
@@ -178,14 +178,14 @@ export default function PoolRegistration() {
                   </div>
                   <div className="space-y-3">
                     {/* Header row */}
-                    <div className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 px-1">
+                    <div className="hidden sm:grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 px-1">
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Name</span>
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Relationship</span>
                       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Age</span>
                       <span />
                     </div>
                     {poolPersons.map((person, i) => (
-                      <div key={i} className="grid grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center">
+                      <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_6rem_2rem] gap-3 items-center border rounded-md p-3 sm:border-0 sm:p-0">
                         <Input
                           value={person.name} onChange={(e) => updatePerson(i, "name", e.target.value)}
                           placeholder="Full name" disabled={submitting} className="h-9"

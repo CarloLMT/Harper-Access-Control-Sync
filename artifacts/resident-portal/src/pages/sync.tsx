@@ -402,7 +402,7 @@ function CloudflareTunnelGuide() {
 
       {open && (
         <CardContent className="space-y-5 pt-0">
-          <div className="rounded-md bg-slate-950 dark:bg-black p-4 font-mono text-xs text-slate-300 space-y-1">
+          <div className="rounded-md bg-slate-950 dark:bg-black p-4 font-mono text-xs text-slate-300 space-y-1 overflow-x-auto whitespace-pre">
             <p className="text-slate-500"># Step 1 — Install Cloudflare Tunnel (once per PC)</p>
             <p className="text-yellow-300">curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg &gt;/dev/null</p>
             <p className="text-yellow-300">curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo gpg --dearmour -o /usr/share/keyrings/cloudflare-main.gpg</p>
