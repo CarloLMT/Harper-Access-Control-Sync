@@ -719,6 +719,51 @@ export interface ImportResidentsResult {
   errors: string[];
 }
 
+export type ImportResidentsJobStatus =
+  (typeof ImportResidentsJobStatus)[keyof typeof ImportResidentsJobStatus];
+
+export const ImportResidentsJobStatus = {
+  running: "running",
+  completed: "completed",
+  failed: "failed",
+} as const;
+
+export type ImportResidentsJobPhase =
+  (typeof ImportResidentsJobPhase)[keyof typeof ImportResidentsJobPhase];
+
+export const ImportResidentsJobPhase = {
+  queued: "queued",
+  profiles: "profiles",
+  enrichment: "enrichment",
+  groups: "groups",
+  complete: "complete",
+  failed: "failed",
+} as const;
+
+export interface ImportResidentsJob {
+  id: string;
+  status: ImportResidentsJobStatus;
+  phase: ImportResidentsJobPhase;
+  /** Number of selected controller profiles. */
+  total: number;
+  /** Profiles examined by the transaction; while running this does not imply they were committed. */
+  processed: number;
+  phaseProcessed: number;
+  phaseTotal: number;
+  profilesCommitted: boolean;
+  startedAt: string;
+  /** Time of the last actual job progress update; polling does not change it. */
+  updatedAt: string;
+  result: ImportResidentsResult | null;
+  /** Human-readable explanation of the current stage or terminal outcome. */
+  message: string;
+  /**
+   * Current controller site only; never contains a resident name or other profile PII.
+   * @nullable
+   */
+  currentSite: string | null;
+}
+
 export interface UnifiSite {
   id: number;
   name: string;

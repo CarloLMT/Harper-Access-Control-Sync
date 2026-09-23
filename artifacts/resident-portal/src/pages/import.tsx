@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
@@ -11,17 +11,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { downloadUnifiScanCsv } from "@/lib/unifi-scan-csv";
 import { getImportOutcome } from "@/lib/import-outcome";
+import { formatImportElapsed, formatTimeSinceUpdate, getImportProgressDisplay } from "@/lib/import-progress";
+import { Progress } from "@/components/ui/progress";
 import {
   useGetImportPreview,
   getImportPreview,
   getGetImportPreviewQueryKey,
   useImportResidents,
+  useGetImportResidentsProgress,
+  getGetImportResidentsProgressQueryKey,
   usePullFromUnifi,
   getListResidentsQueryKey,
   getGetDashboardStatsQueryKey,
   getGetRecentActivityQueryKey,
 } from "@workspace/api-client-react";
-import type { UnifiImportCandidate, ImportResidentsResult } from "@workspace/api-client-react";
+import type { UnifiImportCandidate, ImportResidentsJob, ImportResidentsResult } from "@workspace/api-client-react";
 import {
   Download,
   Loader2,
@@ -49,6 +53,7 @@ interface SelectedUser {
 }
 
 const USERS_PER_PAGE = 50;
+const handledTerminalImportJobs = new Set<string>();
 
 interface UserRowProps {
   user: UnifiImportCandidate;
@@ -62,6 +67,7 @@ interface UserRowProps {
   onAddressChange: (siteId: number, unifiUserId: string, val: string) => void;
   selectedCandidateId?: number;
   onCandidateSelect: (siteId: number, unifiUserId: string, candidateId?: number) => void;
+  locked: boolean;
 }
 
 function UserRow({
@@ -75,7 +81,8 @@ function UserRow({
   onUnitChange,
   onAddressChange,
   selectedCandidateId,
-  onCandidateSelect
+  onCandidateSelect,
+  locked,
 }: UserRowProps) {
   const hasGroups = user.groups.length > 0;
   const hasCredentials = user.credentialCount > 0;
@@ -89,7 +96,7 @@ function UserRow({
       <Checkbox
         id={`check-${siteId}-${user.unifiUserId}`}
         checked={selected}
-        disabled={isUnresolvedReview}
+        disabled={isUnresolvedReview || locked}
         onCheckedChange={(checked) => onToggle(user, !!checked)}
         className="mt-1 shrink-0"
         aria-label={`Select ${user.firstName} ${user.lastName} from ${siteName}`}
@@ -133,6 +140,7 @@ function UserRow({
           <div className="mt-2 space-y-2 bg-amber-50/50 dark:bg-amber-950/20 p-3 rounded-md border border-amber-100 dark:border-amber-900/50">
             <Label htmlFor={`select-candidate-${siteId}-${user.unifiUserId}`} className="text-xs font-medium text-amber-800 dark:text-amber-300">Select resident to link</Label>
             <Select
+              disabled={locked}
               value={selectedCandidateId?.toString() ?? "clear"}
               onValueChange={(val) => {
                 if (val === "clear") onCandidateSelect(siteId, user.unifiUserId, undefined);
@@ -175,6 +183,7 @@ function UserRow({
               <Input
                 id={`unit-${siteId}-${user.unifiUserId}`}
                 value={unitNumber}
+                disabled={locked}
                 onChange={(e) => onUnitChange(siteId, user.unifiUserId, e.target.value)}
                 placeholder="e.g. 101"
                 className="h-8 text-xs"
@@ -185,6 +194,7 @@ function UserRow({
               <Input
                 id={`address-${siteId}-${user.unifiUserId}`}
                 value={address}
+                disabled={locked}
                 onChange={(e) => onAddressChange(siteId, user.unifiUserId, e.target.value)}
                 placeholder="e.g. 123 Preserve Blvd"
                 className="h-8 text-xs"
@@ -207,8 +217,65 @@ export default function ImportPage() {
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [candidateSelections, setCandidateSelections] = useState<Record<string, number>>({});
   const [importResult, setImportResult] = useState<ImportResidentsResult | null>(null);
+  const [acceptedJob, setAcceptedJob] = useState<ImportResidentsJob | null>(null);
   const [pullResult, setPullResult] = useState<{ synced: number; failed: number; errors: string[] } | null>(null);
   const [isStartingRefresh, setIsStartingRefresh] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const initiatedJobId = useRef<string | null>(null);
+
+  const {
+    data: progressJob,
+    isLoading: isProgressLoading,
+    isError: isProgressError,
+    error: progressError,
+    isFetched: isProgressFetched,
+  } = useGetImportResidentsProgress({
+    query: {
+      queryKey: getGetImportResidentsProgressQueryKey(),
+      refetchOnMount: "always",
+      refetchInterval: (query) => query.state.data?.status === "running" ? 1_000 : false,
+      retry: 2,
+    },
+  });
+
+  const displayedJob = progressJob ?? acceptedJob;
+  const isRunningImport = displayedJob?.status === "running";
+  const isImportStatusUnknown = (isProgressError && (!progressJob || progressJob.status === "running"))
+    || (!!acceptedJob && acceptedJob.status === "running" && isProgressFetched && progressJob === null);
+  const importActionsLocked = isProgressLoading || isRunningImport || isImportStatusUnknown;
+  const progressDisplay = displayedJob ? getImportProgressDisplay(displayedJob) : null;
+
+  useEffect(() => {
+    if (!isRunningImport) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [isRunningImport]);
+
+  useEffect(() => {
+    if (!progressJob || progressJob.status === "running") return;
+
+    setImportResult(progressJob.result);
+    if (handledTerminalImportJobs.has(progressJob.id)) return;
+    handledTerminalImportJobs.add(progressJob.id);
+
+    if (progressJob.profilesCommitted) setSelected(new Map());
+    void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetRecentActivityQueryKey() });
+
+    if (initiatedJobId.current === progressJob.id) {
+      toast({
+        title: progressJob.status === "failed"
+          ? "Import stopped"
+          : progressJob.result ? getImportOutcome(progressJob.result).title : "Import complete",
+        description: progressJob.message,
+        variant: progressJob.status === "failed" || (progressJob.result ? getImportOutcome(progressJob.result).hasErrors : false)
+          ? "destructive"
+          : "default",
+      });
+    }
+  }, [progressJob, queryClient, toast]);
 
   const { data: sites, isLoading, error, refetch } = useGetImportPreview(
     undefined,
@@ -244,22 +311,19 @@ export default function ImportPage() {
   const { mutate: doImport, isPending: isImporting } = useImportResidents({
     mutation: {
       onSuccess: (data) => {
-        setImportResult(data);
+        initiatedJobId.current = data.id;
+        setAcceptedJob(data);
+        queryClient.setQueryData(getGetImportResidentsProgressQueryKey(), data);
+        setImportResult(null);
         setPullResult(null);
-        setSelected(new Map());
-        // Local linkage is refreshed by every preview GET
-        void refetch();
-        void queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetRecentActivityQueryKey() });
         toast({
-          title: getImportOutcome(data).title,
-          description: getImportOutcome(data).description,
-          variant: getImportOutcome(data).hasErrors ? "destructive" : "default",
+          title: "Import started",
+          description: `${data.total.toLocaleString()} selected account${data.total === 1 ? "" : "s"} will be processed in the background.`,
         });
       },
       onError: (err) => {
-        toast({ title: "Import failed", description: err.message, variant: "destructive" });
+        void queryClient.invalidateQueries({ queryKey: getGetImportResidentsProgressQueryKey() });
+        toast({ title: "Import could not be started", description: err.message, variant: "destructive" });
       },
     },
   });
@@ -379,6 +443,7 @@ export default function ImportPage() {
   }
 
   function handleImport() {
+    if (importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
     const residents = [...selected.values()].map((s) => {
       const key = `${s.siteId}:${s.unifiUserId}`;
       return {
@@ -391,7 +456,7 @@ export default function ImportPage() {
   }
 
   async function handleRefresh(retrySiteId?: number) {
-    if (isStartingRefresh || isPreviewLoading) return;
+    if (isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting) return;
     setIsStartingRefresh(true);
     setSitePages(previous => retrySiteId === undefined ? {} : { ...previous, [retrySiteId]: 0 });
     // Clear only selections whose inventory will be replaced.
@@ -418,6 +483,7 @@ export default function ImportPage() {
     (sum, s) => sum + s.users.filter((u) => u.matchStatus === "linked" || u.alreadyImported).length,
     0
   ) ?? 0;
+  const terminalJobFailed = displayedJob?.status === "failed";
 
   return (
     <Layout>
@@ -446,8 +512,10 @@ export default function ImportPage() {
                 variant="outline"
                 size="sm"
                 className="gap-2"
-                onClick={() => doPull()}
-                disabled={isPulling}
+                onClick={() => {
+                  if (!importActionsLocked && !isImporting) doPull();
+                }}
+                disabled={isPulling || importActionsLocked || isImporting}
                 title="Re-fetch groups and credentials for all imported residents from UniFi"
               >
                 {isPulling ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
@@ -459,7 +527,7 @@ export default function ImportPage() {
               size="sm"
               className="gap-2 bg-primary/5 hover:bg-primary/10 border-primary/20 text-primary"
               onClick={() => void handleRefresh()}
-              disabled={isLoading || isStartingRefresh || isPreviewLoading}
+              disabled={isLoading || isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting}
               title={isPreviewLoading ? "A UniFi inventory scan is already running" : "Start a fresh UniFi inventory scan"}
             >
               {isStartingRefresh || isPreviewLoading
@@ -471,15 +539,101 @@ export default function ImportPage() {
         </div>
 
         {/* Result banners */}
+        {isRunningImport && !isImportStatusUnknown && displayedJob && progressDisplay && (
+          <Card className="shadow-sm border-primary/30 bg-primary/5" data-testid="status-import-progress">
+            <CardContent className="pt-5 pb-5">
+              <div className="flex items-start gap-3">
+                <Loader2 className="w-5 h-5 mt-0.5 shrink-0 animate-spin text-primary" />
+                <div className="flex-1 min-w-0 space-y-4">
+                  <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div>
+                      <p className="font-semibold text-base" data-testid="text-import-phase">{progressDisplay.label}</p>
+                      <p className="text-sm text-muted-foreground mt-1" data-testid="text-import-message">{displayedJob.message}</p>
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums">
+                      {progressDisplay.count}
+                    </Badge>
+                  </div>
+                  <Progress
+                    value={progressDisplay.percent}
+                    aria-label={`${progressDisplay.label}: ${progressDisplay.count}`}
+                    data-testid="progress-import-stage"
+                  />
+                  <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+                    <span data-testid="text-import-selected"><strong className="text-foreground">{displayedJob.total.toLocaleString()}</strong> selected</span>
+                    <span data-testid="text-import-processed"><strong className="text-foreground">{displayedJob.processed.toLocaleString()}</strong> profiles examined</span>
+                    <span data-testid="text-import-elapsed"><strong className="text-foreground">{formatImportElapsed(displayedJob.startedAt, now)}</strong> elapsed</span>
+                  </div>
+                  <div className="border-t border-primary/10 pt-3 space-y-1">
+                    <p className="text-xs font-medium" data-testid="text-import-commit-status">{progressDisplay.detail}</p>
+                    {displayedJob.currentSite && (
+                      <p className="text-xs text-muted-foreground" data-testid="text-import-current-site">
+                        Current site: {displayedJob.currentSite}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground" data-testid="text-import-last-progress">
+                      {formatTimeSinceUpdate(displayedJob.updatedAt, now) ?? "The server did not provide a valid last-progress time."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {isImportStatusUnknown && (
+          <Card className="shadow-sm border-amber-300 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900" data-testid="status-import-unknown">
+            <CardContent className="pt-4 pb-4 text-amber-900 dark:text-amber-300 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-semibold">Import status is temporarily unavailable</p>
+                <p className="text-sm mt-1">
+                  {progressError instanceof Error ? progressError.message : "The server no longer recognizes the accepted job, possibly after a restart."}
+                  {" "}ResiSync will not label it failed or start a duplicate while its outcome is unknown. Refresh this page after the service is available.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {displayedJob?.status === "failed" && !displayedJob.result && (
+          <Card className="shadow-sm border-red-200 bg-red-50 text-red-900 dark:bg-red-950/20 dark:border-red-900 dark:text-red-300" data-testid="status-import-failed">
+            <CardContent className="pt-4 pb-4 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-semibold">Background import stopped</p>
+                <p className="text-sm mt-1">{displayedJob.message}</p>
+                <p className="text-xs mt-2 opacity-80">
+                  {displayedJob.profilesCommitted
+                    ? "Profile changes were committed before the background job stopped; review the message before retrying enrichment."
+                    : "Profile changes were not reported as committed. Your selection has been preserved."}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {displayedJob?.status === "completed" && !displayedJob.result && (
+          <Card className="shadow-sm border-green-200 bg-green-50 text-green-900 dark:bg-green-950/20 dark:border-green-900 dark:text-green-300" data-testid="status-import-completed">
+            <CardContent className="pt-4 pb-4 flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-semibold">Background import complete</p>
+                <p className="text-sm mt-1">{displayedJob.message}</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {importResult && (
-          <Card className={`shadow-sm ${getImportOutcome(importResult).hasErrors ? "border-red-200 bg-red-50 text-red-900 dark:bg-red-950/20 dark:border-red-900 dark:text-red-300" : "border-green-200 bg-green-50 text-green-900 dark:bg-green-950/20 dark:border-green-900 dark:text-green-300"}`}>
+          <Card className={`shadow-sm ${terminalJobFailed || getImportOutcome(importResult).hasErrors ? "border-red-200 bg-red-50 text-red-900 dark:bg-red-950/20 dark:border-red-900 dark:text-red-300" : "border-green-200 bg-green-50 text-green-900 dark:bg-green-950/20 dark:border-green-900 dark:text-green-300"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-start gap-3">
-                {getImportOutcome(importResult).hasErrors
+                {terminalJobFailed || getImportOutcome(importResult).hasErrors
                   ? <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
                   : <CheckCircle className="w-5 h-5 mt-0.5 shrink-0 text-green-600 dark:text-green-500" />}
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-base">{getImportOutcome(importResult).title}</p>
+                  <p className="font-semibold text-base">{terminalJobFailed && !getImportOutcome(importResult).hasErrors ? "Background import stopped" : getImportOutcome(importResult).title}</p>
 
                   <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2 text-sm">
                     {importResult.imported > 0 && <span><strong>{importResult.imported}</strong> new profiles created</span>}
@@ -489,7 +643,13 @@ export default function ImportPage() {
                     {importResult.skipped > 0 && <span><strong>{importResult.skipped}</strong> skipped</span>}
                   </div>
 
-                  <p className="text-xs mt-3 opacity-80">{getImportOutcome(importResult).failed ? getImportOutcome(importResult).description : "Check the results and warnings below for any records left unchanged or incomplete controller details."}</p>
+                  <p className="text-xs mt-3 opacity-80">
+                    {terminalJobFailed
+                      ? displayedJob?.message
+                      : getImportOutcome(importResult).failed
+                        ? getImportOutcome(importResult).description
+                        : "Check the results and warnings below for any records left unchanged or incomplete controller details."}
+                  </p>
 
                   {importResult.warnings?.length > 0 && (
                     <div className="mt-3 p-3 bg-amber-100/50 dark:bg-amber-900/20 rounded border border-amber-200/50 dark:border-amber-800/50">
@@ -586,7 +746,7 @@ export default function ImportPage() {
                         Preview 'new' counts are estimates. True uniqueness is resolved safely during import.
                       </p>
                     </div>
-                    <Button onClick={handleImport} disabled={isImporting} className="gap-2 shrink-0 shadow-sm">
+                    <Button onClick={handleImport} disabled={isImporting || importActionsLocked || isPulling || isStartingRefresh || isPreviewLoading} className="gap-2 shrink-0 shadow-sm" data-testid="button-import-residents">
                       {isImporting
                         ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>
                         : <><Download className="w-4 h-4" /> Import / Update {totalSelected.toLocaleString()} account{totalSelected !== 1 ? "s" : ""}</>
@@ -658,7 +818,7 @@ export default function ImportPage() {
                               size="sm"
                               variant="outline"
                               className="text-xs h-8 gap-1.5 bg-background"
-                              disabled={isStartingRefresh || isPreviewLoading || isImporting || isPulling}
+                              disabled={isStartingRefresh || isPreviewLoading || isImporting || isPulling || importActionsLocked}
                               title={isPreviewLoading ? "Wait for the current scan to finish before refreshing" : `Refresh ${site.siteName} only`}
                               aria-label={`Refresh ${site.siteName}`}
                               onClick={() => void handleRefresh(site.siteId)}
@@ -671,6 +831,7 @@ export default function ImportPage() {
                               size="sm"
                               variant={allChecked ? "secondary" : "default"}
                               className="text-xs h-8 px-4"
+                              disabled={importActionsLocked || isImporting}
                               onClick={() => toggleAll(site.siteId, site.users, !allChecked)}
                             >
                               {allChecked ? "Deselect Actionable" : "Select Actionable"}
@@ -736,6 +897,7 @@ export default function ImportPage() {
                               onAddressChange={(sId, id, val) => setAddresses((p) => ({ ...p, [`${sId}:${id}`]: val }))}
                               selectedCandidateId={candidateSelections[`${site.siteId}:${user.unifiUserId}`]}
                               onCandidateSelect={handleCandidateSelect}
+                              locked={importActionsLocked || isImporting}
                             />
                           ))}
                         </div>

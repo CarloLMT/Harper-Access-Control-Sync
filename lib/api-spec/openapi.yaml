@@ -1959,7 +1959,7 @@ paths:
     post:
       operationId: importResidents
       tags: [import]
-      summary: Link selected UniFi accounts to matching residents or create genuinely new profiles
+      summary: Start linking selected UniFi accounts to matching residents or creating genuinely new profiles
       requestBody:
         required: true
         content:
@@ -1967,18 +1967,43 @@ paths:
             schema:
               $ref: "#/components/schemas/ImportResidentBatch"
       responses:
-        "200":
-          description: Import result
+        "202":
+          description: Background import accepted
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ImportResidentsResult"
+                $ref: "#/components/schemas/ImportResidentsJob"
         "400":
           description: Validation error
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Another resident import is already running in this API process
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /import/residents/progress:
+    get:
+      operationId: getImportResidentsProgress
+      tags: [import]
+      summary: Get the authenticated staff owner's latest resident import job
+      description: >
+        Jobs are process-local and retained for a bounded time. A null response
+        means this process has no retained job for the authenticated staff user,
+        including after an API process restart.
+      responses:
+        "200":
+          description: Latest retained owner job, or null when none is retained in this process
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/ImportResidentsJob"
+                  - type: "null"
 
   /import/pull-from-unifi:
     post:
@@ -3642,6 +3667,59 @@ components:
         - warnings
         - skipped
         - errors
+
+    ImportResidentsJob:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed]
+        phase:
+          type: string
+          enum: [queued, profiles, enrichment, groups, complete, failed]
+        total:
+          type: integer
+          description: Number of selected controller profiles.
+        processed:
+          type: integer
+          description: Profiles examined by the transaction; while running this does not imply they were committed.
+        phaseProcessed:
+          type: integer
+        phaseTotal:
+          type: integer
+        profilesCommitted:
+          type: boolean
+        startedAt:
+          type: string
+        updatedAt:
+          type: string
+          description: Time of the last actual job progress update; polling does not change it.
+        result:
+          anyOf:
+            - $ref: "#/components/schemas/ImportResidentsResult"
+            - type: "null"
+        message:
+          type: string
+          description: Human-readable explanation of the current stage or terminal outcome.
+        currentSite:
+          type: ["string", "null"]
+          description: Current controller site only; never contains a resident name or other profile PII.
+      required:
+        - id
+        - status
+        - phase
+        - total
+        - processed
+        - phaseProcessed
+        - phaseTotal
+        - profilesCommitted
+        - startedAt
+        - updatedAt
+        - result
+        - message
+        - currentSite
 
     # ─── UniFi Sites ───────────────────────────────────────────────────────────
     UnifiSite:

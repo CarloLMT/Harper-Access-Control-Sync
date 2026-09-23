@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, inArray, and, sql } from "drizzle-orm";
-import { ImportResidentsBody } from "@workspace/api-zod";
+import { GetImportResidentsProgressResponse, ImportResidentsBody } from "@workspace/api-zod";
 import {
   db,
   residentsTable,
@@ -19,6 +19,15 @@ import {
   ResidentIdentityConflictError,
 } from "../lib/resident-identity";
 import { applyImportPreviewMetadata, ImportPreviewJobCache } from "../lib/import-preview-job";
+import {
+  ImportResidentsJobConflictError,
+  ImportResidentsJobRunError,
+  ImportResidentsJobStore,
+  type ImportResidentsJobProgress,
+  type ImportResidentsJobResult,
+} from "../lib/import-residents-job";
+import { runBackgroundOperation } from "../lib/dev-maintenance";
+import { logger } from "../lib/logger";
 import {
   fillMissingResidentFields,
   UnifiImportResolutionIndex,
@@ -42,6 +51,7 @@ type ImportPreviewUser = {
 
 type ImportPreviewSite = typeof unifiSitesTable.$inferSelect;
 const importPreviewJobs = new ImportPreviewJobCache<ImportPreviewSite, ImportPreviewUser>();
+const importResidentsJobs = new ImportResidentsJobStore();
 
 async function loadImportIdentityData() {
   const accounts = await db.select().from(residentUnifiAccountsTable);
@@ -332,6 +342,47 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     }
   }
 
+  const ownerId = req.authUser!.userId;
+  try {
+    const job = importResidentsJobs.start(
+      ownerId,
+      residents.length,
+      async (progress) => {
+        const result = await runBackgroundOperation(
+          "resident import",
+          () => runImportResidents(residents, progress),
+        );
+        if (!result) {
+          throw new Error("Resident import could not start because API maintenance became active.");
+        }
+        return result;
+      },
+      (error, job) => {
+        logger.error(
+          { err: error, importJobId: job.id, profilesCommitted: job.profilesCommitted },
+          "Resident import runner stopped unexpectedly",
+        );
+      },
+    );
+    res.status(202).json(GetImportResidentsProgressResponse.parse(job));
+  } catch (error) {
+    if (error instanceof ImportResidentsJobConflictError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.get("/import/residents/progress", async (req, res): Promise<void> => {
+  const job = importResidentsJobs.getLatest(req.authUser!.userId);
+  res.json(GetImportResidentsProgressResponse.parse(job));
+});
+
+async function runImportResidents(
+  residents: ImportEntry[],
+  progress: ImportResidentsJobProgress,
+): Promise<ImportResidentsJobResult> {
   let imported = 0;
   let linked = 0;
   let updated = 0;
@@ -340,6 +391,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
   const errors: string[] = [];
   const warnings: string[] = [];
 
+  progress.beginProfiles();
   const siteIds: number[] = [...new Set(residents.map((r) => r.siteId))];
   const sites = await db
     .select()
@@ -364,6 +416,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
       const identityIndex = new UnifiImportResolutionIndex(currentResidents, currentAccounts);
 
       for (const entry of residents) {
+        try {
         if (!siteMap.has(entry.siteId)) {
           errors.push(`Site ${entry.siteId} not found for user ${entry.unifiUserId}`);
           skipped++;
@@ -495,50 +548,71 @@ router.post("/import/residents", async (req, res): Promise<void> => {
         }
         linked++;
         saved.push({ entry, residentId, kind: "linked" });
+        } finally {
+          // Counts examined profiles even when validation chooses a continue;
+          // these changes are not represented as committed until the transaction returns.
+          progress.profileExamined();
+        }
       }
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     errors.push(err instanceof ResidentIdentityConflictError ? message : `Import transaction failed: ${message}`);
     imported = linked = updated = 0;
-    skipped = residents.length;
+    skipped = 0;
     needsReview = 0;
     saved.length = 0;
+    throw new ImportResidentsJobRunError(
+      "Profile transaction rolled back; no profile or account changes from this import were saved.",
+      { imported, linked, updated, needsReview, skipped, errors, warnings },
+    );
   }
+
+  const result = { imported, linked, updated, needsReview, skipped, errors, warnings };
+  progress.profilesCommitted(result);
 
   // Enrichment is deliberately after the identity transaction: a controller
   // outage must not roll back a safe profile/link decision.
+  progress.beginEnrichment(saved.length);
   for (const { entry, residentId } of saved) {
     const site = siteMap.get(entry.siteId)!;
-    const token = process.env[site.tokenEnvKey];
-    if (!token) {
-      warnings.push(`${entry.firstName} ${entry.lastName}: ${site.name} token is not configured; enrichment was not run.`);
-      continue;
-    }
+    progress.enrichmentStarted(site.name);
     try {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) {
+        warnings.push(`${entry.firstName} ${entry.lastName}: ${site.name} token is not configured; enrichment was not run.`);
+        continue;
+      }
       const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
       const enrichmentWarnings = await syncUserData(residentId, await client.getUser(entry.unifiUserId), client);
       warnings.push(...enrichmentWarnings.map((warning) => `${entry.firstName} ${entry.lastName}: ${warning}`));
     } catch (err) {
       warnings.push(`${entry.firstName} ${entry.lastName}: enrichment failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      progress.enrichmentFinished();
     }
   }
 
   // ── Sync group memberships for all imported sites ──
   const savedSiteIds = new Set(saved.map(({ entry }) => entry.siteId));
-  for (const site of [...siteMap.values()].filter((candidate) => savedSiteIds.has(candidate.id))) {
-    const token = process.env[site.tokenEnvKey];
-    if (!token) continue; // Per-resident warnings above already expose this.
+  const savedSites = [...siteMap.values()].filter((candidate) => savedSiteIds.has(candidate.id));
+  progress.beginGroups(savedSites.length);
+  for (const site of savedSites) {
+    progress.groupStarted(site.name);
     try {
+      const token = process.env[site.tokenEnvKey];
+      if (!token) continue; // Per-resident warnings above already expose this.
       const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
       await syncGroupsForSite(client, site.id);
     } catch (err) {
       warnings.push(`${site.name}: group enrichment failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      progress.groupFinished();
     }
   }
 
-  res.json({ imported, linked, updated, needsReview, skipped, errors, warnings });
-});
+  return result;
+}
 
 // ─── POST /import/pull-from-unifi ─────────────────────────────────────────────
 // Re-syncs groups, credentials, and license plates for ALL already-imported

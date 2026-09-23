@@ -64,7 +64,7 @@ import type {
   Group,
   HealthStatus,
   ImportResidentBatch,
-  ImportResidentsResult,
+  ImportResidentsJob,
   IntercomSyncProgress,
   IntercomSyncRequest,
   IntercomSyncResult,
@@ -6826,7 +6826,7 @@ export function useGetImportPreview<
 }
 
 /**
- * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
+ * @summary Start linking selected UniFi accounts to matching residents or creating genuinely new profiles
  */
 export const getImportResidentsUrl = () => {
   return `/api/import/residents`;
@@ -6835,8 +6835,8 @@ export const getImportResidentsUrl = () => {
 export const importResidents = async (
   importResidentBatch: ImportResidentBatch,
   options?: RequestInit,
-): Promise<ImportResidentsResult> => {
-  return customFetch<ImportResidentsResult>(getImportResidentsUrl(), {
+): Promise<ImportResidentsJob> => {
+  return customFetch<ImportResidentsJob>(getImportResidentsUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -6889,7 +6889,7 @@ export type ImportResidentsMutationBody = BodyType<ImportResidentBatch>;
 export type ImportResidentsMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
+ * @summary Start linking selected UniFi accounts to matching residents or creating genuinely new profiles
  */
 export const useImportResidents = <
   TError = ErrorType<ErrorResponse>,
@@ -6910,6 +6910,87 @@ export const useImportResidents = <
 > => {
   return useMutation(getImportResidentsMutationOptions(options));
 };
+
+/**
+ * Jobs are process-local and retained for a bounded time. A null response means this process has no retained job for the authenticated staff user, including after an API process restart.
+
+ * @summary Get the authenticated staff owner's latest resident import job
+ */
+export const getGetImportResidentsProgressUrl = () => {
+  return `/api/import/residents/progress`;
+};
+
+export const getImportResidentsProgress = async (
+  options?: RequestInit,
+): Promise<ImportResidentsJob | null> => {
+  return customFetch<ImportResidentsJob | null>(
+    getGetImportResidentsProgressUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetImportResidentsProgressQueryKey = () => {
+  return [`/api/import/residents/progress`] as const;
+};
+
+export const getGetImportResidentsProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof getImportResidentsProgress>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getImportResidentsProgress>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetImportResidentsProgressQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getImportResidentsProgress>>
+  > = ({ signal }) => getImportResidentsProgress({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getImportResidentsProgress>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetImportResidentsProgressQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getImportResidentsProgress>>
+>;
+export type GetImportResidentsProgressQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the authenticated staff owner's latest resident import job
+ */
+
+export function useGetImportResidentsProgress<
+  TData = Awaited<ReturnType<typeof getImportResidentsProgress>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getImportResidentsProgress>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetImportResidentsProgressQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.

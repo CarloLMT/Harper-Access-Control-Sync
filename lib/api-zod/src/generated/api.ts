@@ -2258,7 +2258,7 @@ export const GetImportPreviewResponseItem = zod.object({
 export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);
 
 /**
- * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
+ * @summary Start linking selected UniFi accounts to matching residents or creating genuinely new profiles
  */
 
 export const ImportResidentsBody = zod.object({
@@ -2282,33 +2282,82 @@ export const ImportResidentsBody = zod.object({
   ),
 });
 
-export const ImportResidentsResponse = zod.object({
-  imported: zod
-    .number()
-    .describe(
-      "Number of new resident profiles created, not controller accounts processed.",
-    ),
-  linked: zod
-    .number()
-    .describe("Controller accounts newly linked to existing residents."),
-  updated: zod
-    .number()
-    .describe(
-      "Previously linked accounts refreshed without creating a resident.",
-    ),
-  needsReview: zod
-    .number()
-    .describe(
-      "Accounts left unchanged because identity or site ownership needs staff review.",
-    ),
-  warnings: zod
-    .array(zod.string())
-    .describe(
-      "Profile\/link saved but some controller enrichment could not be completed.",
-    ),
-  skipped: zod.number(),
-  errors: zod.array(zod.string()),
-});
+/**
+ * Jobs are process-local and retained for a bounded time. A null response means this process has no retained job for the authenticated staff user, including after an API process restart.
+
+ * @summary Get the authenticated staff owner's latest resident import job
+ */
+export const GetImportResidentsProgressResponse = zod.union([
+  zod.object({
+    id: zod.string(),
+    status: zod.enum(["running", "completed", "failed"]),
+    phase: zod.enum([
+      "queued",
+      "profiles",
+      "enrichment",
+      "groups",
+      "complete",
+      "failed",
+    ]),
+    total: zod.number().describe("Number of selected controller profiles."),
+    processed: zod
+      .number()
+      .describe(
+        "Profiles examined by the transaction; while running this does not imply they were committed.",
+      ),
+    phaseProcessed: zod.number(),
+    phaseTotal: zod.number(),
+    profilesCommitted: zod.boolean(),
+    startedAt: zod.string(),
+    updatedAt: zod
+      .string()
+      .describe(
+        "Time of the last actual job progress update; polling does not change it.",
+      ),
+    result: zod.union([
+      zod.object({
+        imported: zod
+          .number()
+          .describe(
+            "Number of new resident profiles created, not controller accounts processed.",
+          ),
+        linked: zod
+          .number()
+          .describe("Controller accounts newly linked to existing residents."),
+        updated: zod
+          .number()
+          .describe(
+            "Previously linked accounts refreshed without creating a resident.",
+          ),
+        needsReview: zod
+          .number()
+          .describe(
+            "Accounts left unchanged because identity or site ownership needs staff review.",
+          ),
+        warnings: zod
+          .array(zod.string())
+          .describe(
+            "Profile\/link saved but some controller enrichment could not be completed.",
+          ),
+        skipped: zod.number(),
+        errors: zod.array(zod.string()),
+      }),
+      zod.null(),
+    ]),
+    message: zod
+      .string()
+      .describe(
+        "Human-readable explanation of the current stage or terminal outcome.",
+      ),
+    currentSite: zod
+      .string()
+      .nullable()
+      .describe(
+        "Current controller site only; never contains a resident name or other profile PII.",
+      ),
+  }),
+  zod.null(),
+]);
 
 /**
  * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.
