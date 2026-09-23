@@ -1090,7 +1090,7 @@ export default function Residents() {
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>
-                  {showArchived ? "Archived" : selectedSite ? `${selectedSite.siteName} status` : "Sync Status"}
+                  {showArchived ? "Archived" : selectedSite ? `${selectedSite.siteName} status` : "Site Status"}
                 </TableHead>
                 <TableHead className="w-[60px]"></TableHead>
               </TableRow>
@@ -1210,9 +1210,11 @@ export default function Residents() {
                             <Badge
                               variant="outline"
                               className={`${getStatusColor(selectedAccount.syncStatus)} border-none`}
+                              title={`${selectedAccount.siteName}: ${selectedAccount.syncStatus.replace(/_/g, " ")} — stored sync history`}
                               data-testid={`status-site-sync-${resident.id}`}
                             >
-                              {selectedAccount.syncStatus.replace("_", " ").replace(/^\w/, (character) => character.toUpperCase())}
+                              {selectedAccount.siteName}
+                              {selectedAccount.syncStatus !== "synced" && ` · ${selectedAccount.syncStatus.replace(/_/g, " ").replace(/^\w/, (character) => character.toUpperCase())}`}
                             </Badge>
                             {selectedAccount.syncError && (
                               <p
@@ -1240,7 +1242,29 @@ export default function Residents() {
                         )
                       ) : (
                         <>
-                          {resident.syncStatus === "synced" && resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
+                          {resident.siteAccounts && resident.siteAccounts.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {resident.siteAccounts.map((account) => {
+                                const status = account.syncStatus === "synced" && !account.unifiUserId
+                                  ? "not_synced" : account.syncStatus;
+                                const label = status === "not_synced" && !account.unifiUserId
+                                  ? "Not linked" : status.replace(/_/g, " ");
+                                return (
+                                <Badge
+                                  key={account.siteId}
+                                  variant="outline"
+                                  className={`${getStatusColor(status)} border-none text-xs`}
+                                  aria-label={`${account.siteName}: ${label}`}
+                                  title={`${account.siteName}: ${label} — stored sync history${account.syncedAt ? `; last sync ${new Date(account.syncedAt).toLocaleString()}` : ""}${account.syncError ? `; ${account.syncError}` : ""}`}
+                                  data-testid={`site-flag-${resident.id}-${account.siteSlug}`}
+                                >
+                                  {account.siteName}
+                                  {status === "synced" ? " ✓" : ` · ${label}`}
+                                </Badge>
+                                );
+                              })}
+                            </div>
+                          ) : resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
                             <div className="flex flex-col gap-0.5">
                               <div className="flex flex-wrap gap-1">
                                 {resident.syncedSiteNames.map((site) => (
