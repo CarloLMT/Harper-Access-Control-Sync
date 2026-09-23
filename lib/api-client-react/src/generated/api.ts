@@ -63,7 +63,7 @@ import type {
   GetResidentHistoryReportParams,
   Group,
   HealthStatus,
-  ImportResidentsBody,
+  ImportResidentBatch,
   ImportResidentsResult,
   IntercomSyncProgress,
   IntercomSyncRequest,
@@ -1681,7 +1681,82 @@ export const useUploadTenantLeaseDocument = <
 };
 
 /**
- * @summary Download full resident information for a list of IDs (staff only)
+ * @summary Download full resident information (staff only)
+ */
+export const getExportAllResidentDataUrl = () => {
+  return `/api/residents/export`;
+};
+
+export const exportAllResidentData = async (
+  options?: RequestInit,
+): Promise<string> => {
+  return customFetch<string>(getExportAllResidentDataUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportAllResidentDataQueryKey = () => {
+  return [`/api/residents/export`] as const;
+};
+
+export const getExportAllResidentDataQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportAllResidentData>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof exportAllResidentData>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getExportAllResidentDataQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof exportAllResidentData>>
+  > = ({ signal }) => exportAllResidentData({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportAllResidentData>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ExportAllResidentDataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportAllResidentData>>
+>;
+export type ExportAllResidentDataQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Download full resident information (staff only)
+ */
+
+export function useExportAllResidentData<
+  TData = Awaited<ReturnType<typeof exportAllResidentData>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof exportAllResidentData>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getExportAllResidentDataQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Download filtered resident information (staff only)
  */
 export const getExportResidentDataUrl = () => {
   return `/api/residents/export`;
@@ -1744,7 +1819,7 @@ export type ExportResidentDataMutationBody = BodyType<ResidentExportSelection>;
 export type ExportResidentDataMutationError = ErrorType<void>;
 
 /**
- * @summary Download full resident information for a list of IDs (staff only)
+ * @summary Download filtered resident information (staff only)
  */
 export const useExportResidentData = <
   TError = ErrorType<void>,
@@ -6751,21 +6826,21 @@ export function useGetImportPreview<
 }
 
 /**
- * @summary Import selected UniFi users as residents
+ * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
  */
 export const getImportResidentsUrl = () => {
   return `/api/import/residents`;
 };
 
 export const importResidents = async (
-  importResidentsBody: ImportResidentsBody,
+  importResidentBatch: ImportResidentBatch,
   options?: RequestInit,
 ): Promise<ImportResidentsResult> => {
   return customFetch<ImportResidentsResult>(getImportResidentsUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(importResidentsBody),
+    body: JSON.stringify(importResidentBatch),
   });
 };
 
@@ -6776,14 +6851,14 @@ export const getImportResidentsMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof importResidents>>,
     TError,
-    { data: BodyType<ImportResidentsBody> },
+    { data: BodyType<ImportResidentBatch> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof importResidents>>,
   TError,
-  { data: BodyType<ImportResidentsBody> },
+  { data: BodyType<ImportResidentBatch> },
   TContext
 > => {
   const mutationKey = ["importResidents"];
@@ -6797,7 +6872,7 @@ export const getImportResidentsMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof importResidents>>,
-    { data: BodyType<ImportResidentsBody> }
+    { data: BodyType<ImportResidentBatch> }
   > = (props) => {
     const { data } = props ?? {};
 
@@ -6810,11 +6885,11 @@ export const getImportResidentsMutationOptions = <
 export type ImportResidentsMutationResult = NonNullable<
   Awaited<ReturnType<typeof importResidents>>
 >;
-export type ImportResidentsMutationBody = BodyType<ImportResidentsBody>;
+export type ImportResidentsMutationBody = BodyType<ImportResidentBatch>;
 export type ImportResidentsMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Import selected UniFi users as residents
+ * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
  */
 export const useImportResidents = <
   TError = ErrorType<ErrorResponse>,
@@ -6823,14 +6898,14 @@ export const useImportResidents = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof importResidents>>,
     TError,
-    { data: BodyType<ImportResidentsBody> },
+    { data: BodyType<ImportResidentBatch> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof importResidents>>,
   TError,
-  { data: BodyType<ImportResidentsBody> },
+  { data: BodyType<ImportResidentBatch> },
   TContext
 > => {
   return useMutation(getImportResidentsMutationOptions(options));

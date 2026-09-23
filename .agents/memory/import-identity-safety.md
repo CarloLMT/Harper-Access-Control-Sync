@@ -1,0 +1,10 @@
+---
+name: Import identity safety
+description: Why controller inventories must be resolved to people conservatively rather than imported as one resident per account.
+---
+
+Controller account totals are not unique resident totals. Reconcile cross-site accounts to existing people, but require staff confirmation when only a name supports a match. Preserve populated portal information instead of silently overwriting it with controller values.
+
+**Why:** The user expects the same resident on several NVRs to remain one person in the portal. Controller inventories can lack email/address evidence, and residents can share names or contact information. Treating each site account as a new resident inflates counts; guessing identity can assign somebody else's access credentials.
+
+**How to apply:** Keep matching and duplicate-profile cleanup separate. Never assume an unscoped legacy UniFi ID proves linkage to every site. Explain partial enrichment separately from saved identities, and retain manual review rather than weakening evidence requirements to reduce the review queue.

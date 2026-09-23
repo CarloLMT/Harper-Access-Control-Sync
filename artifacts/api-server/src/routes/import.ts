@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, inArray, and } from "drizzle-orm";
+import { eq, inArray, and, sql } from "drizzle-orm";
+import { ImportResidentsBody } from "@workspace/api-zod";
 import {
   db,
   residentsTable,
@@ -14,9 +15,16 @@ import {
 import { createSiteClient, type UnifiUser, type UnifiSiteClient } from "../lib/unifi";
 import {
   assertResidentIdentityAvailable,
+  acquireResidentIdentityLocks,
   ResidentIdentityConflictError,
 } from "../lib/resident-identity";
-import { applyImportPreviewLinks, ImportPreviewJobCache } from "../lib/import-preview-job";
+import { applyImportPreviewMetadata, ImportPreviewJobCache } from "../lib/import-preview-job";
+import {
+  fillMissingResidentFields,
+  UnifiImportResolutionIndex,
+  type ImportAccountRecord,
+  type ImportResidentRecord,
+} from "../lib/unifi-import-resolution";
 
 const router: IRouter = Router();
 
@@ -35,26 +43,10 @@ type ImportPreviewUser = {
 type ImportPreviewSite = typeof unifiSitesTable.$inferSelect;
 const importPreviewJobs = new ImportPreviewJobCache<ImportPreviewSite, ImportPreviewUser>();
 
-async function loadImportPreviewLinks() {
+async function loadImportIdentityData() {
   const accounts = await db.select().from(residentUnifiAccountsTable);
-  const linkedBySite = new Map<number, Set<string>>();
-  const residentsBySiteUser = new Map<number, Map<string, number>>();
-  for (const account of accounts) {
-    if (!linkedBySite.has(account.siteId)) linkedBySite.set(account.siteId, new Set());
-    if (!residentsBySiteUser.has(account.siteId)) residentsBySiteUser.set(account.siteId, new Map());
-    if (account.unifiUserId) {
-      linkedBySite.get(account.siteId)!.add(account.unifiUserId);
-      residentsBySiteUser.get(account.siteId)!.set(account.unifiUserId, account.residentId);
-    }
-  }
-
-  const residentsWithLegacyId = await db
-    .select({ unifiUserId: residentsTable.unifiUserId })
-    .from(residentsTable);
-  const legacyLinked = new Set(
-    residentsWithLegacyId.filter((resident) => resident.unifiUserId).map((resident) => resident.unifiUserId!)
-  );
-  return { linkedBySite, residentsBySiteUser, legacyLinked };
+  const residents = await db.select().from(residentsTable);
+  return { accounts, residents };
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -115,7 +107,8 @@ async function syncUserData(
   residentId: number,
   user: UnifiUser,
   client: UnifiSiteClient,
-) {
+): Promise<string[]> {
+  const warnings: string[] = [];
   // ── Groups ──
   // Groups are only present on some UniFi controller versions/firmware.
   // The Developer API on most controllers does NOT expose group memberships.
@@ -195,9 +188,10 @@ async function syncUserData(
       const localPolicyId = await ensureAccessPolicy(policy.id, policy.name);
       await assignAccessPolicy(residentId, localPolicyId);
     }
-  } catch {
-    // Non-fatal — credentials already synced above
+  } catch (error) {
+    warnings.push(`access policy enrichment failed: ${error instanceof Error ? error.message : String(error)}`);
   }
+  return warnings;
 }
 
 /**
@@ -246,8 +240,8 @@ router.get("/import/preview", async (req, res): Promise<void> => {
   }
   const existing = importPreviewJobs.get(refresh || retrySiteId !== undefined);
   if (existing) {
-    const { residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
-    const current = applyImportPreviewLinks(existing, residentsBySiteUser, legacyLinked);
+    const { residents, accounts } = await loadImportIdentityData();
+    const current = applyImportPreviewMetadata(existing, residents, accounts);
     res.status(current.some((site) => site.loading) ? 202 : 200).json(current);
     return;
   }
@@ -271,14 +265,6 @@ router.get("/import/preview", async (req, res): Promise<void> => {
     return;
   }
 
-  const { linkedBySite, residentsBySiteUser, legacyLinked } = await loadImportPreviewLinks();
-  const residentBySiteUser = new Map<string, number>();
-  for (const [siteId, residentsByUser] of residentsBySiteUser) {
-    for (const [unifiUserId, residentId] of residentsByUser) {
-      residentBySiteUser.set(`${siteId}:${unifiUserId}`, residentId);
-    }
-  }
-
   const results = importPreviewJobs.start(
     sites,
     async (site, onProgress) => {
@@ -292,11 +278,7 @@ router.get("/import/preview", async (req, res): Promise<void> => {
       const users = await client.listUsersStrict((inventoryCount) => {
         onProgress(inventoryCount);
       });
-      const linked = linkedBySite.get(site.id) ?? new Set();
-
       return users.map((u) => {
-        const alreadyImported = linked.has(u.id) || legacyLinked.has(u.id);
-        const key = `${site.id}:${u.id}`;
         return {
           unifiUserId: u.id,
           firstName: u.first_name ?? "",
@@ -308,15 +290,16 @@ router.get("/import/preview", async (req, res): Promise<void> => {
             (u.pin_code ? 1 : 0) +
             (u.touch_pass ? 1 : 0),
           licensePlateCount: 0,
-          alreadyImported,
-          existingResidentId: residentBySiteUser.get(key) ?? null,
+          alreadyImported: false,
+          existingResidentId: null,
         };
       });
     },
     retrySiteId,
   );
 
-  res.status(202).json(results);
+  const { residents, accounts } = await loadImportIdentityData();
+  res.status(202).json(applyImportPreviewMetadata(results, residents, accounts));
 });
 
 // ─── POST /import/residents ───────────────────────────────────────────────────
@@ -329,36 +312,33 @@ interface ImportEntry {
   email?: string;
   unitNumber: string;
   address: string;
+  existingResidentId?: number;
 }
 
 router.post("/import/residents", async (req, res): Promise<void> => {
-  const body = req.body as { residents?: unknown[] };
-  if (!Array.isArray(body?.residents) || body.residents.length === 0) {
-    res.status(400).json({ error: "residents must be a non-empty array" });
+  const parsed = ImportResidentsBody.safeParse(req.body);
+  if (!parsed.success || parsed.data.residents.length === 0) {
+    res.status(400).json({ error: parsed.success ? "residents must be a non-empty array" : parsed.error.message });
     return;
   }
-
-  const residents: ImportEntry[] = [];
-  for (const item of body.residents) {
-    const e = item as Record<string, unknown>;
-    if (!e.siteId || !e.unifiUserId) {
-      res.status(400).json({ error: "Each resident must have siteId and unifiUserId" });
+  const residents: ImportEntry[] = parsed.data.residents;
+  for (const entry of residents) {
+    if (!Number.isSafeInteger(entry.siteId) || entry.siteId <= 0 ||
+        !entry.unifiUserId.trim() ||
+        (entry.existingResidentId !== undefined &&
+          (!Number.isSafeInteger(entry.existingResidentId) || entry.existingResidentId <= 0))) {
+      res.status(400).json({ error: "Site and resident IDs must be positive safe integers, and the controller user ID must be non-empty." });
       return;
     }
-    residents.push({
-      siteId: Number(e.siteId),
-      unifiUserId: String(e.unifiUserId),
-      firstName: e.firstName ? String(e.firstName) : "Unknown",
-      lastName: e.lastName ? String(e.lastName) : "Unknown",
-      email: e.email ? String(e.email) : "",
-      unitNumber: e.unitNumber ? String(e.unitNumber) : "",
-      address: e.address ? String(e.address) : "",
-    });
   }
 
   let imported = 0;
+  let linked = 0;
+  let updated = 0;
+  let needsReview = 0;
   let skipped = 0;
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   const siteIds: number[] = [...new Set(residents.map((r) => r.siteId))];
   const sites = await db
@@ -367,38 +347,53 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     .where(inArray(unifiSitesTable.id, siteIds));
   const siteMap = new Map(sites.map((s) => [s.id, s]));
 
-  const accounts = await db.select().from(residentUnifiAccountsTable);
-  const alreadyLinked = new Set(
-    accounts
-      .filter((a) => a.unifiUserId)
-      .map((a) => `${a.siteId}:${a.unifiUserId}`)
-  );
+  type SavedImport = { entry: ImportEntry; residentId: number; kind: "imported" | "linked" | "updated" };
+  const saved: SavedImport[] = [];
+  try {
+    await db.transaction(async (tx) => {
+      // All import requests serialize, while the regular identity locks below
+      // also serialize against portal create/edit operations.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('unifi-resident-import', 0))`);
+      await acquireResidentIdentityLocks(tx, residents.map((entry) => ({
+        address: entry.unitNumber || entry.address,
+        email: entry.email,
+      })));
 
-  for (const entry of residents) {
-    const key = `${entry.siteId}:${entry.unifiUserId}`;
-    if (alreadyLinked.has(key)) {
-      skipped++;
-      continue;
-    }
-    const site = siteMap.get(entry.siteId);
-    if (!site) {
-      errors.push(`Site ${entry.siteId} not found for user ${entry.unifiUserId}`);
-      continue;
-    }
+      const currentResidents = await tx.select().from(residentsTable) as ImportResidentRecord[];
+      const currentAccounts = await tx.select().from(residentUnifiAccountsTable) as ImportAccountRecord[];
+      const identityIndex = new UnifiImportResolutionIndex(currentResidents, currentAccounts);
 
-    try {
-      const resident = await db.transaction(async (tx) => {
-        await assertResidentIdentityAvailable(tx, [{
-          firstName: entry.firstName,
-          lastName: entry.lastName,
-          address: entry.unitNumber || entry.address,
-          email: entry.email,
-          role: "resident",
-        }]);
+      for (const entry of residents) {
+        if (!siteMap.has(entry.siteId)) {
+          errors.push(`Site ${entry.siteId} not found for user ${entry.unifiUserId}`);
+          skipped++;
+          continue;
+        }
+        const resolution = identityIndex.resolve(entry);
+        if (resolution.status === "review" || resolution.residentId === null && resolution.status !== "new") {
+          needsReview++;
+          skipped++;
+          errors.push(`${entry.firstName} ${entry.lastName}: ${resolution.reason}`);
+          continue;
+        }
 
-        const [created] = await tx
-          .insert(residentsTable)
-          .values({
+        if (resolution.status === "new") {
+          try {
+            await assertResidentIdentityAvailable(tx, [{
+              firstName: entry.firstName,
+              lastName: entry.lastName,
+              address: entry.unitNumber || entry.address,
+              email: entry.email,
+              role: "resident",
+            }]);
+          } catch (error) {
+            if (!(error instanceof ResidentIdentityConflictError)) throw error;
+            needsReview++;
+            skipped++;
+            errors.push(`${entry.firstName} ${entry.lastName}: ${error.message}`);
+            continue;
+          }
+          const [created] = await tx.insert(residentsTable).values({
             firstName: entry.firstName,
             lastName: entry.lastName,
             unitNumber: entry.unitNumber,
@@ -410,53 +405,139 @@ router.post("/import/residents", async (req, res): Promise<void> => {
             unifiUserId: entry.unifiUserId,
             syncStatus: "synced",
             syncedAt: new Date(),
-          })
-          .returning();
-
-        await tx.insert(residentUnifiAccountsTable).values({
-          residentId: created.id,
-          siteId: entry.siteId,
-          unifiUserId: entry.unifiUserId,
-          syncStatus: "synced",
-          syncedAt: new Date(),
-        });
-        return created;
-      });
-
-      // ── Pull full user details from UniFi and sync credentials/policies ──
-      const token = process.env[site.tokenEnvKey];
-      if (token) {
-        try {
-          const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
-          const fullUser = await client.getUser(entry.unifiUserId);
-          await syncUserData(resident.id, fullUser, client);
-        } catch {
-          // Non-fatal — resident was created, just couldn't enrich data
+          }).returning();
+          await tx.insert(residentUnifiAccountsTable).values({
+            residentId: created.id, siteId: entry.siteId, unifiUserId: entry.unifiUserId,
+            syncStatus: "synced", syncedAt: new Date(),
+          });
+          currentResidents.push(created);
+          identityIndex.addResident(created);
+          const createdAccount = { residentId: created.id, siteId: entry.siteId, unifiUserId: entry.unifiUserId };
+          currentAccounts.push(createdAccount);
+          identityIndex.addAccount(createdAccount);
+          saved.push({ entry, residentId: created.id, kind: "imported" });
+          imported++;
+          continue;
         }
-      }
 
-      imported++;
+        const residentId = resolution.residentId!;
+        const resident = currentResidents.find((candidate) => candidate.id === residentId)!;
+        // Serialize against archive/profile edits, then refresh the selected
+        // resident before deciding whether it is still safe to mutate/link.
+        await tx.execute(sql`SELECT id FROM residents WHERE id = ${residentId} FOR UPDATE`);
+        const [freshResident] = await tx.select().from(residentsTable)
+          .where(eq(residentsTable.id, residentId)).limit(1);
+        if (!freshResident || freshResident.archivedAt) {
+          needsReview++;
+          skipped++;
+          errors.push(`${entry.firstName} ${entry.lastName}: selected resident is archived or no longer exists.`);
+          continue;
+        }
+        Object.assign(resident, freshResident);
+        const lockedResolution = identityIndex.resolve(entry);
+        if ((lockedResolution.status !== "linked" && lockedResolution.status !== "match") ||
+            lockedResolution.residentId !== residentId) {
+          needsReview++;
+          skipped++;
+          errors.push(`${entry.firstName} ${entry.lastName}: resident identity changed during import; review the refreshed match.`);
+          continue;
+        }
+        const { patch, conflicts } = fillMissingResidentFields(resident, entry);
+        if (Object.keys(patch).length) {
+          const mergedResident = { ...resident, ...patch };
+          try {
+            await assertResidentIdentityAvailable(tx, [{
+              firstName: mergedResident.firstName,
+              lastName: mergedResident.lastName,
+              address: mergedResident.unitNumber || mergedResident.address,
+              email: mergedResident.email,
+              role: mergedResident.role ?? "resident",
+            }], { excludeResidentId: residentId });
+          } catch (error) {
+            if (!(error instanceof ResidentIdentityConflictError)) throw error;
+            needsReview++;
+            skipped++;
+            errors.push(`${entry.firstName} ${entry.lastName}: ${error.message}`);
+            continue;
+          }
+          await tx.update(residentsTable).set(patch).where(eq(residentsTable.id, residentId));
+          Object.assign(resident, patch);
+          identityIndex.addResident(resident);
+        }
+        if (conflicts.length) {
+          warnings.push(`${entry.firstName} ${entry.lastName}: kept existing ${conflicts.join(", ")}.`);
+        }
+        if (resolution.status === "linked") {
+          updated++;
+          saved.push({ entry, residentId, kind: "updated" });
+          continue;
+        }
+        const existingSiteAccount = currentAccounts.find((account) =>
+          account.residentId === residentId && account.siteId === entry.siteId);
+        if (existingSiteAccount) {
+          await tx.update(residentUnifiAccountsTable).set({
+            unifiUserId: entry.unifiUserId, syncStatus: "synced", syncedAt: new Date(),
+          }).where(and(
+            eq(residentUnifiAccountsTable.residentId, residentId),
+            eq(residentUnifiAccountsTable.siteId, entry.siteId),
+          ));
+          existingSiteAccount.unifiUserId = entry.unifiUserId;
+          // This path is rare (legacy null account). Rebuild so the changed
+          // source key is visible to later entries in this same batch.
+          identityIndex.addAccount(existingSiteAccount);
+        } else {
+          await tx.insert(residentUnifiAccountsTable).values({
+            residentId, siteId: entry.siteId, unifiUserId: entry.unifiUserId,
+            syncStatus: "synced", syncedAt: new Date(),
+          });
+          currentAccounts.push({ residentId, siteId: entry.siteId, unifiUserId: entry.unifiUserId });
+          identityIndex.addAccount({ residentId, siteId: entry.siteId, unifiUserId: entry.unifiUserId });
+        }
+        linked++;
+        saved.push({ entry, residentId, kind: "linked" });
+      }
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    errors.push(err instanceof ResidentIdentityConflictError ? message : `Import transaction failed: ${message}`);
+    imported = linked = updated = 0;
+    skipped = residents.length;
+    needsReview = 0;
+    saved.length = 0;
+  }
+
+  // Enrichment is deliberately after the identity transaction: a controller
+  // outage must not roll back a safe profile/link decision.
+  for (const { entry, residentId } of saved) {
+    const site = siteMap.get(entry.siteId)!;
+    const token = process.env[site.tokenEnvKey];
+    if (!token) {
+      warnings.push(`${entry.firstName} ${entry.lastName}: ${site.name} token is not configured; enrichment was not run.`);
+      continue;
+    }
+    try {
+      const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+      const enrichmentWarnings = await syncUserData(residentId, await client.getUser(entry.unifiUserId), client);
+      warnings.push(...enrichmentWarnings.map((warning) => `${entry.firstName} ${entry.lastName}: ${warning}`));
     } catch (err) {
-      if (err instanceof ResidentIdentityConflictError) skipped++;
-      errors.push(
-        `${entry.firstName} ${entry.lastName}: ${err instanceof Error ? err.message : String(err)}`
-      );
+      warnings.push(`${entry.firstName} ${entry.lastName}: enrichment failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   // ── Sync group memberships for all imported sites ──
-  for (const site of [...siteMap.values()]) {
+  const savedSiteIds = new Set(saved.map(({ entry }) => entry.siteId));
+  for (const site of [...siteMap.values()].filter((candidate) => savedSiteIds.has(candidate.id))) {
     const token = process.env[site.tokenEnvKey];
-    if (!token) continue;
+    if (!token) continue; // Per-resident warnings above already expose this.
     try {
       const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
       await syncGroupsForSite(client, site.id);
-    } catch {
-      // Non-fatal — groups sync after credentials
+    } catch (err) {
+      warnings.push(`${site.name}: group enrichment failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  res.json({ imported, skipped, errors });
+  res.json({ imported, linked, updated, needsReview, skipped, errors, warnings });
 });
 
 // ─── POST /import/pull-from-unifi ─────────────────────────────────────────────
@@ -505,8 +586,13 @@ router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
       if (!acc.unifiUserId) continue;
       try {
         const fullUser = await client.getUser(acc.unifiUserId);
-        await syncUserData(acc.residentId, fullUser, client);
-        synced++;
+        const policyWarnings = await syncUserData(acc.residentId, fullUser, client);
+        if (policyWarnings.length > 0) {
+          failed++;
+          errors.push(...policyWarnings.map((warning) => `Resident #${acc.residentId}: ${warning}`));
+        } else {
+          synced++;
+        }
       } catch (err) {
         failed++;
         errors.push(`Resident #${acc.residentId}: ${err instanceof Error ? err.message : String(err)}`);

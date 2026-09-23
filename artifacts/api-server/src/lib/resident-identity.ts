@@ -31,6 +31,26 @@ type DbExecutor = {
   execute: typeof db.execute;
 };
 
+export async function acquireResidentIdentityLocks(
+  tx: Pick<DbExecutor, "execute">,
+  candidates: Pick<ResidentIdentityCandidate, "address" | "email">[],
+): Promise<void> {
+  const lockKeys = [...new Set(candidates.flatMap((candidate) => {
+    const address = normalizeResidentAddress(candidate.address);
+    const email = candidate.email?.trim().toLocaleLowerCase() ?? "";
+    return [address && `address:${address}`, email && `email:${email}`].filter(Boolean) as string[];
+  }))].sort();
+  if (lockKeys.length > 0) {
+    // Lock in deterministic order with one round trip; large controller
+    // inventories can otherwise require tens of thousands of SQL calls.
+    await tx.execute(sql`
+      SELECT pg_advisory_xact_lock(hashtextextended(lock_key, 0))
+      FROM unnest(${lockKeys}::text[]) AS lock_key
+      ORDER BY lock_key
+    `);
+  }
+}
+
 function normalizeIdentityText(value: string | null | undefined): string {
   return (value ?? "")
     .normalize("NFKD")
@@ -73,13 +93,7 @@ export async function assertResidentIdentityAvailable(
       .filter(Boolean),
   )].sort();
 
-  const identityLockKeys = [
-    ...normalizedAddresses.map((address) => `address:${address}`),
-    ...normalizedEmails.map((email) => `email:${email}`),
-  ].sort();
-  for (const lockKey of identityLockKeys) {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
-  }
+  await acquireResidentIdentityLocks(tx, candidates);
 
   for (const normalizedEmail of normalizedEmails) {
     const emailConflictCondition = options.excludeResidentId === undefined

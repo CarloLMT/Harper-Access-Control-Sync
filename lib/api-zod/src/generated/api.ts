@@ -468,16 +468,24 @@ export const UploadTenantLeaseDocumentResponse = zod.object({
 });
 
 /**
- * @summary Download full resident information for a list of IDs (staff only)
+ * @summary Download filtered resident information (staff only)
  */
 
-export const exportResidentDataBodyResidentIdsMax = 10000;
+export const exportResidentDataBodyResidentIdsMax = 50000;
 
 export const ExportResidentDataBody = zod.object({
   residentIds: zod
     .array(zod.number().min(1))
     .min(1)
-    .max(exportResidentDataBodyResidentIdsMax),
+    .max(exportResidentDataBodyResidentIdsMax)
+    .optional(),
+  siteSlug: zod
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Restrict export to residents with a nonempty UniFi user ID at this active site. Intersects residentIds when both are provided.",
+    ),
 });
 
 /**
@@ -541,6 +549,12 @@ export const ListResidentsQueryParams = zod.object({
     .describe(
       "Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').",
     ),
+  linkedSite: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Filter to residents with a nonempty UniFi user ID at the active site slug, regardless of stored sync status.",
+    ),
   syncedSiteExclusive: zod
     .enum(["true"])
     .optional()
@@ -594,6 +608,22 @@ export const ListResidentsResponseItem = zod.object({
     .optional()
     .describe(
       "Names of UniFi sites where this resident currently has a sync error.",
+    ),
+  siteAccounts: zod
+    .array(
+      zod.object({
+        siteId: zod.number(),
+        siteSlug: zod.string(),
+        siteName: zod.string(),
+        unifiUserId: zod.string().nullable(),
+        syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+        syncError: zod.string().nullable(),
+        syncedAt: zod.coerce.date().nullable(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Stored account state for every active site. This is not a live controller verification.",
     ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
@@ -748,6 +778,22 @@ export const GetResidentResponse = zod
       .describe(
         "Names of UniFi sites where this resident currently has a sync error.",
       ),
+    siteAccounts: zod
+      .array(
+        zod.object({
+          siteId: zod.number(),
+          siteSlug: zod.string(),
+          siteName: zod.string(),
+          unifiUserId: zod.string().nullable(),
+          syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+          syncError: zod.string().nullable(),
+          syncedAt: zod.coerce.date().nullable(),
+        }),
+      )
+      .optional()
+      .describe(
+        "Stored account state for every active site. This is not a live controller verification.",
+      ),
     archivedAt: zod.coerce.date().nullish(),
     residentType: zod
       .union([zod.literal("tenant"), zod.literal(null)])
@@ -900,6 +946,22 @@ export const UpdateResidentResponse = zod.object({
     .describe(
       "Names of UniFi sites where this resident currently has a sync error.",
     ),
+  siteAccounts: zod
+    .array(
+      zod.object({
+        siteId: zod.number(),
+        siteSlug: zod.string(),
+        siteName: zod.string(),
+        unifiUserId: zod.string().nullable(),
+        syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+        syncError: zod.string().nullable(),
+        syncedAt: zod.coerce.date().nullable(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Stored account state for every active site. This is not a live controller verification.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -987,6 +1049,22 @@ export const ArchiveResidentResponse = zod.object({
     .describe(
       "Names of UniFi sites where this resident currently has a sync error.",
     ),
+  siteAccounts: zod
+    .array(
+      zod.object({
+        siteId: zod.number(),
+        siteSlug: zod.string(),
+        siteName: zod.string(),
+        unifiUserId: zod.string().nullable(),
+        syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+        syncError: zod.string().nullable(),
+        syncedAt: zod.coerce.date().nullable(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Stored account state for every active site. This is not a live controller verification.",
+    ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
     .union([zod.literal("tenant"), zod.literal(null)])
@@ -1051,6 +1129,22 @@ export const UnarchiveResidentResponse = zod.object({
     .optional()
     .describe(
       "Names of UniFi sites where this resident currently has a sync error.",
+    ),
+  siteAccounts: zod
+    .array(
+      zod.object({
+        siteId: zod.number(),
+        siteSlug: zod.string(),
+        siteName: zod.string(),
+        unifiUserId: zod.string().nullable(),
+        syncStatus: zod.enum(["not_synced", "pending", "synced", "error"]),
+        syncError: zod.string().nullable(),
+        syncedAt: zod.coerce.date().nullable(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Stored account state for every active site. This is not a live controller verification.",
     ),
   archivedAt: zod.coerce.date().nullish(),
   residentType: zod
@@ -2133,6 +2227,25 @@ export const GetImportPreviewResponseItem = zod.object({
         .describe("Number of license plates registered in UniFi"),
       alreadyImported: zod.boolean(),
       existingResidentId: zod.number().nullish(),
+      matchStatus: zod
+        .enum(["linked", "match", "new", "review"])
+        .optional()
+        .describe(
+          "Current local identity assessment; revalidated during import. New means a candidate, not a guaranteed unique person.",
+        ),
+      matchReason: zod.string().optional(),
+      matchedResidentId: zod.number().nullish(),
+      matchCandidates: zod
+        .array(
+          zod.object({
+            id: zod.number(),
+            name: zod.string(),
+            address: zod.string(),
+            email: zod.string(),
+            archived: zod.boolean(),
+          }),
+        )
+        .optional(),
     }),
   ),
   error: zod.string().nullish(),
@@ -2145,8 +2258,9 @@ export const GetImportPreviewResponseItem = zod.object({
 export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);
 
 /**
- * @summary Import selected UniFi users as residents
+ * @summary Link selected UniFi accounts to matching residents or create genuinely new profiles
  */
+
 export const ImportResidentsBody = zod.object({
   residents: zod.array(
     zod.object({
@@ -2157,12 +2271,41 @@ export const ImportResidentsBody = zod.object({
       email: zod.string().optional(),
       unitNumber: zod.string(),
       address: zod.string(),
+      existingResidentId: zod
+        .number()
+        .min(1)
+        .optional()
+        .describe(
+          "Staff-confirmed existing resident from the review candidates. The server revalidates the match and account ownership.",
+        ),
     }),
   ),
 });
 
 export const ImportResidentsResponse = zod.object({
-  imported: zod.number(),
+  imported: zod
+    .number()
+    .describe(
+      "Number of new resident profiles created, not controller accounts processed.",
+    ),
+  linked: zod
+    .number()
+    .describe("Controller accounts newly linked to existing residents."),
+  updated: zod
+    .number()
+    .describe(
+      "Previously linked accounts refreshed without creating a resident.",
+    ),
+  needsReview: zod
+    .number()
+    .describe(
+      "Accounts left unchanged because identity or site ownership needs staff review.",
+    ),
+  warnings: zod
+    .array(zod.string())
+    .describe(
+      "Profile\/link saved but some controller enrichment could not be completed.",
+    ),
   skipped: zod.number(),
   errors: zod.array(zod.string()),
 });

@@ -24,9 +24,11 @@ import {
   DeleteResidentParams,
   SyncResidentParams,
   BulkDeleteResidentsBody,
+  ExportResidentDataBody,
   ArchiveResidentParams,
   UnarchiveResidentParams,
 } from "@workspace/api-zod";
+import { csvCell, storedSiteAction } from "../lib/resident-export";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logActivity } from "../lib/activity";
 import {
@@ -49,7 +51,7 @@ router.get("/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, residentGroup, policyIds, syncedSite, syncedSiteExclusive, syncBatch } = parsed.data;
+  const { search, role, syncStatus, hasFilter, archived, selfRegistered, residentType, residentGroup, policyIds, syncedSite, linkedSite, syncBatch } = parsed.data;
 
   const syncedSiteCount = sql<number>`(
     select count(*)::int from resident_unifi_accounts
@@ -229,6 +231,16 @@ router.get("/residents", async (req, res): Promise<void> => {
       );
     }
   }
+  if (linkedSite?.trim()) {
+    conditions.push(sql`exists (
+      select 1 from resident_unifi_accounts rua_linked
+      inner join unifi_sites us_linked on us_linked.id = rua_linked.site_id
+      where rua_linked.resident_id = ${residentsTable.id}
+        and us_linked.slug = ${linkedSite.trim()}
+        and us_linked.is_active = true
+        and nullif(btrim(rua_linked.unifi_user_id), '') is not null
+    )`);
+  }
   if (syncBatch === "unassigned") {
     conditions.push(sql`not exists (
       select 1 from sync_batch_members sbm
@@ -247,7 +259,34 @@ router.get("/residents", async (req, res): Promise<void> => {
   }
 
   const residents = await query.orderBy(residentsTable.lastName);
-  res.json(residents);
+  const activeSites = await db
+    .select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug, name: unifiSitesTable.name })
+    .from(unifiSitesTable)
+    .where(eq(unifiSitesTable.isActive, true))
+    .orderBy(unifiSitesTable.name, unifiSitesTable.id);
+  const residentIds = residents.map((resident) => resident.id);
+  const siteAccountRows = residentIds.length
+    ? await db.select().from(residentUnifiAccountsTable)
+        .where(inArray(residentUnifiAccountsTable.residentId, residentIds))
+    : [];
+  const siteAccountByKey = new Map(
+    siteAccountRows.map((account) => [`${account.residentId}:${account.siteId}`, account]),
+  );
+  res.json(residents.map((resident) => ({
+    ...resident,
+    siteAccounts: activeSites.map((site) => {
+      const account = siteAccountByKey.get(`${resident.id}:${site.id}`);
+      return {
+        siteId: site.id,
+        siteSlug: site.slug,
+        siteName: site.name,
+        unifiUserId: account?.unifiUserId ?? null,
+        syncStatus: account?.syncStatus ?? "not_synced",
+        syncError: account?.syncError ?? null,
+        syncedAt: account?.syncedAt ?? null,
+      };
+    }),
+  })));
 });
 
 router.post("/residents", async (req, res): Promise<void> => {
@@ -380,30 +419,51 @@ router.post("/residents/bulk-delete", async (req, res): Promise<void> => {
 // Must be declared BEFORE /:id to prevent Express matching "export" as an ID.
 router.route("/residents/export").get(exportResidents).post(exportResidents);
 async function exportResidents(req: import("express").Request, res: import("express").Response): Promise<void> {
-  const esc = (v: string | null | undefined) => {
-    let text = v ?? "";
-    if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
-    return `"${text.replace(/"/g, '""')}"`;
-  };
-  const selectedIds: number[] | undefined = req.method === "POST" ? req.body?.residentIds : undefined;
-  if (req.method === "POST" && (
-    !Array.isArray(selectedIds) || selectedIds.length === 0 || selectedIds.length > 10000
-    || selectedIds.some(id => !Number.isSafeInteger(id) || id <= 0)
-    || new Set(selectedIds).size !== selectedIds.length
-  )) {
-    res.status(400).json({ error: "Provide a nonempty list of unique resident IDs (maximum 10000)." });
-    return;
+  let selectedIds: number[] | undefined;
+  let siteSlug: string | undefined;
+  if (req.method === "POST") {
+    const parsed = ExportResidentDataBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    selectedIds = parsed.data.residentIds;
+    siteSlug = parsed.data.siteSlug?.trim();
+    if (
+      (!selectedIds?.length && !siteSlug)
+      || (selectedIds && (
+        selectedIds.some((id) => !Number.isSafeInteger(id) || id <= 0)
+        || new Set(selectedIds).size !== selectedIds.length
+      ))
+    ) {
+      res.status(400).json({
+        error: "Provide a nonempty active site slug and/or a list of unique positive resident IDs (maximum 50000).",
+      });
+      return;
+    }
   }
   res.setHeader("Cache-Control", "no-store");
 
   // 1. All residents (no pagination)
+  const exportConditions = [];
+  if (selectedIds) exportConditions.push(inArray(residentsTable.id, selectedIds));
+  if (siteSlug) {
+    exportConditions.push(sql`exists (
+      select 1 from resident_unifi_accounts rua_export
+      inner join unifi_sites us_export on us_export.id = rua_export.site_id
+      where rua_export.resident_id = ${residentsTable.id}
+        and us_export.slug = ${siteSlug}
+        and us_export.is_active = true
+        and nullif(btrim(rua_export.unifi_user_id), '') is not null
+    )`);
+  }
   const residents = await db
     .select()
     .from(residentsTable)
-    .where(selectedIds ? inArray(residentsTable.id, selectedIds) : undefined)
+    .where(exportConditions.length ? and(...exportConditions) : undefined)
     .orderBy(residentsTable.lastName, residentsTable.firstName);
 
-  if (selectedIds && residents.length !== selectedIds.length) {
+  if (selectedIds && !siteSlug && residents.length !== selectedIds.length) {
     res.status(409).json({ error: "Some residents no longer exist. Refresh the list before exporting." });
     return;
   }
@@ -460,13 +520,19 @@ async function exportResidents(req: import("express").Request, res: import("expr
     "email", "phone", "role", "resident_type", "notes",
     "sec_first_name", "sec_last_name", "sec_email", "sec_phone", "sec_address",
     "sync_status", "synced_at", "lease_expires_at", "source", "self_registered", "created_at",
-    "pins", "nfc_tokens", "mobile_app",
+    "pins (may contain imported hashes; not guaranteed usable)", "nfc_tokens", "mobile_app",
     "vehicles",
     "access_policies",
     "license_plates", "ez_tags", "toll_tag_numbers", "vehicle_nfc_cards",
     "unifi_linked_sites",
-    ...sites.map(site => esc(`unifi_site_access_status: ${site.name}`)),
-  ].join(",");
+    ...sites.flatMap(site => [
+      `unifi_user_id: ${site.name}`,
+      `stored_sync_status: ${site.name}`,
+      `stored_sync_error: ${site.name}`,
+      `stored_last_synced: ${site.name}`,
+      `action_hint: ${site.name}`,
+    ]),
+  ].map(csvCell).join(",");
 
   const rows = residents.map((r) => {
     const resCreds = credsByResident.get(r.id) ?? [];
@@ -483,38 +549,47 @@ async function exportResidents(req: import("express").Request, res: import("expr
 
     return [
       r.id,
-      esc(r.firstName),
-      esc(r.lastName),
-      esc(r.unitNumber),
-      esc(r.address),
-      esc(r.email),
-      esc(r.phone),
+      csvCell(r.firstName),
+      csvCell(r.lastName),
+      csvCell(r.unitNumber),
+      csvCell(r.address),
+      csvCell(r.email),
+      csvCell(r.phone),
       r.role,
-      esc(r.residentType),
-      esc(r.notes),
-      esc(r.secFirstName),
-      esc(r.secLastName),
-      esc(r.secEmail),
-      esc(r.secPhone),
-      esc(r.secAddress),
+      csvCell(r.residentType),
+      csvCell(r.notes),
+      csvCell(r.secFirstName),
+      csvCell(r.secLastName),
+      csvCell(r.secEmail),
+      csvCell(r.secPhone),
+      csvCell(r.secAddress),
       r.syncStatus,
       r.syncedAt?.toISOString() ?? "",
       r.leaseExpiresAt?.toISOString() ?? "",
       r.source,
       r.selfRegistered ? "yes" : "no",
       r.createdAt.toISOString(),
-      esc(pins),
-      esc(nfcTokens),
-      esc(mobile),
-      esc(resVehicles),
-      esc(policies),
-      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.licensePlate).join("; ")),
-      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.rfidTag).filter(Boolean).join("; ")),
-      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.tollTagNumber).filter(Boolean).join("; ")),
-      esc((vehiclesByResident.get(r.id) ?? []).map(v => v.nfcCard).filter(Boolean).join("; ")),
-      esc(sites.filter(site => accountsByResident.get(r.id)?.get(site.id)?.unifiUserId)
+      csvCell(pins),
+      csvCell(nfcTokens),
+      csvCell(mobile),
+      csvCell(resVehicles),
+      csvCell(policies),
+      csvCell((vehiclesByResident.get(r.id) ?? []).map(v => v.licensePlate).join("; ")),
+      csvCell((vehiclesByResident.get(r.id) ?? []).map(v => v.rfidTag).filter(Boolean).join("; ")),
+      csvCell((vehiclesByResident.get(r.id) ?? []).map(v => v.tollTagNumber).filter(Boolean).join("; ")),
+      csvCell((vehiclesByResident.get(r.id) ?? []).map(v => v.nfcCard).filter(Boolean).join("; ")),
+      csvCell(sites.filter(site => accountsByResident.get(r.id)?.get(site.id)?.unifiUserId)
         .map(site => site.name).join("; ")),
-      ...sites.map(site => esc(accountsByResident.get(r.id)?.get(site.id)?.syncStatus ?? "not_synced")),
+      ...sites.flatMap(site => {
+        const account = accountsByResident.get(r.id)?.get(site.id);
+        return [
+          csvCell(account?.unifiUserId),
+          csvCell(account?.syncStatus ?? "not_synced"),
+          csvCell(account?.syncError),
+          csvCell(account?.syncedAt),
+          csvCell(storedSiteAction(account)),
+        ];
+      }),
     ].join(",");
   });
 
@@ -539,22 +614,38 @@ router.get("/residents/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const vehicles = await db
-    .select()
-    .from(vehiclesTable)
-    .where(eq(vehiclesTable.residentId, params.data.id));
-  const credentials = await db
-    .select()
-    .from(credentialsTable)
-    .where(eq(credentialsTable.residentId, params.data.id));
-  const policyRows = await db
-    .select({ rap: residentAccessPoliciesTable, policy: accessPoliciesTable })
-    .from(residentAccessPoliciesTable)
-    .innerJoin(
-      accessPoliciesTable,
-      eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id),
-    )
-    .where(eq(residentAccessPoliciesTable.residentId, params.data.id));
+  const [vehicles, credentials, policyRows, siteRows] = await Promise.all([
+    db.select().from(vehiclesTable).where(eq(vehiclesTable.residentId, params.data.id)),
+    db.select().from(credentialsTable).where(eq(credentialsTable.residentId, params.data.id)),
+    db
+      .select({ rap: residentAccessPoliciesTable, policy: accessPoliciesTable })
+      .from(residentAccessPoliciesTable)
+      .innerJoin(
+        accessPoliciesTable,
+        eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id),
+      )
+      .where(eq(residentAccessPoliciesTable.residentId, params.data.id)),
+    db
+      .select({
+        siteId: unifiSitesTable.id,
+        siteSlug: unifiSitesTable.slug,
+        siteName: unifiSitesTable.name,
+        unifiUserId: residentUnifiAccountsTable.unifiUserId,
+        syncStatus: residentUnifiAccountsTable.syncStatus,
+        syncError: residentUnifiAccountsTable.syncError,
+        syncedAt: residentUnifiAccountsTable.syncedAt,
+      })
+      .from(unifiSitesTable)
+      .leftJoin(
+        residentUnifiAccountsTable,
+        and(
+          eq(residentUnifiAccountsTable.siteId, unifiSitesTable.id),
+          eq(residentUnifiAccountsTable.residentId, params.data.id),
+        ),
+      )
+      .where(eq(unifiSitesTable.isActive, true))
+      .orderBy(unifiSitesTable.name, unifiSitesTable.id),
+  ]);
 
   const accessPolicies = policyRows.map((row) => ({
     id: row.rap.id,
@@ -564,7 +655,14 @@ router.get("/residents/:id", async (req, res): Promise<void> => {
     assignedAt: row.rap.assignedAt,
   }));
 
-  res.json({ ...resident, vehicles, credentials, accessPolicies });
+  const siteAccounts = siteRows.map((site) => ({
+    ...site,
+    syncStatus: site.syncStatus ?? "not_synced",
+    syncError: site.syncError ?? null,
+    syncedAt: site.syncedAt ?? null,
+  }));
+
+  res.json({ ...resident, vehicles, credentials, accessPolicies, siteAccounts });
 });
 
 router.patch("/residents/:id", async (req, res): Promise<void> => {

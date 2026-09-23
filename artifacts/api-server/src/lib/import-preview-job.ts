@@ -1,4 +1,11 @@
 import { runBackgroundOperation } from "./dev-maintenance";
+import {
+  normalizedImportEmail,
+  normalizedImportName,
+  resolveUnifiImport,
+  type ImportAccountRecord,
+  type ImportResidentRecord,
+} from "./unifi-import-resolution";
 
 export interface ImportPreviewSiteState<TUser> {
   siteId: number;
@@ -31,7 +38,6 @@ export interface LinkableImportPreviewUser {
 export function applyImportPreviewLinks<TUser extends LinkableImportPreviewUser>(
   states: ImportPreviewSiteState<TUser>[],
   residentsBySiteUser: Map<number, Map<string, number>>,
-  legacyLinked: Set<string>,
 ): ImportPreviewSiteState<TUser>[] {
   return states.map((state) => {
     const siteResidents = residentsBySiteUser.get(state.siteId);
@@ -41,12 +47,85 @@ export function applyImportPreviewLinks<TUser extends LinkableImportPreviewUser>
         const residentId = siteResidents?.get(user.unifiUserId) ?? null;
         return {
           ...user,
-          alreadyImported: residentId !== null || legacyLinked.has(user.unifiUserId),
+          alreadyImported: residentId !== null,
           existingResidentId: residentId,
         };
       }),
     };
   });
+}
+
+export function applyImportPreviewMetadata<TUser extends LinkableImportPreviewUser & {
+  firstName: string;
+  lastName: string;
+  email?: string;
+}>(
+  states: ImportPreviewSiteState<TUser>[],
+  residents: ImportResidentRecord[],
+  accounts: ImportAccountRecord[],
+): ImportPreviewSiteState<TUser & {
+  matchStatus: "linked" | "match" | "new" | "review";
+  matchReason: string;
+  matchedResidentId: number | null;
+  matchCandidates: { id: number; name: string; address: string; email: string; archived: boolean }[];
+}>[] {
+  const residentsById = new Map(residents.map((resident) => [resident.id, resident]));
+  const residentsByEmail = new Map<string, ImportResidentRecord[]>();
+  const residentsByName = new Map<string, ImportResidentRecord[]>();
+  for (const resident of residents) {
+    const email = normalizedImportEmail(resident.email);
+    const name = normalizedImportName(resident);
+    if (email) residentsByEmail.set(email, [...(residentsByEmail.get(email) ?? []), resident]);
+    if (name) residentsByName.set(name, [...(residentsByName.get(name) ?? []), resident]);
+  }
+  const accountsBySource = new Map<string, ImportAccountRecord[]>();
+  const accountsByResidentSite = new Map<string, ImportAccountRecord[]>();
+  for (const account of accounts) {
+    if (account.unifiUserId) {
+      const sourceKey = `${account.siteId}\0${account.unifiUserId}`;
+      accountsBySource.set(sourceKey, [...(accountsBySource.get(sourceKey) ?? []), account]);
+    }
+    const ownerKey = `${account.residentId}\0${account.siteId}`;
+    accountsByResidentSite.set(ownerKey, [...(accountsByResidentSite.get(ownerKey) ?? []), account]);
+  }
+  return states.map((state) => ({
+    ...state,
+    users: state.users.map((user) => {
+      const sourceAccounts = accountsBySource.get(`${state.siteId}\0${user.unifiUserId}`) ?? [];
+      const candidateResidents = [...new Map([
+        ...(residentsByEmail.get(normalizedImportEmail(user.email)) ?? []),
+        ...(residentsByName.get(normalizedImportName(user)) ?? []),
+        ...sourceAccounts.map((account) => residentsById.get(account.residentId)).filter(Boolean) as ImportResidentRecord[],
+      ].map((resident) => [resident.id, resident])).values()];
+      const relevantAccounts = [...new Map([
+        ...sourceAccounts,
+        ...candidateResidents.flatMap((resident) =>
+          accountsByResidentSite.get(`${resident.id}\0${state.siteId}`) ?? []),
+      ].map((account) => [`${account.residentId}\0${account.siteId}\0${account.unifiUserId}`, account])).values()];
+      const resolution = resolveUnifiImport({
+        siteId: state.siteId,
+        unifiUserId: user.unifiUserId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+      }, candidateResidents, relevantAccounts);
+      return {
+        ...user,
+        alreadyImported: resolution.status === "linked",
+        existingResidentId: resolution.status === "linked" ? resolution.residentId : null,
+        matchStatus: resolution.status,
+        matchReason: resolution.reason,
+        matchedResidentId: resolution.status === "match" || resolution.status === "linked" ? resolution.residentId : null,
+        matchCandidates: resolution.candidates.map((resident) => ({
+          id: resident.id,
+          name: `${resident.firstName} ${resident.lastName}`.trim(),
+          address: resident.unitNumber || resident.address || "",
+          email: resident.email || "",
+          archived: Boolean(resident.archivedAt),
+        })),
+      };
+    }),
+  }));
 }
 
 type Scanner<TSite extends ImportPreviewSite, TUser> = (

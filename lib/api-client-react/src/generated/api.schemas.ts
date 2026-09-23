@@ -32,9 +32,14 @@ export interface EastGateCatchUp {
 export interface ResidentExportSelection {
   /**
    * @minItems 1
-   * @maxItems 10000
+   * @maxItems 50000
    */
-  residentIds: number[];
+  residentIds?: number[];
+  /**
+   * Restrict export to residents with a nonempty UniFi user ID at this active site. Intersects residentIds when both are provided.
+   * @minLength 1
+   */
+  siteSlug?: string;
 }
 
 export interface HealthStatus {
@@ -244,6 +249,29 @@ export const ResidentResidentType = {
   tenant: "tenant",
 } as const;
 
+export type ResidentSiteAccountSummarySyncStatus =
+  (typeof ResidentSiteAccountSummarySyncStatus)[keyof typeof ResidentSiteAccountSummarySyncStatus];
+
+export const ResidentSiteAccountSummarySyncStatus = {
+  not_synced: "not_synced",
+  pending: "pending",
+  synced: "synced",
+  error: "error",
+} as const;
+
+export interface ResidentSiteAccountSummary {
+  siteId: number;
+  siteSlug: string;
+  siteName: string;
+  /** @nullable */
+  unifiUserId: string | null;
+  syncStatus: ResidentSiteAccountSummarySyncStatus;
+  /** @nullable */
+  syncError: string | null;
+  /** @nullable */
+  syncedAt: string | null;
+}
+
 export interface Resident {
   id: number;
   firstName: string;
@@ -284,6 +312,8 @@ export interface Resident {
   syncedSiteNames: string[];
   /** Names of UniFi sites where this resident currently has a sync error. */
   erroredSiteNames?: string[];
+  /** Stored account state for every active site. This is not a live controller verification. */
+  siteAccounts?: ResidentSiteAccountSummary[];
   /** @nullable */
   archivedAt?: string | null;
   /**
@@ -592,6 +622,27 @@ export interface ResidentGroupBody {
   groupId: number;
 }
 
+/**
+ * Current local identity assessment; revalidated during import. New means a candidate, not a guaranteed unique person.
+ */
+export type UnifiImportCandidateMatchStatus =
+  (typeof UnifiImportCandidateMatchStatus)[keyof typeof UnifiImportCandidateMatchStatus];
+
+export const UnifiImportCandidateMatchStatus = {
+  linked: "linked",
+  match: "match",
+  new: "new",
+  review: "review",
+} as const;
+
+export interface ImportResidentMatch {
+  id: number;
+  name: string;
+  address: string;
+  email: string;
+  archived: boolean;
+}
+
 export interface UnifiImportCandidate {
   unifiUserId: string;
   firstName: string;
@@ -606,6 +657,12 @@ export interface UnifiImportCandidate {
   alreadyImported: boolean;
   /** @nullable */
   existingResidentId?: number | null;
+  /** Current local identity assessment; revalidated during import. New means a candidate, not a guaranteed unique person. */
+  matchStatus?: UnifiImportCandidateMatchStatus;
+  matchReason?: string;
+  /** @nullable */
+  matchedResidentId?: number | null;
+  matchCandidates?: ImportResidentMatch[];
 }
 
 export interface UnifiImportSitePreview {
@@ -630,9 +687,14 @@ export interface ImportResidentEntry {
   email?: string;
   unitNumber: string;
   address: string;
+  /**
+   * Staff-confirmed existing resident from the review candidates. The server revalidates the match and account ownership.
+   * @minimum 1
+   */
+  existingResidentId?: number;
 }
 
-export interface ImportResidentsBody {
+export interface ImportResidentBatch {
   residents: ImportResidentEntry[];
 }
 
@@ -643,7 +705,16 @@ export interface PullFromUnifiResult {
 }
 
 export interface ImportResidentsResult {
+  /** Number of new resident profiles created, not controller accounts processed. */
   imported: number;
+  /** Controller accounts newly linked to existing residents. */
+  linked: number;
+  /** Previously linked accounts refreshed without creating a resident. */
+  updated: number;
+  /** Accounts left unchanged because identity or site ownership needs staff review. */
+  needsReview: number;
+  /** Profile/link saved but some controller enrichment could not be completed. */
+  warnings: string[];
   skipped: number;
   errors: string[];
 }
@@ -1566,6 +1637,10 @@ export type ListResidentsParams = {
    * Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr').
    */
   syncedSite?: string;
+  /**
+   * Filter to residents with a nonempty UniFi user ID at the active site slug, regardless of stored sync status.
+   */
+  linkedSite?: string;
   /**
    * When 'true' (and syncedSite is set), only return residents whose sole synced site is the given slug.
    */

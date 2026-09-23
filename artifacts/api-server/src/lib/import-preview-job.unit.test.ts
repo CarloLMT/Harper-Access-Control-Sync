@@ -155,7 +155,6 @@ test("cached controller users receive current local import linkage", () => {
   const refreshed = applyImportPreviewLinks(
     cached,
     new Map([[1, new Map([["user-1", 42]])]]),
-    new Set(),
   );
   assert.equal(refreshed[0].users[0].alreadyImported, true);
   assert.equal(refreshed[0].users[0].existingResidentId, 42);

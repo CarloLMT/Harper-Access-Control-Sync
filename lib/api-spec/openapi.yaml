@@ -491,10 +491,20 @@ paths:
 
   # ─── Residents ───────────────────────────────────────────────────────────────
   /residents/export:
+    get:
+      operationId: exportAllResidentData
+      tags: [residents]
+      summary: Download full resident information (staff only)
+      responses:
+        "200":
+          description: CSV with resident, credential, vehicle, and stored per-site sync details
+          content:
+            text/csv:
+              schema: { type: string }
     post:
       operationId: exportResidentData
       tags: [residents]
-      summary: Download full resident information for a list of IDs (staff only)
+      summary: Download filtered resident information (staff only)
       requestBody:
         required: true
         content:
@@ -503,7 +513,7 @@ paths:
               $ref: "#/components/schemas/ResidentExportSelection"
       responses:
         "200":
-          description: CSV with resident details, PINs, vehicles and credentials
+          description: CSV with resident, credential, vehicle, and stored per-site sync details
           content:
             text/csv:
               schema: { type: string }
@@ -572,6 +582,11 @@ paths:
           schema:
             type: string
           description: "Filter to residents who have a synced account at this site slug (e.g. 'palmetto-nvr')."
+        - name: linkedSite
+          in: query
+          schema:
+            type: string
+          description: "Filter to residents with a nonempty UniFi user ID at the active site slug, regardless of stored sync status."
         - name: syncedSiteExclusive
           in: query
           schema:
@@ -1944,13 +1959,13 @@ paths:
     post:
       operationId: importResidents
       tags: [import]
-      summary: Import selected UniFi users as residents
+      summary: Link selected UniFi accounts to matching residents or create genuinely new profiles
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ImportResidentsBody"
+              $ref: "#/components/schemas/ImportResidentBatch"
       responses:
         "200":
           description: Import result
@@ -2678,14 +2693,17 @@ components:
             $ref: "#/components/schemas/EastGateCatchUpResident"
     ResidentExportSelection:
       type: object
-      required: [residentIds]
       properties:
         residentIds:
           type: array
           minItems: 1
-          maxItems: 10000
+          maxItems: 50000
           uniqueItems: true
           items: { type: integer, minimum: 1 }
+        siteSlug:
+          type: string
+          minLength: 1
+          description: Restrict export to residents with a nonempty UniFi user ID at this active site. Intersects residentIds when both are provided.
     EastGateCatchUpResident:
       type: object
       required: [id, firstName, lastName, address, eastStatus, eastError, batchId, eligible, blockedReason]
@@ -3001,6 +3019,11 @@ components:
           items:
             type: string
           description: Names of UniFi sites where this resident currently has a sync error.
+        siteAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResidentSiteAccountSummary"
+          description: Stored account state for every active site. This is not a live controller verification.
         archivedAt:
           type: ["string", "null"]
           format: date-time
@@ -3035,6 +3058,27 @@ components:
         - syncedSiteNames
         - createdAt
         - updatedAt
+
+    ResidentSiteAccountSummary:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteSlug:
+          type: string
+        siteName:
+          type: string
+        unifiUserId:
+          type: ["string", "null"]
+        syncStatus:
+          type: string
+          enum: [not_synced, pending, synced, error]
+        syncError:
+          type: ["string", "null"]
+        syncedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [siteId, siteSlug, siteName, unifiUserId, syncStatus, syncError, syncedAt]
 
     ResidentDetail:
       allOf:
@@ -3441,6 +3485,18 @@ components:
           type: boolean
         existingResidentId:
           type: ["integer", "null"]
+        matchStatus:
+          type: string
+          enum: [linked, match, new, review]
+          description: Current local identity assessment; revalidated during import. New means a candidate, not a guaranteed unique person.
+        matchReason:
+          type: string
+        matchedResidentId:
+          type: ["integer", "null"]
+        matchCandidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportResidentMatch"
       required:
         - unifiUserId
         - firstName
@@ -3449,6 +3505,21 @@ components:
         - groups
         - credentialCount
         - licensePlateCount
+
+    ImportResidentMatch:
+      type: object
+      required: [id, name, address, email, archived]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+        archived:
+          type: boolean
 
     UnifiImportSitePreview:
       type: object
@@ -3499,6 +3570,10 @@ components:
           type: string
         address:
           type: string
+        existingResidentId:
+          type: integer
+          minimum: 1
+          description: Staff-confirmed existing resident from the review candidates. The server revalidates the match and account ownership.
       required:
         - siteId
         - unifiUserId
@@ -3507,7 +3582,7 @@ components:
         - unitNumber
         - address
 
-    ImportResidentsBody:
+    ImportResidentBatch:
       type: object
       properties:
         residents:
@@ -3538,6 +3613,21 @@ components:
       properties:
         imported:
           type: integer
+          description: Number of new resident profiles created, not controller accounts processed.
+        linked:
+          type: integer
+          description: Controller accounts newly linked to existing residents.
+        updated:
+          type: integer
+          description: Previously linked accounts refreshed without creating a resident.
+        needsReview:
+          type: integer
+          description: Accounts left unchanged because identity or site ownership needs staff review.
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Profile/link saved but some controller enrichment could not be completed.
         skipped:
           type: integer
         errors:
@@ -3546,6 +3636,10 @@ components:
             type: string
       required:
         - imported
+        - linked
+        - updated
+        - needsReview
+        - warnings
         - skipped
         - errors
 

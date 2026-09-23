@@ -53,6 +53,16 @@ import { ResidentSheet } from "@/components/resident-sheet";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+type SiteAccount = {
+  siteId: number;
+  siteSlug: string;
+  siteName: string;
+  unifiUserId: string | null;
+  syncStatus: "synced" | "pending" | "error" | "not_synced";
+  syncError: string | null;
+  syncedAt: string | null;
+};
+
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
   const [residentGroup, setResidentGroup] = useState<"sync_eligible" | "unverified_tenants" | "new_registrations">(
@@ -65,7 +75,7 @@ export default function Residents() {
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
   const [syncBatchFilter, setSyncBatchFilter] = useState<string>("all");
   const [policyFilters, setPolicyFilters] = useState<Set<number>>(new Set());
-  const [syncedSiteFilter, setSyncedSiteFilter] = useState<Set<string>>(new Set());
+  const [selectedSiteSlug, setSelectedSiteSlug] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [selfRegisteredOnly, setSelfRegisteredOnly] = useState(initialSelfRegistered);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -87,21 +97,35 @@ export default function Residents() {
   const [bulkGroupIds, setBulkGroupIds] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState<string>("25");
   const [currentPage, setCurrentPage] = useState(1);
+  const [showExportConfirm, setShowExportConfirm] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: residents, isLoading } = useListResidents({
+  const residentParams = {
     search: search || undefined,
     role: role !== "all" ? (role as "resident" | "staff" | "vendor" | "guest") : undefined,
-    syncStatus: !showArchived && syncStatus !== "all" ? (syncStatus as "synced" | "pending" | "error" | "not_synced") : undefined,
+    syncStatus: !showArchived && !selectedSiteSlug && syncStatus !== "all" && syncStatus !== "needs_attention"
+      ? (syncStatus as "synced" | "pending" | "error" | "not_synced")
+      : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
-    archived: showArchived ? "true" : undefined,
+    archived: showArchived ? ("true" as const) : undefined,
     selfRegistered: undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
     residentGroup,
     policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
-    syncedSite: syncedSiteFilter.size > 0 ? Array.from(syncedSiteFilter).sort().join(",") : undefined,
     syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
+    linkedSite: !showArchived ? selectedSiteSlug ?? undefined : undefined,
+  };
+  const { data: residentResults, isLoading, isError: residentsError } = useListResidents(residentParams);
+  const residents = residentResults?.filter((resident) => {
+    if (!selectedSiteSlug || syncStatus === "all") return true;
+    const account = (resident as typeof resident & { siteAccounts?: SiteAccount[] }).siteAccounts
+      ?.find((item) => item.siteSlug === selectedSiteSlug);
+    if (!account) return false;
+    return syncStatus === "needs_attention"
+      ? account.syncStatus === "error" || account.syncStatus === "not_synced" || account.syncStatus === "pending"
+      : account.syncStatus === syncStatus;
   });
 
   const { data: syncBatches = [] } = useQuery({
@@ -141,12 +165,12 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, syncedSiteFilter.size]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, selectedSiteSlug]);
 
   // Clear selection when any filter changes (avoids stale selections from a different result set)
   useEffect(() => {
     setCheckedIds(new Set());
-  }, [role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, syncedSiteFilter.size]);
+  }, [role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, selectedSiteSlug]);
 
   // Prune selected IDs that no longer appear in the current result set
   useEffect(() => {
@@ -180,6 +204,16 @@ export default function Residents() {
 
   const { data: siteData } = useGetSyncStatus();
   const activeSites = siteData?.sites ?? [];
+  const selectedSite = selectedSiteSlug
+    ? activeSites.find((site) => site.siteSlug === selectedSiteSlug)
+    : undefined;
+
+  useEffect(() => {
+    if (selectedSiteSlug && siteData && !activeSites.some((site) => site.siteSlug === selectedSiteSlug)) {
+      setSelectedSiteSlug(null);
+      setSyncStatus("all");
+    }
+  }, [activeSites, selectedSiteSlug, siteData]);
 
   // Poll bulk-sync job progress so the bar stays visible after a page reload.
   const { data: jobProgress, isError: progressUnavailable } = useQuery<BulkSyncProgress>({
@@ -376,6 +410,54 @@ export default function Residents() {
     }
   };
 
+  const handleExport = async () => {
+    if (!residents?.length || isLoading || residentsError || isExporting) return;
+    setIsExporting(true);
+    try {
+      const response = await fetch(`${BASE}/api/residents/export`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          residentIds: residents.map((resident) => resident.id),
+          ...(selectedSiteSlug ? { siteSlug: selectedSiteSlug } : {}),
+        }),
+      });
+      if (!response.ok) {
+        const contentType = response.headers.get("content-type") ?? "";
+        const detail = contentType.includes("application/json")
+          ? ((await response.json()) as { error?: string }).error
+          : await response.text();
+        throw new Error(detail || "The resident export could not be created.");
+      }
+
+      const blob = await response.blob();
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const scope = selectedSiteSlug ?? "all-sites";
+      const date = new Date().toISOString().slice(0, 10);
+      link.href = href;
+      link.download = `residents-${scope}-${date}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(href);
+      setShowExportConfirm(false);
+      toast({
+        title: "Resident CSV downloaded",
+        description: `${residents.length} filtered resident${residents.length !== 1 ? "s" : ""} exported.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Export failed",
+        description: error instanceof Error ? error.message : "The resident export could not be created.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const buildSyncUrl = (slugs?: string[]) => {
     const url = new URL("/api/sync/residents", window.location.origin);
     if (slugs && slugs.length > 0) {
@@ -489,6 +571,7 @@ export default function Residents() {
 
   const switchTab = (archived: boolean) => {
     setShowArchived(archived);
+    setSelectedSiteSlug(null);
     setCheckedIds(new Set());
     setSelectedId(null);
     setSearch("");
@@ -504,6 +587,13 @@ export default function Residents() {
     setCheckedIds(new Set());
     setSelectedId(null);
     setSyncBatchFilter("all");
+  };
+
+  const switchSite = (siteSlug: string | null) => {
+    setSelectedSiteSlug(siteSlug);
+    setSyncStatus("all");
+    setCheckedIds(new Set());
+    setSelectedId(null);
   };
 
   const getStatusColor = (status: string) => {
@@ -538,11 +628,13 @@ export default function Residents() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => { window.location.href = "/api/residents/export"; }}
-              title="Download all resident data as CSV"
+              onClick={() => setShowExportConfirm(true)}
+              disabled={isLoading || residentsError || !residents?.length || isExporting}
+              title="Export every resident matching the current filters"
+              data-testid="button-export-filtered-residents"
             >
               <Download className="w-4 h-4 mr-2" />
-              Export CSV
+              {isExporting ? "Exporting…" : "Export CSV"}
             </Button>
             {!showArchived && residentGroup === "sync_eligible" && (
               <Button
@@ -626,6 +718,48 @@ export default function Residents() {
           </button>
         </div>
 
+        {!showArchived && (
+          <div className="space-y-2">
+            <div
+              className="flex gap-1 overflow-x-auto whitespace-nowrap rounded-lg border bg-muted/30 p-1"
+              aria-label="Resident site views"
+            >
+              <button
+                type="button"
+                onClick={() => switchSite(null)}
+                className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                  selectedSiteSlug === null
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+                }`}
+                data-testid="button-site-tab-all"
+              >
+                All sites
+              </button>
+              {activeSites.map((site) => (
+                <button
+                  key={site.siteSlug}
+                  type="button"
+                  onClick={() => switchSite(site.siteSlug)}
+                  className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                    selectedSiteSlug === site.siteSlug
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+                  }`}
+                  data-testid={`button-site-tab-${site.siteSlug}`}
+                >
+                  {site.siteName}
+                </button>
+              ))}
+            </div>
+            <p className="px-1 text-xs text-muted-foreground" data-testid="text-site-tab-explanation">
+              {selectedSite
+                ? `${selectedSite.siteName} shows site-linked residents: people imported from or synced to this site. Import provenance is not available, so a person may appear in multiple site tabs while remaining one resident profile.`
+                : "All sites shows every resident in this operational view. Individual site tabs show residents with a linked UniFi user ID; a person may appear in multiple tabs while remaining one profile."}
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 bg-card p-4 border rounded-lg">
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -660,6 +794,7 @@ export default function Residents() {
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="error">Error</SelectItem>
                 <SelectItem value="not_synced">Not Synced</SelectItem>
+                {selectedSiteSlug && <SelectItem value="needs_attention">Needs attention</SelectItem>}
               </SelectContent>
             </Select>
           )}
@@ -777,28 +912,6 @@ export default function Residents() {
           </div>
         </div>
 
-        {!showArchived && activeSites.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-1">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Site</span>
-            {activeSites.map((site) => (
-              <label key={site.siteSlug} className="flex items-center gap-2 cursor-pointer select-none">
-                <Checkbox
-                  checked={syncedSiteFilter.has(site.siteSlug)}
-                  onCheckedChange={(checked) =>
-                    setSyncedSiteFilter((prev) => {
-                      const next = new Set(prev);
-                      checked ? next.add(site.siteSlug) : next.delete(site.siteSlug);
-                      return next;
-                    })
-                  }
-                  data-testid={`checkbox-site-${site.siteSlug}`}
-                />
-                <span className="text-sm">{site.siteName}</span>
-              </label>
-            ))}
-          </div>
-        )}
-
         {residentGroup === "new_registrations" && !showArchived && (
           <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
             <ClipboardList className="h-4 w-4 text-amber-700 shrink-0" />
@@ -914,8 +1027,13 @@ export default function Residents() {
         )}
 
         {!isLoading && totalResidents > 0 && (
-          <div className="text-sm text-muted-foreground">
-            Showing {pageStart}–{pageEnd} of {totalResidents}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <span>Showing {pageStart}–{pageEnd} of {totalResidents}</span>
+            {selectedSite && (
+              <span data-testid="text-site-status-source">
+                Site status, errors, and last sync are stored history—not live console verification.
+              </span>
+            )}
           </div>
         )}
 
@@ -971,7 +1089,9 @@ export default function Residents() {
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
-                <TableHead>{showArchived ? "Archived" : "Sync Status"}</TableHead>
+                <TableHead>
+                  {showArchived ? "Archived" : selectedSite ? `${selectedSite.siteName} status` : "Sync Status"}
+                </TableHead>
                 <TableHead className="w-[60px]"></TableHead>
               </TableRow>
             </TableHeader>
@@ -986,6 +1106,12 @@ export default function Residents() {
                     <TableCell><Skeleton className="h-8 w-8" /></TableCell>
                   </TableRow>
                 ))
+              ) : residentsError ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-24 text-center text-destructive" data-testid="status-residents-error">
+                    Residents could not be loaded. Refresh the page to try again.
+                  </TableCell>
+                </TableRow>
               ) : residents?.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
@@ -993,8 +1119,13 @@ export default function Residents() {
                   </TableCell>
                 </TableRow>
               ) : (
-                paginatedResidents?.map((resident) => (
-                  <TableRow
+                paginatedResidents?.map((resident) => {
+                  const selectedAccount = selectedSiteSlug
+                    ? (resident as typeof resident & { siteAccounts?: SiteAccount[] }).siteAccounts
+                        ?.find((account) => account.siteSlug === selectedSiteSlug)
+                    : undefined;
+                  return (
+                    <TableRow
                     key={resident.id}
                     data-testid={`resident-row-${resident.id}`}
                     className={`cursor-pointer transition-colors ${
@@ -1073,6 +1204,40 @@ export default function Residents() {
                             ? new Date(resident.archivedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
                             : "—"}
                         </span>
+                      ) : selectedSiteSlug ? (
+                        selectedAccount ? (
+                          <div className="flex max-w-[260px] flex-col items-start gap-1">
+                            <Badge
+                              variant="outline"
+                              className={`${getStatusColor(selectedAccount.syncStatus)} border-none`}
+                              data-testid={`status-site-sync-${resident.id}`}
+                            >
+                              {selectedAccount.syncStatus.replace("_", " ").replace(/^\w/, (character) => character.toUpperCase())}
+                            </Badge>
+                            {selectedAccount.syncError && (
+                              <p
+                                className="max-w-full truncate text-xs text-destructive"
+                                title={selectedAccount.syncError}
+                                data-testid={`text-site-sync-error-${resident.id}`}
+                              >
+                                {selectedAccount.syncError}
+                              </p>
+                            )}
+                            <span
+                              className="text-xs text-muted-foreground"
+                              title="Stored sync history; not live console verification"
+                              data-testid={`text-site-last-sync-${resident.id}`}
+                            >
+                              {selectedAccount.syncedAt
+                                ? `Last sync ${new Date(selectedAccount.syncedAt).toLocaleString()}`
+                                : "No completed sync recorded"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground" data-testid={`status-site-sync-${resident.id}`}>
+                            Site status unavailable
+                          </span>
+                        )
                       ) : (
                         <>
                           {resident.syncStatus === "synced" && resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
@@ -1164,8 +1329,9 @@ export default function Residents() {
                         </DropdownMenu>
                       </div>
                     </TableCell>
-                  </TableRow>
-                ))
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
@@ -1199,6 +1365,36 @@ export default function Residents() {
       </div>
 
       <ResidentSheet residentId={selectedId} onClose={() => setSelectedId(null)} />
+
+      <AlertDialog open={showExportConfirm} onOpenChange={(open) => !isExporting && setShowExportConfirm(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Export sensitive resident data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This CSV contains contact details, vehicle information, PINs, stored credentials, and site account
+              identifiers for all {residents?.length ?? 0} residents matching the current filters
+              {selectedSite ? ` in the ${selectedSite.siteName} site-linked view` : ""}. It does not use the
+              checkbox selection or only the visible page. Store and share the file securely.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isExporting} data-testid="button-cancel-resident-export">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void handleExport();
+              }}
+              disabled={isExporting || isLoading || residentsError || !residents?.length}
+              data-testid="button-confirm-resident-export"
+            >
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Preparing CSV…" : "Download sensitive CSV"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Archive confirmation dialog */}
       <AlertDialog open={!!archiveId} onOpenChange={(open) => !open && setArchiveId(null)}>
