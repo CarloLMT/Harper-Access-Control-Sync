@@ -638,6 +638,14 @@ export const UnifiImportCandidateMatchStatus = {
 export interface ImportResidentMatch {
   id: number;
   name: string;
+  /** Exact profile first name for conservative bulk review eligibility. */
+  firstName?: string;
+  /** Exact profile last name for conservative bulk review eligibility. */
+  lastName?: string;
+  /** Profile role; nonresidents cannot be bulk name-confirmed. */
+  role?: string;
+  /** Preview veto check for conflicting strong identifiers and site ownership. Not proof of identity; staff must confirm. */
+  bulkNameMatchSafe?: boolean;
   address: string;
   email: string;
   archived: boolean;

@@ -48,8 +48,18 @@ and removing the database or schema can also remove platform-managed permissions
 
 **How to apply:** Compare the workspace connection with an explicitly targeted
 managed-development read before approval; refuse identity changes until independently
-reconfirmed. Compare restored contents before app restart because startup cleanup
-can modify restored records.
+reconfirmed. Compare restored contents before app restart and verify that startup
+cannot modify restored records.
+
+Preview startup must remain free of automatic cleanup, enforcement, and controller
+recovery jobs; running these in development requires a separately authorized action.
+
+**Why:** Development credentials can reach live controllers. Previously, merely
+restarting Preview to activate a fix could launch unrelated record changes and
+access operations. Production background operation requirements are separate.
+
+**How to apply:** Keep development startup side-effect-free when changing workers,
+and do not assume a safe Preview restart also makes production restarts safe.
 
 Recheck managed workflow state at each recovery step; a previous stop is not a
 persistent maintenance lock.

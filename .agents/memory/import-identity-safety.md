@@ -9,6 +9,15 @@ Controller account totals are not unique resident totals. Reconcile cross-site a
 
 **How to apply:** Keep matching and duplicate-profile cleanup separate. Never assume an unscoped legacy UniFi ID proves linkage to every site. Explain partial enrichment separately from saved identities, and retain manual review rather than weakening evidence requirements to reduce the review queue.
 
+Staff confirmation of name-only suggestions may be batched, but names must never
+be relabelled as verified identifiers.
+
+**Why:** Thousands of individual dropdown confirmations are impractical; the
+confirmation requirement is about informed ownership approval, not repetitive clicks.
+
+**How to apply:** Show the proposed pairs, permit exclusions, require explicit
+acknowledgement, reject ambiguous or conflicting owners, and revalidate on commit.
+
 Missing import progress is an uncertain outcome, not authorization to rerun an import or proof that nothing was saved.
 
 **Why:** Live progress initially follows the existing process-local job approach. A server restart can remove that progress after profiles committed but before controller enrichment finished.

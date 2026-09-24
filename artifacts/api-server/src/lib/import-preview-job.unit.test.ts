@@ -26,6 +26,33 @@ test("preview and commit share NFC identity resolution without exposing raw toke
   assert.equal(Object.hasOwn(preview, "nfcTokens"), false);
 });
 
+test("bulk name proposal vetoes strong identifier, site ownership, archived and nonresident conflicts", () => {
+  const resident = { id: 7, firstName: "Jane", lastName: "Doe", role: "resident", email: "", archivedAt: null as Date | null };
+  const user = { unifiUserId: "account-1", firstName: "Jane", lastName: "Doe", email: "",
+    nfcTokens: [] as string[], alreadyImported: false, existingResidentId: null };
+  const states = [{ siteId: 1, siteName: "Main", siteSlug: "main", users: [user],
+    loading: false, queued: false, error: null, progressCount: 1 }];
+  const candidate = (residents = [resident], accounts: { residentId: number; siteId: number; unifiUserId: string }[] = [],
+    credentials: { residentId: number; type: string; nfcToken: string }[] = []) =>
+    applyImportPreviewMetadata(states, residents, accounts, credentials)[0].users[0].matchCandidates[0];
+  assert.equal(candidate().bulkNameMatchSafe, true);
+  assert.equal(candidate([resident], [{ residentId: 7, siteId: 1, unifiUserId: "account-2" }]).bulkNameMatchSafe, false);
+  assert.equal(candidate([resident, { ...resident, id: 8, firstName: "Other" }], [],
+    [{ residentId: 8, type: "nfc", nfcToken: "AABBCCDD" }]).bulkNameMatchSafe, true);
+  const withConflictingCard = [{ ...user, nfcTokens: ["AABBCCDD"] }];
+  const conflictStates = [{ ...states[0], users: withConflictingCard }];
+  assert.equal(applyImportPreviewMetadata(conflictStates,
+    [resident, { ...resident, id: 8, firstName: "Other" }], [],
+    [{ residentId: 8, type: "nfc", nfcToken: "AABBCCDD" }])[0].users[0]
+    .matchCandidates.find(c => c.id === 7)?.bulkNameMatchSafe, false);
+  assert.equal(candidate([resident, { ...resident, id: 8, archivedAt: new Date() }]).bulkNameMatchSafe, false);
+  assert.equal(candidate([resident, { ...resident, id: 8, role: "staff" }]).bulkNameMatchSafe, false);
+  assert.equal(candidate([{ ...resident, email: "resident@example.com" }]).bulkNameMatchSafe, true);
+  const emailConflict = [{ ...states[0], users: [{ ...user, email: "other@example.com" }] }];
+  assert.equal(applyImportPreviewMetadata(emailConflict, [{ ...resident, email: "resident@example.com" }], [])[0]
+    .users[0].matchCandidates[0].bulkNameMatchSafe, false);
+});
+
 test("sites scan sequentially, failures advance the queue, and retries preserve other results", async () => {
   const sites = [site, { ...site, id: 2 }, { ...site, id: 3 }];
   const calls: number[] = [];

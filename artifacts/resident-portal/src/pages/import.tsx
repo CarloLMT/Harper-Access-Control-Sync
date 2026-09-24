@@ -7,11 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { downloadUnifiScanCsv } from "@/lib/unifi-scan-csv";
 import { getImportOutcome } from "@/lib/import-outcome";
 import { formatImportElapsed, formatTimeSinceUpdate, getImportProgressDisplay } from "@/lib/import-progress";
+import { eligibleNameReviewPairs } from "@/lib/import-name-review";
 import { Progress } from "@/components/ui/progress";
 import {
   useGetImportPreview,
@@ -216,6 +218,9 @@ export default function ImportPage() {
   const [unitNumbers, setUnitNumbers] = useState<Record<string, string>>({});
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [candidateSelections, setCandidateSelections] = useState<Record<string, number>>({});
+  const [nameReviewOpen, setNameReviewOpen] = useState(false);
+  const [excludedNamePairs, setExcludedNamePairs] = useState<Set<string>>(new Set());
+  const [nameReviewAcknowledged, setNameReviewAcknowledged] = useState(false);
   const [importResult, setImportResult] = useState<ImportResidentsResult | null>(null);
   const [acceptedJob, setAcceptedJob] = useState<ImportResidentsJob | null>(null);
   const [pullResult, setPullResult] = useState<{ synced: number; failed: number; errors: string[] } | null>(null);
@@ -462,6 +467,41 @@ export default function ImportPage() {
     });
   }
 
+  const nameReviewPairs = eligibleNameReviewPairs(
+    sites ?? [], new Set([...selected.keys(), ...Object.keys(candidateSelections)]));
+  const approvedNamePairs = nameReviewPairs.filter(pair => !excludedNamePairs.has(pair.key));
+
+  function confirmNameReview() {
+    if (!nameReviewAcknowledged || !approvedNamePairs.length ||
+        importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
+    // Use the same explicit mapping and selection as the per-row confirmation.
+    // Never replace a staff-selected mapping or an existing selected account.
+    const choices = approvedNamePairs.filter(pair => !candidateSelections[pair.key] && !selected.has(pair.key));
+    setCandidateSelections(previous => {
+      const next = { ...previous };
+      for (const pair of choices) if (!next[pair.key]) next[pair.key] = pair.resident.id;
+      return next;
+    });
+    setSelected(previous => {
+      const next = new Map(previous);
+      for (const pair of choices) {
+        if (next.has(pair.key)) continue;
+        next.set(pair.key, {
+          siteId: pair.siteId, unifiUserId: pair.user.unifiUserId,
+          firstName: pair.user.firstName, lastName: pair.user.lastName,
+          email: pair.user.email ?? "",
+          unitNumber: unitNumbers[pair.key] ?? "", address: addresses[pair.key] ?? "",
+          existingResidentId: pair.resident.id,
+        });
+      }
+      return next;
+    });
+    setNameReviewOpen(false);
+    setNameReviewAcknowledged(false);
+    toast({ title: `${choices.length.toLocaleString()} name-based pairs confirmed`,
+      description: "These accounts are selected, not imported. Review the selection and use Import / Update separately." });
+  }
+
   function handleImport() {
     if (importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
     const residents = [...selected.values()].map((s) => {
@@ -477,11 +517,14 @@ export default function ImportPage() {
 
   async function handleRefresh(retrySiteId?: number) {
     if (isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting) return;
+    setNameReviewOpen(false);
     setIsStartingRefresh(true);
     setSitePages(previous => retrySiteId === undefined ? {} : { ...previous, [retrySiteId]: 0 });
     // Clear only selections whose inventory will be replaced.
     setSelected((previous) => retrySiteId === undefined ? new Map() :
       new Map([...previous].filter(([, user]) => user.siteId !== retrySiteId)));
+    setCandidateSelections(previous => retrySiteId === undefined ? {} :
+      Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith(`${retrySiteId}:`))));
     try {
       await queryClient.cancelQueries({ queryKey: getGetImportPreviewQueryKey() });
       const refreshed = await getImportPreview(retrySiteId === undefined ? { refresh: true } : { retrySiteId });
@@ -509,7 +552,7 @@ export default function ImportPage() {
   const unselectedVerified = verifiedMatches.filter(({ siteId, user }) =>
     !selected.has(`${siteId}:${user.unifiUserId}`)).length;
   const needsReviewCount = sites?.reduce((sum, site) =>
-    sum + (!site.loading && !site.error ? site.users.filter(user => user.matchStatus === "review").length : 0), 0) ?? 0;
+    sum + (!site.loading && !site.queued && !site.error ? site.users.filter(user => user.matchStatus === "review").length : 0), 0) ?? 0;
   const terminalJobFailed = displayedJob?.status === "failed";
 
   return (
@@ -763,15 +806,28 @@ export default function ImportPage() {
               </div>
             )}
 
-            {sites?.length ? (
-              <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border bg-blue-50/60 dark:bg-blue-950/20 p-3">
+              {sites?.length ? (
+               <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border bg-blue-50/60 dark:bg-blue-950/20 p-3">
                 <div className="text-sm">
                   <strong>{verifiedMatches.length.toLocaleString()}</strong> verified, not-yet-linked account matches across completed scans
                   {" · "}<strong>{needsReviewCount.toLocaleString()}</strong> need review
-                  <p className="text-xs text-muted-foreground">Name-only accounts are not matched automatically. Failed or incomplete site scans are excluded; selection covers every page of each completed scan.</p>
+                   <p className="text-xs text-muted-foreground">
+                     Name-only accounts are not matched automatically. {nameReviewPairs.length.toLocaleString()} eligible for bulk staff confirmation;
+                     {" "}{Math.max(0, needsReviewCount - nameReviewPairs.length).toLocaleString()} remain for individual review or are already selected.
+                     Failed or incomplete site scans are excluded; selection covers every page of each completed scan.
+                   </p>
                 </div>
-                <Button variant="outline" disabled={!unselectedVerified || importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading}
-                  onClick={selectVerifiedMatches}>Select all {unselectedVerified.toLocaleString()} remaining verified matches</Button>
+                 <div className="flex gap-2 flex-wrap">
+                   <Button variant="outline" disabled={!unselectedVerified || importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading}
+                     onClick={selectVerifiedMatches}>Select all {unselectedVerified.toLocaleString()} remaining verified matches</Button>
+                   <Button variant="outline" data-testid="button-review-name-matches"
+                     disabled={!nameReviewPairs.length || importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading}
+                     onClick={() => {
+                       setExcludedNamePairs(new Set());
+                       setNameReviewAcknowledged(false);
+                       setNameReviewOpen(true);
+                     }}>Review name-based matches ({nameReviewPairs.length.toLocaleString()})</Button>
+                 </div>
               </div>
             ) : null}
 
@@ -782,7 +838,7 @@ export default function ImportPage() {
                     <div className="text-sm flex-1 min-w-[200px]">
                       <span className="font-semibold text-base">{totalSelected.toLocaleString()} of {totalAccounts.toLocaleString()} controller accounts selected</span>
                       <p className="text-muted-foreground text-xs mt-0.5">
-                         Selection spans all pages. Identity and ownership are rechecked during import; review accounts are never automatically selected.
+                          Selection spans all pages. Identity and ownership are rechecked during import; name-based review accounts require staff confirmation.
                       </p>
                     </div>
                     <Button onClick={handleImport} disabled={isImporting || importActionsLocked || isPulling || isStartingRefresh || isPreviewLoading} className="gap-2 shrink-0 shadow-sm" data-testid="button-import-residents">
@@ -963,6 +1019,58 @@ export default function ImportPage() {
             </div>
           </div>
         )}
+        <Dialog open={nameReviewOpen} onOpenChange={setNameReviewOpen}>
+          <DialogContent className="max-w-3xl" data-testid="dialog-review-name-matches">
+            <DialogHeader>
+              <DialogTitle>Confirm name-based account links</DialogTitle>
+              <DialogDescription>
+                Names are not verified unique IDs. Linking attaches controller access credentials to the selected resident profiles.
+                Review each proposed account → resident pair below and exclude any you cannot confirm. Nothing is imported until you use the separate Import / Update action.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="text-sm font-medium" data-testid="text-name-review-count">
+              {approvedNamePairs.length.toLocaleString()} of {nameReviewPairs.length.toLocaleString()} proposed pairs selected
+            </p>
+            <div className="max-h-[45vh] overflow-y-auto rounded-md border divide-y" role="list" aria-label="Proposed account to resident links">
+              {nameReviewPairs.map(pair => (
+                <div key={pair.key} role="listitem" className="flex items-start gap-3 p-3 text-sm">
+                  <Checkbox
+                    id={`name-pair-${pair.key}`}
+                    data-testid={`checkbox-name-pair-${pair.key}`}
+                    checked={!excludedNamePairs.has(pair.key)}
+                    onCheckedChange={(checked) => setExcludedNamePairs(previous => {
+                      const next = new Set(previous);
+                      if (checked === true) next.delete(pair.key);
+                      else next.add(pair.key);
+                      return next;
+                    })}
+                  />
+                  <label htmlFor={`name-pair-${pair.key}`} className="cursor-pointer min-w-0">
+                    <span className="font-medium">{pair.siteName}: {pair.user.firstName} {pair.user.lastName}</span>
+                    <span className="text-muted-foreground"> (account {pair.user.unifiUserId}) → </span>
+                    <span className="font-medium">{pair.resident.name} (profile #{pair.resident.id})</span>
+                    {pair.resident.address && <span className="text-muted-foreground"> · {pair.resident.address}</span>}
+                  </label>
+                </div>
+              ))}
+              {!nameReviewPairs.length && <p className="p-4 text-sm text-muted-foreground">No eligible pairs remain. Close and review the current scan.</p>}
+            </div>
+            <div className="flex items-start gap-2">
+              <Checkbox id="acknowledge-name-links" data-testid="checkbox-acknowledge-name-links"
+                checked={nameReviewAcknowledged} onCheckedChange={checked => setNameReviewAcknowledged(checked === true)} />
+              <Label htmlFor="acknowledge-name-links" className="text-sm leading-snug cursor-pointer">
+                I reviewed these proposed account-to-resident pairs and approve linking the selected accounts and their access credentials to these profiles.
+              </Label>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" data-testid="button-cancel-name-review" onClick={() => setNameReviewOpen(false)}>Cancel</Button>
+              <Button data-testid="button-confirm-name-selections" onClick={confirmNameReview}
+                disabled={!nameReviewAcknowledged || !approvedNamePairs.length || importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading}>
+                Confirm {approvedNamePairs.length.toLocaleString()} selections
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );

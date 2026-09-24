@@ -68,9 +68,23 @@ export function applyImportPreviewMetadata<TUser extends LinkableImportPreviewUs
   matchStatus: "linked" | "match" | "new" | "review";
   matchReason: string;
   matchedResidentId: number | null;
-  matchCandidates: { id: number; name: string; address: string; email: string; archived: boolean }[];
+  matchCandidates: { id: number; name: string; firstName: string; lastName: string; role: string; address: string; email: string; archived: boolean; bulkNameMatchSafe: boolean }[];
 }>[] {
   const index = new UnifiImportResolutionIndex(residents, accounts, credentials);
+  const namePart = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const fullName = (first: string, last: string) => `${namePart(first)}:${namePart(last)}`;
+  const localNameCounts = new Map<string, number>();
+  for (const resident of residents) {
+    const name = fullName(resident.firstName, resident.lastName);
+    localNameCounts.set(name, (localNameCounts.get(name) ?? 0) + 1);
+  }
+  const siteAccounts = new Map<string, Set<string>>();
+  for (const account of accounts) {
+    const key = `${account.residentId}:${account.siteId}`;
+    if (!siteAccounts.has(key)) siteAccounts.set(key, new Set());
+    if (account.unifiUserId) siteAccounts.get(key)!.add(account.unifiUserId);
+  }
   return states.map((state) => ({
     ...state,
     users: state.users.map((user) => {
@@ -94,9 +108,30 @@ export function applyImportPreviewMetadata<TUser extends LinkableImportPreviewUs
         matchCandidates: resolution.candidates.map((resident) => ({
           id: resident.id,
           name: `${resident.firstName} ${resident.lastName}`.trim(),
+          firstName: resident.firstName,
+          lastName: resident.lastName,
+          role: resident.role ?? "resident",
           address: resident.unitNumber || resident.address || "",
           email: resident.email || "",
           archived: Boolean(resident.archivedAt),
+          // A name is never identity evidence. This flag only vetoes unsafe
+          // bulk proposals; the staff selection is revalidated at commit.
+          bulkNameMatchSafe: resolution.status === "review"
+            && (resident.role ?? "resident") === "resident"
+            && !resident.archivedAt
+            && !!namePart(user.firstName) && !!namePart(user.lastName)
+            && fullName(user.firstName, user.lastName) === fullName(resident.firstName, resident.lastName)
+            && localNameCounts.get(fullName(resident.firstName, resident.lastName)) === 1
+            && !(user.email?.trim() && resident.email?.trim()
+              && user.email.trim().toLocaleLowerCase() !== resident.email.trim().toLocaleLowerCase())
+            && [...(siteAccounts.get(`${resident.id}:${state.siteId}`) ?? [])]
+              .every((id) => id === user.unifiUserId)
+            && index.resolve({
+              siteId: state.siteId, unifiUserId: user.unifiUserId,
+              firstName: user.firstName, lastName: user.lastName,
+              email: user.email, nfcTokens: user.nfcTokens,
+              existingResidentId: resident.id,
+            }).status === "match",
         })),
       };
     }),

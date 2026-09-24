@@ -3539,6 +3539,18 @@ components:
           type: integer
         name:
           type: string
+        firstName:
+          type: string
+          description: Exact profile first name for conservative bulk review eligibility.
+        lastName:
+          type: string
+          description: Exact profile last name for conservative bulk review eligibility.
+        role:
+          type: string
+          description: Profile role; nonresidents cannot be bulk name-confirmed.
+        bulkNameMatchSafe:
+          type: boolean
+          description: Preview veto check for conflicting strong identifiers and site ownership. Not proof of identity; staff must confirm.
         address:
           type: string
         email:

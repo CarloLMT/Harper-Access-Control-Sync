@@ -31,6 +31,13 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  // Preview shares credentials with live controllers. Rebuilding Preview must
+  // not launch cleanup, lease enforcement, or recovery work as a side effect.
+  // Explicit staff actions remain available; production keeps its schedulers.
+  if (process.env["NODE_ENV"] === "development") {
+    logger.info("Preview background startup jobs disabled; explicit staff actions remain available");
+    return;
+  }
   startEventPuller();
   startBackupScheduler();
   startLeaseExpiryEnforcer();

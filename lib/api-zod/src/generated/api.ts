@@ -2240,6 +2240,30 @@ export const GetImportPreviewResponseItem = zod.object({
           zod.object({
             id: zod.number(),
             name: zod.string(),
+            firstName: zod
+              .string()
+              .optional()
+              .describe(
+                "Exact profile first name for conservative bulk review eligibility.",
+              ),
+            lastName: zod
+              .string()
+              .optional()
+              .describe(
+                "Exact profile last name for conservative bulk review eligibility.",
+              ),
+            role: zod
+              .string()
+              .optional()
+              .describe(
+                "Profile role; nonresidents cannot be bulk name-confirmed.",
+              ),
+            bulkNameMatchSafe: zod
+              .boolean()
+              .optional()
+              .describe(
+                "Preview veto check for conflicting strong identifiers and site ownership. Not proof of identity; staff must confirm.",
+              ),
             address: zod.string(),
             email: zod.string(),
             archived: zod.boolean(),
