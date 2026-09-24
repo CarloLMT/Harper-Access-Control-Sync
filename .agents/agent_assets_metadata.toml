@@ -252,3 +252,45 @@ mtime_ms = 1790275776178
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/3105dcd4-d75e-4c7b-ad00-d23c2418bf5c/0e198ce9-f264-47d4-86a7-6fa030a9c846"
 storage_version_token = "1790275805672933"
 content_type = "text/csv"
+
+[[outputs]]
+id = "4qDhXuX8OlePA4Qgnqw1f"
+uri = "file://attached_assets/exports/unifi-import-to-west-gate-FULL-49-with-PIN.csv"
+type = "table"
+title = "Import to WEST — all 49 residents, with PINs"
+description = "Corrected full list: all 49 stored PINs included. Original row order and other columns unchanged."
+logical_id = "ff490a73-3232-4fed-948a-94545a30116c"
+content_hash = "sha256:9e5b5e23fd7ececdb3bee5850eb810e35171371a2e88d50bbca84537cde757ad"
+size = 4260
+mtime_ms = 1790280190415
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/ff490a73-3232-4fed-948a-94545a30116c/a9f5bf1d-e8e7-45a0-96ca-ff72c20dbbbb"
+storage_version_token = "1790280230119455"
+content_type = "text/csv"
+
+[[outputs]]
+id = "jTCdSCdS3jEIElRj0v6tw"
+uri = "file://attached_assets/exports/unifi-import-to-east-gate-FULL-725-with-PIN.csv"
+type = "table"
+title = "Import to EAST — all 725 residents, with PINs"
+description = "Corrected full list: 722 stored PINs included; 3 residents have no stored PIN. All 725 rows retained."
+logical_id = "4abd2e66-7610-4861-bb8b-3c536d133a72"
+content_hash = "sha256:9966e1a16eee43771906c73e1b51658ccb5d27f4d45078c14d8a185c7ff7df81"
+size = 59948
+mtime_ms = 1790280192947
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/4abd2e66-7610-4861-bb8b-3c536d133a72/56329027-cb77-47c3-8df7-73aa66272d68"
+storage_version_token = "1790280230583916"
+content_type = "text/csv"
+
+[[outputs]]
+id = "8OiIL7gu2Ai87SqK3-Nk3"
+uri = "file://attached_assets/exports/unifi-import-FULL-with-PIN-exceptions.csv"
+type = "table"
+title = "Three residents with no stored PIN"
+description = "Identifies the three rows whose PIN column remains blank because no PIN is stored."
+logical_id = "70eb6c58-aa82-4254-b8aa-a2ff87c907d2"
+content_hash = "sha256:913a80f7b5749a44826c94dc761083516d93654a81b37584b5979616b1c9dc13"
+size = 310
+mtime_ms = 1790280206115
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/70eb6c58-aa82-4254-b8aa-a2ff87c907d2/7462c6a9-4d23-4882-925c-3e50b59755a9"
+storage_version_token = "1790280231044993"
+content_type = "text/csv"

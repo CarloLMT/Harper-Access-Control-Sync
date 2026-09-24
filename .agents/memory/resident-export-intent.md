@@ -9,6 +9,12 @@ For Ready to Sync and Review Required, exporting means one file containing the a
 
 **How to apply:** Keep resident-data exports distinct from saved sync-session reports. Include all matching residents regardless of checkbox selection, use a bulk database fetch rather than per-resident requests, and keep credential downloads staff-only and non-cacheable.
 
+For UniFi-template exports, do not blanket-omit stored numeric PINs merely because other imported credentials may contain hashes. Include PIN-format numeric strings unchanged, preserving leading zeros; report absent, nonnumeric/hash, or ambiguous values separately.
+
+**Why:** Blanket omission incorrectly produced empty PIN columns despite usable-format stored PIN values. Exporting stored values does not establish that a controller currently accepts them.
+
+**How to apply:** Validate against the supported PIN format and label the export as stored, not live-tested. Never invent replacement PINs or convert hashes into PINs.
+
 Site comparisons should include the same resident's stored credentials and status across sites, not imply separate people or verified controller credential inventories.
 
 When converting a supplied discrepancy list for manual import, preserve its full membership and original order unless the user explicitly requests filtering. Keep warnings separate rather than removing rows.
