@@ -154,3 +154,45 @@ mtime_ms = 1790091723710
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/00a9e462-4791-4306-98f4-df1ef1d0e866/90b6383a-6412-4606-92ca-b83b4c012f56"
 storage_version_token = "1790091759487897"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "m5FXiY0iyb-asx83iY-wL"
+uri = "file://attached_assets/exports/production-resident-verification-and-details.zip"
+type = "unspecified"
+title = "Production verification and resident details"
+description = "Six CSVs: matched production details, candidate lists, and full row-by-row audits. Sensitive data; not formatted for direct UniFi import."
+logical_id = "825b4ab7-6da5-444f-8922-0698de1dc680"
+content_hash = "sha256:efe88aa0737c04a7ce3aa662f9775659c78e6b3d0b004fc19fd91544263869f1"
+size = 294952
+mtime_ms = 1790273634386
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/825b4ab7-6da5-444f-8922-0698de1dc680/72bd7aa6-13cc-4dde-b14f-b32d814e51ef"
+storage_version_token = "1790273659891382"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "FatZii1Zn2-UgtpiwzBJY"
+uri = "file://attached_assets/exports/resident-discrepancy-2026-09-24T18-11-01-120Z-east-still-needed-candidates.csv"
+type = "table"
+title = "East → West: 3 candidate residents"
+description = "Production details for three eligible candidates based on stored site status. Requires UniFi template formatting before import."
+logical_id = "cc7fb2fc-cc22-4a59-a2da-a510f5807247"
+content_hash = "sha256:30088a5172eebf76a584bb49617bf6931ffcb3b60bdb25519de25d1c9a17f339"
+size = 4793
+mtime_ms = 1790273595271
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/cc7fb2fc-cc22-4a59-a2da-a510f5807247/42555a36-b928-43c4-afc4-4a4d202c47ab"
+storage_version_token = "1790273661046298"
+content_type = "text/csv"
+
+[[outputs]]
+id = "7hOKTBcQTyh0YUPtsD0CG"
+uri = "file://attached_assets/exports/resident-discrepancy-2026-09-24T18-11-01-120Z-west-still-needed-candidates.csv"
+type = "table"
+title = "West → East: 611 candidate residents"
+description = "Production details for 611 eligible candidates based on stored site status. Requires UniFi template formatting before import."
+logical_id = "a2ec9eee-d7a7-4a0e-88fc-d71b11431ad3"
+content_hash = "sha256:74b6b851e0b1daa9458229d2831e7f0dbd92563379588da155899ddad047bf00"
+size = 731633
+mtime_ms = 1790273596111
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/a2ec9eee-d7a7-4a0e-88fc-d71b11431ad3/9f7c9fa1-69d3-4b60-8e51-42505ffdc636"
+storage_version_token = "1790273661553886"
+content_type = "text/csv"
