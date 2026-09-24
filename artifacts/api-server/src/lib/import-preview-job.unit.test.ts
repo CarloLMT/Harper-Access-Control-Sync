@@ -1,9 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyImportPreviewLinks, ImportPreviewJobCache } from "./import-preview-job";
+import { applyImportPreviewLinks, applyImportPreviewMetadata, ImportPreviewJobCache } from "./import-preview-job";
+import { UnifiImportResolutionIndex } from "./unifi-import-resolution";
 
 const site = { id: 1, name: "Main Gate", slug: "main" };
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("preview and commit share NFC identity resolution without exposing raw tokens", () => {
+  const resident = { id: 7, firstName: "Jane", lastName: "Doe", email: "", archivedAt: null };
+  const credential = { residentId: 7, type: "nfc", nfcToken: "AABBCCDD" };
+  const user = {
+    unifiUserId: "controller-user", firstName: "Jane", lastName: "Doe", email: "",
+    nfcTokens: ["AABBCCDD"], alreadyImported: false, existingResidentId: null,
+  };
+  const states = [{
+    siteId: 2, siteName: "Other", siteSlug: "other", users: [user],
+    loading: false, queued: false, error: null, progressCount: 1,
+  }];
+  const preview = applyImportPreviewMetadata(states, [resident], [], [credential])[0].users[0];
+  const committed = new UnifiImportResolutionIndex([resident], [], [credential])
+    .resolve({ siteId: 2, unifiUserId: user.unifiUserId, firstName: user.firstName,
+      lastName: user.lastName, email: user.email, nfcTokens: user.nfcTokens });
+  assert.equal(preview.matchStatus, committed.status);
+  assert.equal(preview.matchedResidentId, committed.residentId);
+  assert.equal(Object.hasOwn(preview, "nfcTokens"), false);
+});
 
 test("sites scan sequentially, failures advance the queue, and retries preserve other results", async () => {
   const sites = [site, { ...site, id: 2 }, { ...site, id: 3 }];

@@ -107,7 +107,7 @@ function UserRow({
           {user.email && <span className="text-xs text-muted-foreground">{user.email}</span>}
 
           {matchStatus === "linked" && <Badge variant="secondary" className="text-[10px] font-medium uppercase tracking-wider h-5">Linked{user.existingResidentId ? ` to #${user.existingResidentId}` : ""}</Badge>}
-          {matchStatus === "match" && <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wider h-5 border-blue-200 text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-300">Strong Match{user.matchedResidentId ? ` (${strongMatch?.name ?? `#${user.matchedResidentId}`}${strongMatch?.address ? ` · ${strongMatch.address}` : ""})` : ""}</Badge>}
+          {matchStatus === "match" && <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wider h-5 border-blue-200 text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-300">Verified match{user.matchedResidentId ? ` (${strongMatch?.name ?? `#${user.matchedResidentId}`}${strongMatch?.address ? ` · ${strongMatch.address}` : ""})` : ""}</Badge>}
           {matchStatus === "new" && <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wider h-5 border-green-200 text-green-700 bg-green-50 dark:bg-green-900/30 dark:border-green-800 dark:text-green-300">New candidate</Badge>}
           {matchStatus === "review" && <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wider h-5 border-amber-200 text-amber-700 bg-amber-50 dark:bg-amber-900/30 dark:border-amber-800 dark:text-amber-300">Needs Review</Badge>}
 
@@ -442,6 +442,26 @@ export default function ImportPage() {
     });
   }
 
+  function selectVerifiedMatches() {
+    if (importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading) return;
+    setSelected((previous) => {
+      const next = new Map(previous);
+      for (const site of sites ?? []) {
+        if (site.loading || site.queued || site.error) continue;
+        for (const user of site.users) {
+          if (user.matchStatus !== "match" || !user.matchedResidentId) continue;
+          const key = `${site.siteId}:${user.unifiUserId}`;
+          next.set(key, {
+            siteId: site.siteId, unifiUserId: user.unifiUserId,
+            firstName: user.firstName, lastName: user.lastName, email: user.email ?? "",
+            unitNumber: unitNumbers[key] ?? "", address: addresses[key] ?? "",
+          });
+        }
+      }
+      return next;
+    });
+  }
+
   function handleImport() {
     if (importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
     const residents = [...selected.values()].map((s) => {
@@ -483,6 +503,13 @@ export default function ImportPage() {
     (sum, s) => sum + s.users.filter((u) => u.matchStatus === "linked" || u.alreadyImported).length,
     0
   ) ?? 0;
+  const verifiedMatches = sites?.filter(site => !site.loading && !site.queued && !site.error)
+    .flatMap(site => site.users.map(user => ({ siteId: site.siteId, user })))
+    .filter(({ user }) => user.matchStatus === "match" && user.matchedResidentId) ?? [];
+  const unselectedVerified = verifiedMatches.filter(({ siteId, user }) =>
+    !selected.has(`${siteId}:${user.unifiUserId}`)).length;
+  const needsReviewCount = sites?.reduce((sum, site) =>
+    sum + (!site.loading && !site.error ? site.users.filter(user => user.matchStatus === "review").length : 0), 0) ?? 0;
   const terminalJobFailed = displayedJob?.status === "failed";
 
   return (
@@ -736,6 +763,18 @@ export default function ImportPage() {
               </div>
             )}
 
+            {sites?.length ? (
+              <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border bg-blue-50/60 dark:bg-blue-950/20 p-3">
+                <div className="text-sm">
+                  <strong>{verifiedMatches.length.toLocaleString()}</strong> verified, not-yet-linked account matches across completed scans
+                  {" · "}<strong>{needsReviewCount.toLocaleString()}</strong> need review
+                  <p className="text-xs text-muted-foreground">Name-only accounts are not matched automatically. Failed or incomplete site scans are excluded; selection covers every page of each completed scan.</p>
+                </div>
+                <Button variant="outline" disabled={!unselectedVerified || importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading}
+                  onClick={selectVerifiedMatches}>Select all {unselectedVerified.toLocaleString()} remaining verified matches</Button>
+              </div>
+            ) : null}
+
             {totalSelected > 0 && (
               <div className="sticky top-4 z-20 transition-all duration-200">
                 <Card className="border-primary/50 bg-card/95 backdrop-blur-sm shadow-lg ring-1 ring-primary/10">
@@ -743,7 +782,7 @@ export default function ImportPage() {
                     <div className="text-sm flex-1 min-w-[200px]">
                       <span className="font-semibold text-base">{totalSelected.toLocaleString()} of {totalAccounts.toLocaleString()} controller accounts selected</span>
                       <p className="text-muted-foreground text-xs mt-0.5">
-                        Preview 'new' counts are estimates. True uniqueness is resolved safely during import.
+                         Selection spans all pages. Identity and ownership are rechecked during import; review accounts are never automatically selected.
                       </p>
                     </div>
                     <Button onClick={handleImport} disabled={isImporting || importActionsLocked || isPulling || isStartingRefresh || isPreviewLoading} className="gap-2 shrink-0 shadow-sm" data-testid="button-import-residents">

@@ -1,9 +1,8 @@
 import { runBackgroundOperation } from "./dev-maintenance";
 import {
-  normalizedImportEmail,
-  normalizedImportName,
-  resolveUnifiImport,
+  UnifiImportResolutionIndex,
   type ImportAccountRecord,
+  type ImportNfcRecord,
   type ImportResidentRecord,
 } from "./unifi-import-resolution";
 
@@ -59,58 +58,34 @@ export function applyImportPreviewMetadata<TUser extends LinkableImportPreviewUs
   firstName: string;
   lastName: string;
   email?: string;
+  nfcTokens?: string[];
 }>(
   states: ImportPreviewSiteState<TUser>[],
   residents: ImportResidentRecord[],
   accounts: ImportAccountRecord[],
-): ImportPreviewSiteState<TUser & {
+  credentials: ImportNfcRecord[] = [],
+): ImportPreviewSiteState<Omit<TUser, "nfcTokens"> & {
   matchStatus: "linked" | "match" | "new" | "review";
   matchReason: string;
   matchedResidentId: number | null;
   matchCandidates: { id: number; name: string; address: string; email: string; archived: boolean }[];
 }>[] {
-  const residentsById = new Map(residents.map((resident) => [resident.id, resident]));
-  const residentsByEmail = new Map<string, ImportResidentRecord[]>();
-  const residentsByName = new Map<string, ImportResidentRecord[]>();
-  for (const resident of residents) {
-    const email = normalizedImportEmail(resident.email);
-    const name = normalizedImportName(resident);
-    if (email) residentsByEmail.set(email, [...(residentsByEmail.get(email) ?? []), resident]);
-    if (name) residentsByName.set(name, [...(residentsByName.get(name) ?? []), resident]);
-  }
-  const accountsBySource = new Map<string, ImportAccountRecord[]>();
-  const accountsByResidentSite = new Map<string, ImportAccountRecord[]>();
-  for (const account of accounts) {
-    if (account.unifiUserId) {
-      const sourceKey = `${account.siteId}\0${account.unifiUserId}`;
-      accountsBySource.set(sourceKey, [...(accountsBySource.get(sourceKey) ?? []), account]);
-    }
-    const ownerKey = `${account.residentId}\0${account.siteId}`;
-    accountsByResidentSite.set(ownerKey, [...(accountsByResidentSite.get(ownerKey) ?? []), account]);
-  }
+  const index = new UnifiImportResolutionIndex(residents, accounts, credentials);
   return states.map((state) => ({
     ...state,
     users: state.users.map((user) => {
-      const sourceAccounts = accountsBySource.get(`${state.siteId}\0${user.unifiUserId}`) ?? [];
-      const candidateResidents = [...new Map([
-        ...(residentsByEmail.get(normalizedImportEmail(user.email)) ?? []),
-        ...(residentsByName.get(normalizedImportName(user)) ?? []),
-        ...sourceAccounts.map((account) => residentsById.get(account.residentId)).filter(Boolean) as ImportResidentRecord[],
-      ].map((resident) => [resident.id, resident])).values()];
-      const relevantAccounts = [...new Map([
-        ...sourceAccounts,
-        ...candidateResidents.flatMap((resident) =>
-          accountsByResidentSite.get(`${resident.id}\0${state.siteId}`) ?? []),
-      ].map((account) => [`${account.residentId}\0${account.siteId}\0${account.unifiUserId}`, account])).values()];
-      const resolution = resolveUnifiImport({
+      const resolution = index.resolve({
         siteId: state.siteId,
         unifiUserId: user.unifiUserId,
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
-      }, candidateResidents, relevantAccounts);
+        nfcTokens: user.nfcTokens,
+      });
+      // Never return raw credential identifiers to the browser.
+      const { nfcTokens: _privateTokens, ...publicUser } = user;
       return {
-        ...user,
+        ...publicUser,
         alreadyImported: resolution.status === "linked",
         existingResidentId: resolution.status === "linked" ? resolution.residentId : null,
         matchStatus: resolution.status,

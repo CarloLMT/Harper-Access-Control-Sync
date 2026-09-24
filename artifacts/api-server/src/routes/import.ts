@@ -47,6 +47,7 @@ type ImportPreviewUser = {
   licensePlateCount: number;
   alreadyImported: boolean;
   existingResidentId: number | null;
+  nfcTokens: string[];
 };
 
 type ImportPreviewSite = typeof unifiSitesTable.$inferSelect;
@@ -56,7 +57,12 @@ const importResidentsJobs = new ImportResidentsJobStore();
 async function loadImportIdentityData() {
   const accounts = await db.select().from(residentUnifiAccountsTable);
   const residents = await db.select().from(residentsTable);
-  return { accounts, residents };
+  const credentials = await db.select({
+    residentId: credentialsTable.residentId,
+    type: credentialsTable.type,
+    nfcToken: credentialsTable.nfcToken,
+  }).from(credentialsTable).where(eq(credentialsTable.type, "nfc"));
+  return { accounts, residents, credentials };
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -250,8 +256,8 @@ router.get("/import/preview", async (req, res): Promise<void> => {
   }
   const existing = importPreviewJobs.get(refresh || retrySiteId !== undefined);
   if (existing) {
-    const { residents, accounts } = await loadImportIdentityData();
-    const current = applyImportPreviewMetadata(existing, residents, accounts);
+    const { residents, accounts, credentials } = await loadImportIdentityData();
+    const current = applyImportPreviewMetadata(existing, residents, accounts, credentials);
     res.status(current.some((site) => site.loading) ? 202 : 200).json(current);
     return;
   }
@@ -293,7 +299,8 @@ router.get("/import/preview", async (req, res): Promise<void> => {
           unifiUserId: u.id,
           firstName: u.first_name ?? "",
           lastName: u.last_name ?? "",
-          email: u.email ?? "",
+           email: u.user_email || u.email || "",
+           nfcTokens: (u.nfc_cards ?? []).map((card) => card.token ?? "").filter(Boolean),
           groups: (u.groups ?? []).map((g) => g.name),
           credentialCount:
             (u.nfc_cards?.length ?? 0) +
@@ -308,8 +315,8 @@ router.get("/import/preview", async (req, res): Promise<void> => {
     retrySiteId,
   );
 
-  const { residents, accounts } = await loadImportIdentityData();
-  res.status(202).json(applyImportPreviewMetadata(results, residents, accounts));
+  const { residents, accounts, credentials } = await loadImportIdentityData();
+  res.status(202).json(applyImportPreviewMetadata(results, residents, accounts, credentials));
 });
 
 // ─── POST /import/residents ───────────────────────────────────────────────────
@@ -332,6 +339,9 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     return;
   }
   const residents: ImportEntry[] = parsed.data.residents;
+  const cachedSites = importPreviewJobs.get();
+  const cachedUsers = new Map((cachedSites ?? []).flatMap((site) =>
+    site.loading || site.error ? [] : site.users.map((user) => [`${site.siteId}\0${user.unifiUserId}`, user] as const)));
   for (const entry of residents) {
     if (!Number.isSafeInteger(entry.siteId) || entry.siteId <= 0 ||
         !entry.unifiUserId.trim() ||
@@ -350,7 +360,7 @@ router.post("/import/residents", async (req, res): Promise<void> => {
       async (progress) => {
         const result = await runBackgroundOperation(
           "resident import",
-          () => runImportResidents(residents, progress),
+           () => runImportResidents(residents, progress, cachedUsers),
         );
         if (!result) {
           throw new Error("Resident import could not start because API maintenance became active.");
@@ -382,6 +392,7 @@ router.get("/import/residents/progress", async (req, res): Promise<void> => {
 async function runImportResidents(
   residents: ImportEntry[],
   progress: ImportResidentsJobProgress,
+  cachedUsers: Map<string, ImportPreviewUser>,
 ): Promise<ImportResidentsJobResult> {
   let imported = 0;
   let linked = 0;
@@ -413,7 +424,10 @@ async function runImportResidents(
 
       const currentResidents = await tx.select().from(residentsTable) as ImportResidentRecord[];
       const currentAccounts = await tx.select().from(residentUnifiAccountsTable) as ImportAccountRecord[];
-      const identityIndex = new UnifiImportResolutionIndex(currentResidents, currentAccounts);
+       const currentCredentials = await tx.select({
+         residentId: credentialsTable.residentId, type: credentialsTable.type, nfcToken: credentialsTable.nfcToken,
+       }).from(credentialsTable).where(eq(credentialsTable.type, "nfc"));
+       const identityIndex = new UnifiImportResolutionIndex(currentResidents, currentAccounts, currentCredentials);
 
       for (const entry of residents) {
         try {
@@ -422,7 +436,13 @@ async function runImportResidents(
           skipped++;
           continue;
         }
-        const resolution = identityIndex.resolve(entry);
+         const cached = cachedUsers.get(`${entry.siteId}\0${entry.unifiUserId}`);
+         // Only the server's complete scan supplies credential evidence. Never trust
+         // client-submitted identifiers for automatic linking.
+         const identity = { ...entry, firstName: cached?.firstName ?? entry.firstName,
+           lastName: cached?.lastName ?? entry.lastName, email: cached?.email ?? entry.email,
+           nfcTokens: cached?.nfcTokens };
+         const resolution = identityIndex.resolve(identity);
         if (resolution.status === "review" || resolution.residentId === null && resolution.status !== "new") {
           needsReview++;
           skipped++;
@@ -487,7 +507,7 @@ async function runImportResidents(
           continue;
         }
         Object.assign(resident, freshResident);
-        const lockedResolution = identityIndex.resolve(entry);
+         const lockedResolution = identityIndex.resolve(identity);
         if ((lockedResolution.status !== "linked" && lockedResolution.status !== "match") ||
             lockedResolution.residentId !== residentId) {
           needsReview++;

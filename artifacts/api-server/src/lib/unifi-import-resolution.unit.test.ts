@@ -117,3 +117,66 @@ test("indexed batch resolution sees an earlier link without another database rea
   index.addAccount({ residentId: resident.id, siteId: incoming.siteId, unifiUserId: incoming.unifiUserId });
   assert.equal(index.resolve(incoming).status, "linked");
 });
+
+test("controller IDs are site-scoped; an identical ID at another site does not prove identity", () => {
+  const index = new UnifiImportResolutionIndex([resident], [
+    { residentId: resident.id, siteId: 1, unifiUserId: "shared-id" },
+  ]);
+  const result = index.resolve({ siteId: 2, unifiUserId: "shared-id", firstName: "Different", lastName: "Person", email: "" });
+  assert.equal(result.status, "new");
+});
+
+test("unique exact NFC token with compatible name links name-only cross-site accounts", () => {
+  const index = new UnifiImportResolutionIndex([resident], [],
+    [{ residentId: resident.id, type: "nfc", nfcToken: "A0B1C2D3" }]);
+  assert.equal(index.resolve({ ...incoming, email: "", nfcTokens: ["a0b1c2d3"] }).residentId, resident.id);
+  assert.equal(index.resolve({ ...incoming, email: "", nfcTokens: ["a0b1c2d3"] }).status, "match");
+});
+
+test("duplicate card owners, archived owners, and conflicting strong identifiers require review", () => {
+  const second = { ...resident, id: 11, email: "second@example.com" };
+  const cards = [
+    { residentId: 10, type: "nfc", nfcToken: "A0B1C2D3" },
+    { residentId: 11, type: "nfc", nfcToken: "A0B1C2D3" },
+  ];
+  assert.equal(new UnifiImportResolutionIndex([resident, second], [], cards)
+    .resolve({ ...incoming, email: "", nfcTokens: ["A0B1C2D3"] }).status, "review");
+  assert.equal(new UnifiImportResolutionIndex([{ ...resident, archivedAt: new Date() }], [], cards.slice(0, 1))
+    .resolve({ ...incoming, email: "", nfcTokens: ["A0B1C2D3"] }).status, "review");
+  assert.equal(new UnifiImportResolutionIndex([resident, second], [], cards.slice(0, 1))
+    .resolve({ ...incoming, email: second.email, nfcTokens: ["A0B1C2D3"] }).status, "review");
+});
+
+test("PIN/hash and mobile tokens are never NFC identity evidence", () => {
+  const index = new UnifiImportResolutionIndex([resident], [], [
+    { residentId: 10, type: "pin", nfcToken: "A0B1C2D3" },
+    { residentId: 10, type: "mobile_app", nfcToken: "A0B1C2D3" },
+    { residentId: 10, type: "nfc", nfcToken: "$2b$12$hash" },
+  ]);
+  assert.equal(index.resolve({ ...incoming, email: "", unitNumber: "", address: "", nfcTokens: ["A0B1C2D3", "$2b$12$hash"] }).status, "review");
+});
+
+test("matched card owner with another account on this site must be reviewed", () => {
+  const index = new UnifiImportResolutionIndex([resident],
+    [{ residentId: 10, siteId: 2, unifiUserId: "different" }],
+    [{ residentId: 10, type: "nfc", nfcToken: "A0B1C2D3" }]);
+  assert.equal(index.resolve({ ...incoming, email: "", nfcTokens: ["A0B1C2D3"] }).status, "review");
+});
+
+test("reindexing a filled profile does not invent duplicate email owners", () => {
+  const profile = { ...resident, email: "" };
+  const index = new UnifiImportResolutionIndex([profile], []);
+  profile.email = "jose@example.com";
+  index.addResident(profile);
+  assert.equal(index.resolve(incoming).status, "match");
+  index.addResident(profile);
+  assert.equal(index.resolve(incoming).status, "match");
+});
+
+test("staff selection cannot override a different email or NFC owner", () => {
+  const other = { ...resident, id: 11, email: "other@example.com" };
+  assert.equal(resolveUnifiImport({ ...incoming, existingResidentId: 11 }, [resident, other], []).status, "review");
+  const index = new UnifiImportResolutionIndex([resident, other], [],
+    [{ residentId: 10, type: "nfc", nfcToken: "A0B1C2D3" }]);
+  assert.equal(index.resolve({ ...incoming, email: "", nfcTokens: ["A0B1C2D3"], existingResidentId: 11 }).status, "review");
+});
