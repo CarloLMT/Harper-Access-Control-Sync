@@ -294,3 +294,17 @@ mtime_ms = 1790280206115
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/70eb6c58-aa82-4254-b8aa-a2ff87c907d2/7462c6a9-4d23-4882-925c-3e50b59755a9"
 storage_version_token = "1790280231044993"
 content_type = "text/csv"
+
+[[outputs]]
+id = "zU8Vbg_dglZqvRi5ws616"
+uri = "file://.agents/private-reconciliation/east-gate-scan-vs-production-2026-09-24.csv"
+type = "table"
+title = "East Gate export vs. production — discrepancies"
+description = "Read-only comparison report identifying unmatched IDs and differing fields. Does not include PIN or credential values."
+logical_id = "0b050047-3c81-41a6-9949-6e253d0bd888"
+content_hash = "sha256:83a2e98735c322586c41b38a4b1eae2c97f6aab0c4389fa084ccebf38433b13b"
+size = 329220
+mtime_ms = 1790285597771
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/0b050047-3c81-41a6-9949-6e253d0bd888/c8e14a46-d925-43c3-a9aa-cb7b85b8130c"
+storage_version_token = "1790285624133550"
+content_type = "text/csv"
