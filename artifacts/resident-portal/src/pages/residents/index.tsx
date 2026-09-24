@@ -422,7 +422,7 @@ export default function Residents() {
   };
 
   const handleExport = async () => {
-    if (!residents?.length || isLoading || residentsError || isExporting) return;
+    if (!residents?.length || isLoading || isExporting) return;
     setIsExporting(true);
     try {
       const response = await fetch(`${BASE}/api/residents/export`, {
@@ -637,7 +637,7 @@ export default function Residents() {
               variant="outline"
               size="sm"
               onClick={() => setShowExportConfirm(true)}
-              disabled={isLoading || residentsError || !residents?.length || isExporting}
+              disabled={isLoading || !residents?.length || isExporting}
               title={`Export every filtered resident from ${exportScope}, across all pages`}
               data-testid="button-export-filtered-residents"
             >
@@ -1045,6 +1045,16 @@ export default function Residents() {
           </div>
         )}
 
+        {residentsError && residentResults && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900" role="status" data-testid="status-residents-refresh-error">
+            <span>Could not refresh residents. Showing the last loaded results. {residentLoadError?.message}</span>
+            <Button variant="outline" size="sm" disabled={residentsFetching} onClick={() => void retryResidents()}>
+              <RefreshCw className={`mr-2 h-4 w-4 ${residentsFetching ? "animate-spin" : ""}`} />
+              {residentsFetching ? "Retrying…" : "Retry"}
+            </Button>
+          </div>
+        )}
+
         <div className="bg-card border rounded-lg overflow-hidden">
           <Table>
             <TableHeader>
@@ -1114,7 +1124,7 @@ export default function Residents() {
                     <TableCell><Skeleton className="h-8 w-8" /></TableCell>
                   </TableRow>
                 ))
-              ) : residentsError ? (
+              ) : residentsError && !residentResults ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center text-destructive" data-testid="status-residents-error">
                     <p>Residents could not be loaded.</p>
@@ -1423,7 +1433,7 @@ export default function Residents() {
                 event.preventDefault();
                 void handleExport();
               }}
-              disabled={isExporting || isLoading || residentsError || !residents?.length}
+              disabled={isExporting || isLoading || !residents?.length}
               data-testid="button-confirm-resident-export"
             >
               <Download className="mr-2 h-4 w-4" />

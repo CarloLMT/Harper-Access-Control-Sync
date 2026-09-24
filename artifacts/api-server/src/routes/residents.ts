@@ -1,7 +1,10 @@
 import { Router, type IRouter } from "express";
 import { eq, ilike, or, and, inArray, sql, isNull, isNotNull, ne, getTableColumns } from "drizzle-orm";
 import PDFDocument from "pdfkit";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 import { normalizeResidentFields } from "../lib/format";
+import { LIST_SYNC_ERROR_LIMIT, listSiteAccounts } from "../lib/resident-list-summary";
 import {
   db,
   residentsTable,
@@ -43,6 +46,7 @@ import {
 } from "../lib/vehicle-plate-normalization";
 
 const router: IRouter = Router();
+const gzipAsync = promisify(gzip);
 
 router.get("/residents", async (req, res): Promise<void> => {
   const parsed = ListResidentsQueryParams.safeParse(req.query);
@@ -85,7 +89,11 @@ router.get("/residents", async (req, res): Promise<void> => {
   )`.as("sync_batch_id");
 
   let query = db
-    .select({ ...getTableColumns(residentsTable), syncedSiteCount, syncedSiteNames, erroredSiteNames, syncBatchId })
+    .select({
+      ...getTableColumns(residentsTable),
+      syncError: sql<string | null>`left(${residentsTable.syncError}, ${LIST_SYNC_ERROR_LIMIT + 1})`,
+      syncedSiteCount, syncedSiteNames, erroredSiteNames, syncBatchId,
+    })
     .from(residentsTable)
     .$dynamic();
 
@@ -262,31 +270,43 @@ router.get("/residents", async (req, res): Promise<void> => {
   const activeSites = await db
     .select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug, name: unifiSitesTable.name })
     .from(unifiSitesTable)
-    .where(eq(unifiSitesTable.isActive, true))
+    .where(and(
+      eq(unifiSitesTable.isActive, true),
+      linkedSite?.trim() ? eq(unifiSitesTable.slug, linkedSite.trim()) : undefined,
+    ))
     .orderBy(unifiSitesTable.name, unifiSitesTable.id);
   const residentIds = residents.map((resident) => resident.id);
-  const siteAccountRows = residentIds.length
-    ? await db.select().from(residentUnifiAccountsTable)
-        .where(inArray(residentUnifiAccountsTable.residentId, residentIds))
+  const siteAccountRows = residentIds.length && activeSites.length
+    ? await db.select({
+        residentId: residentUnifiAccountsTable.residentId,
+        siteId: residentUnifiAccountsTable.siteId,
+        unifiUserId: residentUnifiAccountsTable.unifiUserId,
+        syncStatus: residentUnifiAccountsTable.syncStatus,
+        syncError: sql<string | null>`left(${residentUnifiAccountsTable.syncError}, ${LIST_SYNC_ERROR_LIMIT + 1})`,
+        syncedAt: residentUnifiAccountsTable.syncedAt,
+      }).from(residentUnifiAccountsTable)
+        .where(and(
+          inArray(residentUnifiAccountsTable.residentId, residentIds),
+          inArray(residentUnifiAccountsTable.siteId, activeSites.map((site) => site.id)),
+        ))
     : [];
-  const siteAccountByKey = new Map(
-    siteAccountRows.map((account) => [`${account.residentId}:${account.siteId}`, account]),
-  );
-  res.json(residents.map((resident) => ({
-    ...resident,
-    siteAccounts: activeSites.map((site) => {
-      const account = siteAccountByKey.get(`${resident.id}:${site.id}`);
-      return {
-        siteId: site.id,
-        siteSlug: site.slug,
-        siteName: site.name,
-        unifiUserId: account?.unifiUserId ?? null,
-        syncStatus: account?.syncStatus ?? "not_synced",
-        syncError: account?.syncError ?? null,
-        syncedAt: account?.syncedAt ?? null,
-      };
-    }),
-  })));
+  const body = JSON.stringify(listSiteAccounts(residents, activeSites, siteAccountRows));
+  res.vary("Accept-Encoding");
+  const acceptsGzip = (req.headers["accept-encoding"] ?? "")
+    .split(",")
+    .some((encoding) => {
+      const [name, ...options] = encoding.trim().split(";");
+      const quality = options.find((option) => option.trim().startsWith("q="));
+      return name === "gzip" && (!quality || Number(quality.trim().slice(2)) > 0);
+    });
+  if (body.length > 128_000 && acceptsGzip) {
+    const compressed = await gzipAsync(body);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Encoding", "gzip");
+    res.send(compressed);
+  } else {
+    res.type("json").send(body);
+  }
 });
 
 router.post("/residents", async (req, res): Promise<void> => {
