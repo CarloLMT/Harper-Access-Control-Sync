@@ -703,6 +703,11 @@ export interface ImportResidentEntry {
 }
 
 export interface ImportResidentBatch {
+  /**
+   * Explicitly selected site; every submitted account must belong to this site.
+   * @minimum 1
+   */
+  siteId: number;
   residents: ImportResidentEntry[];
 }
 
@@ -1830,14 +1835,26 @@ export type TriggerLdapRefresh200 = {
 
 export type GetImportPreviewParams = {
   /**
-   * True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
+   * Selected active site. Required for refresh and retry. Passive reads return only this site's cached results; without a site selection they return an empty array.
+   * @minimum 1
+   */
+  siteId?: number;
+  /**
+   * True starts a fresh scan of siteId only. Passive reads never contact controllers.
    */
   refresh?: boolean;
   /**
-   * Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.
+   * Legacy per-site refresh; must equal siteId and cannot be combined with refresh.
    * @minimum 1
    */
   retrySiteId?: number;
+};
+
+export type PullFromUnifiParams = {
+  /**
+   * @minimum 1
+   */
+  siteId: number;
 };
 
 export type ListAccessEventsParams = {

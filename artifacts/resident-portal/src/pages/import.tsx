@@ -14,9 +14,11 @@ import { downloadUnifiScanCsv } from "@/lib/unifi-scan-csv";
 import { getImportOutcome } from "@/lib/import-outcome";
 import { formatImportElapsed, formatTimeSinceUpdate, getImportProgressDisplay } from "@/lib/import-progress";
 import { eligibleNameReviewPairs } from "@/lib/import-name-review";
+import { clearImportSiteSelection, forImportSite } from "@/lib/import-site-scope";
 import { Progress } from "@/components/ui/progress";
 import {
   useGetImportPreview,
+  useListSites,
   getImportPreview,
   getGetImportPreviewQueryKey,
   useImportResidents,
@@ -212,6 +214,9 @@ function UserRow({
 export default function ImportPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [selectedSiteId, setSelectedSiteId] = useState<number | undefined>();
+  const { data: configuredSites, isLoading: isSitesLoading, error: sitesError } = useListSites();
+  const activeSites = configuredSites?.filter(site => site.isActive) ?? [];
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [sitePages, setSitePages] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<Map<string, SelectedUser>>(new Map());
@@ -221,8 +226,10 @@ export default function ImportPage() {
   const [nameReviewOpen, setNameReviewOpen] = useState(false);
   const [excludedNamePairs, setExcludedNamePairs] = useState<Set<string>>(new Set());
   const [nameReviewAcknowledged, setNameReviewAcknowledged] = useState(false);
+  const [exportSiteId, setExportSiteId] = useState<number | null>(null);
   const [importResult, setImportResult] = useState<ImportResidentsResult | null>(null);
   const [acceptedJob, setAcceptedJob] = useState<ImportResidentsJob | null>(null);
+  const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
   const [pullResult, setPullResult] = useState<{ synced: number; failed: number; errors: string[] } | null>(null);
   const [isStartingRefresh, setIsStartingRefresh] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -243,11 +250,12 @@ export default function ImportPage() {
     },
   });
 
-  const displayedJob = progressJob ?? acceptedJob;
+  const currentJob = progressJob ?? acceptedJob;
+  const displayedJob = currentJob?.id === dismissedJobId ? null : currentJob;
   const isRunningImport = displayedJob?.status === "running";
   const isImportStatusUnknown = (isProgressError && (!progressJob || progressJob.status === "running"))
     || (!!acceptedJob && acceptedJob.status === "running" && isProgressFetched && progressJob === null);
-  const importActionsLocked = isProgressLoading || isRunningImport || isImportStatusUnknown;
+  const importActionsLocked = isProgressLoading || currentJob?.status === "running" || isImportStatusUnknown;
   const progressDisplay = displayedJob ? getImportProgressDisplay(displayedJob) : null;
 
   useEffect(() => {
@@ -257,13 +265,13 @@ export default function ImportPage() {
   }, [isRunningImport]);
 
   useEffect(() => {
-    if (!progressJob || progressJob.status === "running") return;
+    if (!progressJob || progressJob.status === "running" || progressJob.id === dismissedJobId) return;
 
     setImportResult(progressJob.result);
     if (handledTerminalImportJobs.has(progressJob.id)) return;
     handledTerminalImportJobs.add(progressJob.id);
 
-    if (progressJob.profilesCommitted) setSelected(new Map());
+    if (progressJob.profilesCommitted) setSelected(clearImportSiteSelection());
     void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
@@ -280,42 +288,43 @@ export default function ImportPage() {
           : "default",
       });
     }
-  }, [progressJob, queryClient, toast]);
+  }, [progressJob, dismissedJobId, queryClient, toast]);
 
-  const { data: sites, isLoading, error, refetch } = useGetImportPreview(
-    undefined,
+  const { data: cachedSites, isLoading, error, refetch } = useGetImportPreview(
+    { siteId: selectedSiteId },
     {
       query: {
-        queryKey: getGetImportPreviewQueryKey(),
-        enabled: !isStartingRefresh,
+        queryKey: getGetImportPreviewQueryKey({ siteId: selectedSiteId }),
+        enabled: selectedSiteId !== undefined && !isStartingRefresh,
         refetchInterval: (query) =>
           query.state.data?.some((site) => site.loading) ? 1_500 : false,
       },
     },
   );
+  const sites = forImportSite(cachedSites, selectedSiteId);
   const isPreviewLoading = sites?.some((site) => site.loading) ?? false;
   const exportableSites = sites?.filter(site => !site.loading && !site.queued && !site.error && site.users.length > 0) ?? [];
   const handleExport = (siteId?: number) => {
-    const exportSites = siteId === undefined ? exportableSites : exportableSites.filter(site => site.siteId === siteId);
+    const exportSites = forImportSite(exportableSites, selectedSiteId)
+      .filter(site => siteId === undefined || site.siteId === siteId);
+    if (!selectedSiteId || exportSiteId !== selectedSiteId || !exportSites.length) return;
     try {
-      const count = downloadUnifiScanCsv(exportSites, siteId === undefined ? "all-scanned-sites" : `${exportSites[0]?.siteName ?? "site"}-${siteId}`);
-      const omitted = siteId === undefined
-        ? sites?.filter(site => site.loading || site.queued || site.error).map(site => site.siteName) ?? []
-        : [];
+      const count = downloadUnifiScanCsv(exportSites, `${exportSites[0].siteName}-${selectedSiteId}`);
       toast({
         title: `Exported ${count.toLocaleString()} scanned accounts`,
-        description: omitted.length
-          ? `Incomplete or failed sites excluded: ${omitted.join(", ")}. Export those sites after a successful scan.`
-          : "Includes all scanned accounts, regardless of import selection or status.",
+        description: "Includes all scanned accounts for the selected site, regardless of import selection or status.",
       });
     } catch (error) {
       toast({ title: "Export failed", description: error instanceof Error ? error.message : "Could not export scan results.", variant: "destructive" });
+    } finally {
+      setExportSiteId(null);
     }
   };
 
   const { mutate: doImport, isPending: isImporting } = useImportResidents({
     mutation: {
       onSuccess: (data) => {
+        setDismissedJobId(null);
         initiatedJobId.current = data.id;
         setAcceptedJob(data);
         queryClient.setQueryData(getGetImportResidentsProgressQueryKey(), data);
@@ -448,10 +457,11 @@ export default function ImportPage() {
   }
 
   function selectVerifiedMatches() {
-    if (importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading) return;
+    if (!selectedSiteId || importActionsLocked || isImporting || isStartingRefresh || isPreviewLoading) return;
     setSelected((previous) => {
       const next = new Map(previous);
       for (const site of sites ?? []) {
+        if (site.siteId !== selectedSiteId) continue;
         if (site.loading || site.queued || site.error) continue;
         for (const user of site.users) {
           if (user.matchStatus !== "match" || !user.matchedResidentId) continue;
@@ -503,8 +513,8 @@ export default function ImportPage() {
   }
 
   function handleImport() {
-    if (importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
-    const residents = [...selected.values()].map((s) => {
+    if (!selectedSiteId || importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
+    const residents = forImportSite([...selected.values()], selectedSiteId).map((s) => {
       const key = `${s.siteId}:${s.unifiUserId}`;
       return {
         ...s,
@@ -512,23 +522,43 @@ export default function ImportPage() {
         address: addresses[key] ?? s.address,
       };
     });
-    doImport({ data: { residents } });
+    if (!residents.length || residents.length !== selected.size) return;
+    doImport({ data: { siteId: selectedSiteId, residents } });
   }
 
-  async function handleRefresh(retrySiteId?: number) {
-    if (isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting) return;
+  function changeSite(value: string) {
+    if (importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading) return;
+    const id = Number(value);
+    if (!activeSites.some(site => site.id === id)) return;
+    if (currentJob?.status === "running") return;
+    setDismissedJobId(currentJob?.id ?? null);
+    setAcceptedJob(null);
+    setSelectedSiteId(id);
+    setSelected(clearImportSiteSelection());
+    setUnitNumbers({});
+    setAddresses({});
+    setCandidateSelections({});
+    setNameReviewOpen(false);
+    setExportSiteId(null);
+    setExcludedNamePairs(new Set());
+    setNameReviewAcknowledged(false);
+    setImportResult(null);
+    setPullResult(null);
+    setSitePages({});
+    setExpanded({});
+  }
+
+  async function handleRefresh() {
+    if (!selectedSiteId || isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting) return;
     setNameReviewOpen(false);
     setIsStartingRefresh(true);
-    setSitePages(previous => retrySiteId === undefined ? {} : { ...previous, [retrySiteId]: 0 });
-    // Clear only selections whose inventory will be replaced.
-    setSelected((previous) => retrySiteId === undefined ? new Map() :
-      new Map([...previous].filter(([, user]) => user.siteId !== retrySiteId)));
-    setCandidateSelections(previous => retrySiteId === undefined ? {} :
-      Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith(`${retrySiteId}:`))));
+    setSitePages({});
+    setSelected(clearImportSiteSelection());
+    setCandidateSelections({});
     try {
-      await queryClient.cancelQueries({ queryKey: getGetImportPreviewQueryKey() });
-      const refreshed = await getImportPreview(retrySiteId === undefined ? { refresh: true } : { retrySiteId });
-      queryClient.setQueryData(getGetImportPreviewQueryKey(), refreshed);
+      await queryClient.cancelQueries({ queryKey: getGetImportPreviewQueryKey({ siteId: selectedSiteId }) });
+      const refreshed = await getImportPreview({ siteId: selectedSiteId, refresh: true });
+      queryClient.setQueryData(getGetImportPreviewQueryKey({ siteId: selectedSiteId }), refreshed);
     } catch (err) {
       toast({
         title: "Could not refresh preview",
@@ -540,7 +570,7 @@ export default function ImportPage() {
     }
   }
 
-  const totalSelected = selected.size;
+  const totalSelected = forImportSite([...selected.values()], selectedSiteId).length;
   const totalAccounts = sites?.reduce((sum, s) => sum + s.users.length, 0) ?? 0;
   const totalLinked = sites?.reduce(
     (sum, s) => sum + s.users.filter((u) => u.matchStatus === "linked" || u.alreadyImported).length,
@@ -566,12 +596,24 @@ export default function ImportPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="min-w-[220px]">
+              <Label htmlFor="import-site" className="text-xs mb-1 block">Controller site</Label>
+              <Select value={selectedSiteId?.toString() ?? ""} onValueChange={changeSite}
+                disabled={isSitesLoading || importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading}>
+                <SelectTrigger id="import-site" aria-label="Choose controller site" className="bg-background">
+                  <SelectValue placeholder="Choose one site…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {activeSites.map(site => <SelectItem key={site.id} value={site.id.toString()}>{site.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <Button
               variant="outline"
               size="sm"
               className="gap-2"
-              disabled={exportableSites.length === 0 || isStartingRefresh}
-              onClick={() => handleExport()}
+              disabled={!selectedSiteId || exportableSites.length === 0 || isStartingRefresh}
+              onClick={() => selectedSiteId && setExportSiteId(selectedSiteId)}
               title="Export every user from completed site scans, including already-imported users"
             >
               <Download className="w-4 h-4" />
@@ -583,10 +625,10 @@ export default function ImportPage() {
                 size="sm"
                 className="gap-2"
                 onClick={() => {
-                  if (!importActionsLocked && !isImporting) doPull();
+        if (selectedSiteId && !importActionsLocked && !isImporting) doPull({ params: { siteId: selectedSiteId } });
                 }}
-                disabled={isPulling || importActionsLocked || isImporting}
-                title="Re-fetch groups and credentials for all imported residents from UniFi"
+                disabled={!selectedSiteId || isPulling || importActionsLocked || isImporting}
+                title="Re-fetch groups and credentials for imported residents on this site only"
               >
                 {isPulling ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
                 Pull from UniFi
@@ -597,16 +639,19 @@ export default function ImportPage() {
               size="sm"
               className="gap-2 bg-primary/5 hover:bg-primary/10 border-primary/20 text-primary"
               onClick={() => void handleRefresh()}
-              disabled={isLoading || isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting}
-              title={isPreviewLoading ? "A UniFi inventory scan is already running" : "Start a fresh UniFi inventory scan"}
+              disabled={!selectedSiteId || isLoading || isStartingRefresh || isPreviewLoading || importActionsLocked || isImporting || isPulling}
+              title={isPreviewLoading ? "A UniFi inventory scan is already running" : "Load only the selected site's UniFi inventory"}
             >
               {isStartingRefresh || isPreviewLoading
                 ? <Loader2 className="w-4 h-4 animate-spin" />
                 : <RefreshCw className="w-4 h-4" />}
-              {isStartingRefresh || isPreviewLoading ? "Scanning…" : sites?.length ? "Refresh Inventory" : "Scan UniFi"}
+              {isStartingRefresh || isPreviewLoading ? "Scanning…" : "Scan / Load Selected Site"}
             </Button>
           </div>
         </div>
+        {sitesError && <p role="alert" className="text-sm text-destructive">Could not load configured sites: {sitesError.message}</p>}
+        {!isSitesLoading && !sitesError && activeSites.length === 0 &&
+          <p className="text-sm text-muted-foreground">No active controller sites are configured.</p>}
 
         {/* Result banners */}
         {isRunningImport && !isImportStatusUnknown && displayedJob && progressDisplay && (
@@ -772,7 +817,11 @@ export default function ImportPage() {
           </Card>
         )}
 
-        {isLoading ? (
+        {selectedSiteId === undefined ? (
+          <Card className="shadow-sm"><CardContent className="py-8 text-sm text-muted-foreground">
+            Choose one active site, then click Scan / Load Selected Site. Opening this page does not contact UniFi.
+          </CardContent></Card>
+        ) : isLoading ? (
           <Card>
             <CardContent className="flex items-center gap-3 py-12 justify-center text-muted-foreground">
               <Loader2 className="w-6 h-6 animate-spin text-primary/50" />
@@ -793,7 +842,7 @@ export default function ImportPage() {
                 <CardHeader>
                   <CardTitle className="text-lg">Not scanned yet</CardTitle>
                   <CardDescription className="text-base mt-2">
-                    No scan results are available. Click Scan UniFi to read users from connected sites.
+                    No scan results are available for this site. Click Scan / Load Selected Site to read its users.
                     Opening this page does not contact UniFi.
                   </CardDescription>
                 </CardHeader>
@@ -801,7 +850,7 @@ export default function ImportPage() {
             ) : !isPreviewLoading && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/30 p-3 rounded-lg border border-border/50">
                 <Users className="w-4 h-4 text-primary/60 shrink-0" />
-                Showing the last scan results. Click Refresh Inventory to check for changes in UniFi.
+                Showing the last scan results for this site. Click Scan / Load Selected Site to check for changes in UniFi.
                 Results are kept until the server restarts.
               </div>
             )}
@@ -809,12 +858,12 @@ export default function ImportPage() {
               {sites?.length ? (
                <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border bg-blue-50/60 dark:bg-blue-950/20 p-3">
                 <div className="text-sm">
-                  <strong>{verifiedMatches.length.toLocaleString()}</strong> verified, not-yet-linked account matches across completed scans
+                  <strong>{verifiedMatches.length.toLocaleString()}</strong> verified, not-yet-linked account matches on this site
                   {" · "}<strong>{needsReviewCount.toLocaleString()}</strong> need review
                    <p className="text-xs text-muted-foreground">
                      Name-only accounts are not matched automatically. {nameReviewPairs.length.toLocaleString()} eligible for bulk staff confirmation;
                      {" "}{Math.max(0, needsReviewCount - nameReviewPairs.length).toLocaleString()} remain for individual review or are already selected.
-                     Failed or incomplete site scans are excluded; selection covers every page of each completed scan.
+                     Failed or incomplete scans are excluded; selection covers every page of this site's completed scan.
                    </p>
                 </div>
                  <div className="flex gap-2 flex-wrap">
@@ -903,7 +952,7 @@ export default function ImportPage() {
                             variant="outline"
                             className="text-xs h-8 gap-1.5 bg-background"
                             disabled={isStartingRefresh || site.loading || site.queued || !!site.error || site.users.length === 0}
-                            onClick={() => handleExport(site.siteId)}
+                            onClick={() => setExportSiteId(site.siteId)}
                             title={`Export scanned users from ${site.siteName}`}
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -916,7 +965,7 @@ export default function ImportPage() {
                               disabled={isStartingRefresh || isPreviewLoading || isImporting || isPulling || importActionsLocked}
                               title={isPreviewLoading ? "Wait for the current scan to finish before refreshing" : `Refresh ${site.siteName} only`}
                               aria-label={`Refresh ${site.siteName}`}
-                              onClick={() => void handleRefresh(site.siteId)}
+                              onClick={() => void handleRefresh()}
                             >
                               <RefreshCw className={`w-3.5 h-3.5 ${site.loading && !site.queued ? "animate-spin" : ""}`} />
                               Refresh
@@ -1003,7 +1052,7 @@ export default function ImportPage() {
                         <Loader2 className="w-5 h-5 animate-spin text-primary/50" />
                         <span className="text-center max-w-md leading-relaxed">
                         {site.queued
-                          ? "Sites are scanned one at a time. This site will start automatically when its turn arrives."
+                          ? "Waiting for this site's scan to start."
                           : "Reading the full UniFi inventory in small batches. You can safely leave this page and return while it runs."}
                         </span>
                       </CardContent>
@@ -1068,6 +1117,20 @@ export default function ImportPage() {
                 disabled={!nameReviewAcknowledged || !approvedNamePairs.length || importActionsLocked || isImporting || isPulling || isStartingRefresh || isPreviewLoading}>
                 Confirm {approvedNamePairs.length.toLocaleString()} selections
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={exportSiteId !== null} onOpenChange={open => { if (!open) setExportSiteId(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Export controller accounts?</DialogTitle>
+              <DialogDescription>
+                The CSV includes names, email addresses, controller account IDs and credential counts for every scanned account on the selected site, including accounts not chosen for import. Keep it secure.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setExportSiteId(null)}>Cancel</Button>
+              <Button disabled={exportSiteId !== selectedSiteId || !exportableSites.length} onClick={() => handleExport(exportSiteId ?? undefined)}>Download selected site CSV</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

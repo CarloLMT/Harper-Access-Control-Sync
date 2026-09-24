@@ -17,6 +17,14 @@ export interface ImportPreviewSiteState<TUser> {
   progressCount: number;
 }
 
+/** Never expose another site's cached inventory to a selected-site view. */
+export function selectedImportPreview<TUser>(
+  states: ImportPreviewSiteState<TUser>[] | undefined,
+  siteId: number | undefined,
+): ImportPreviewSiteState<TUser>[] {
+  return siteId === undefined ? [] : (states ?? []).filter((state) => state.siteId === siteId);
+}
+
 export interface ImportPreviewSite {
   id: number;
   name: string;

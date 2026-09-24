@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyImportPreviewLinks, applyImportPreviewMetadata, ImportPreviewJobCache } from "./import-preview-job";
+import { applyImportPreviewLinks, applyImportPreviewMetadata, ImportPreviewJobCache, selectedImportPreview } from "./import-preview-job";
 import { UnifiImportResolutionIndex } from "./unifi-import-resolution";
 
 const site = { id: 1, name: "Main Gate", slug: "main" };
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("a selected site request scans only its target; no selection or a different site sees no inventory", async () => {
+  const cache = new ImportPreviewJobCache<typeof site, string>();
+  const calls: number[] = [];
+  const chosen = { ...site, id: 2, name: "Second" };
+  cache.start([chosen], async (target, progress) => {
+    calls.push(target.id);
+    progress(25);
+    return ["second-user"];
+  });
+  await tick();
+  assert.deepEqual(calls, [2]);
+  assert.deepEqual(selectedImportPreview(cache.get(), undefined), []);
+  assert.deepEqual(selectedImportPreview(cache.get(), 1), []);
+  assert.deepEqual(selectedImportPreview(cache.get(), 2)[0].users, ["second-user"]);
+});
 
 test("preview and commit share NFC identity resolution without exposing raw tokens", () => {
   const resident = { id: 7, firstName: "Jane", lastName: "Doe", email: "", archivedAt: null };

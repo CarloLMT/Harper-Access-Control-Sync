@@ -1910,21 +1910,28 @@ paths:
     get:
       operationId: getImportPreview
       tags: [import]
-      summary: Read the last UniFi import preview; scan only on explicit refresh
+      summary: Read or explicitly scan one selected UniFi site
       parameters:
+        - in: query
+          name: siteId
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Selected active site. Required for refresh and retry. Passive reads return only this site's cached results; without a site selection they return an empty array.
         - in: query
           name: refresh
           required: false
           schema:
             type: boolean
-          description: True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.
+          description: True starts a fresh scan of siteId only. Passive reads never contact controllers.
         - in: query
           name: retrySiteId
           required: false
           schema:
             type: integer
             minimum: 1
-          description: Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.
+          description: Legacy per-site refresh; must equal siteId and cannot be combined with refresh.
       responses:
         "200":
           description: Last import candidates per site, or an empty array when no scan is available. Reading never starts a scan.
@@ -1943,7 +1950,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/UnifiImportSitePreview"
         "400":
-          description: Invalid retry parameters or no failed scan for this active site
+          description: Invalid site selection or retry parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Another selected site is currently being scanned
           content:
             application/json:
               schema:
@@ -2009,11 +2022,23 @@ paths:
     post:
       operationId: pullFromUnifi
       tags: [import]
-      summary: Re-sync groups, credentials, and license plates for all imported residents
+      summary: Re-sync imported accounts on the selected site
       description: >
-        For every resident already linked to a UniFi account, fetches the latest
-        user data from UniFi and updates local groups, credentials, and vehicles.
+        Fetches the latest user data for accounts linked to the specified active site only.
+      parameters:
+        - in: query
+          name: siteId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
       responses:
+        "400":
+          description: Missing or inactive site selection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "200":
           description: Sync result
           content:
@@ -3622,11 +3647,16 @@ components:
     ImportResidentBatch:
       type: object
       properties:
+        siteId:
+          type: integer
+          minimum: 1
+          description: Explicitly selected site; every submitted account must belong to this site.
         residents:
           type: array
           items:
             $ref: "#/components/schemas/ImportResidentEntry"
       required:
+        - siteId
         - residents
 
     PullFromUnifiResult:

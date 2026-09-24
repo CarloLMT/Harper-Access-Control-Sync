@@ -2185,22 +2185,29 @@ export const TestSiteConnectionResponse = zod.object({
 });
 
 /**
- * @summary Read the last UniFi import preview; scan only on explicit refresh
+ * @summary Read or explicitly scan one selected UniFi site
  */
 
 export const GetImportPreviewQueryParams = zod.object({
+  siteId: zod.coerce
+    .number()
+    .min(1)
+    .optional()
+    .describe(
+      "Selected active site. Required for refresh and retry. Passive reads return only this site's cached results; without a site selection they return an empty array.",
+    ),
   refresh: zod.coerce
     .boolean()
     .optional()
     .describe(
-      "True starts a fresh sequential scan. Without refresh or retrySiteId, returns the last process-cached results, current progress, or an empty array if not scanned. Active scans are always reused.",
+      "True starts a fresh scan of siteId only. Passive reads never contact controllers.",
     ),
   retrySiteId: zod.coerce
     .number()
     .min(1)
     .optional()
     .describe(
-      "Explicitly refresh only this active site from the cached inventory, whether its previous scan succeeded or failed, preserving other results. Cannot be combined with refresh. An active scan is reused.",
+      "Legacy per-site refresh; must equal siteId and cannot be combined with refresh.",
     ),
 });
 
@@ -2286,6 +2293,12 @@ export const GetImportPreviewResponse = zod.array(GetImportPreviewResponseItem);
  */
 
 export const ImportResidentsBody = zod.object({
+  siteId: zod
+    .number()
+    .min(1)
+    .describe(
+      "Explicitly selected site; every submitted account must belong to this site.",
+    ),
   residents: zod.array(
     zod.object({
       siteId: zod.number(),
@@ -2384,10 +2397,15 @@ export const GetImportResidentsProgressResponse = zod.union([
 ]);
 
 /**
- * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.
+ * Fetches the latest user data for accounts linked to the specified active site only.
 
- * @summary Re-sync groups, credentials, and license plates for all imported residents
+ * @summary Re-sync imported accounts on the selected site
  */
+
+export const PullFromUnifiQueryParams = zod.object({
+  siteId: zod.coerce.number().min(1),
+});
+
 export const PullFromUnifiResponse = zod.object({
   synced: zod.number(),
   failed: zod.number(),

@@ -18,7 +18,7 @@ import {
   acquireResidentIdentityLocks,
   ResidentIdentityConflictError,
 } from "../lib/resident-identity";
-import { applyImportPreviewMetadata, ImportPreviewJobCache } from "../lib/import-preview-job";
+import { applyImportPreviewMetadata, ImportPreviewJobCache, selectedImportPreview } from "../lib/import-preview-job";
 import {
   ImportResidentsJobConflictError,
   ImportResidentsJobRunError,
@@ -248,14 +248,30 @@ async function syncGroupsForSite(client: UnifiSiteClient, siteId: number): Promi
 
 router.get("/import/preview", async (req, res): Promise<void> => {
   const refresh = req.query.refresh === "true" || req.query.refresh === "1";
+  const siteRaw = req.query.siteId;
+  const siteId = typeof siteRaw === "string" && /^[1-9]\d*$/.test(siteRaw) ? Number(siteRaw) : undefined;
   const retryRaw = req.query.retrySiteId;
   const retrySiteId = typeof retryRaw === "string" && /^[1-9]\d*$/.test(retryRaw) ? Number(retryRaw) : undefined;
-  if (retryRaw !== undefined && (retrySiteId === undefined || !Number.isSafeInteger(retrySiteId) || refresh)) {
-    res.status(400).json({ error: "Provide a positive retrySiteId without refresh." });
+  if ((siteRaw !== undefined && (siteId === undefined || !Number.isSafeInteger(siteId))) ||
+      (retryRaw !== undefined && (retrySiteId === undefined || !Number.isSafeInteger(retrySiteId) || refresh)) ||
+      ((refresh || retrySiteId !== undefined) && siteId === undefined) ||
+      (retrySiteId !== undefined && retrySiteId !== siteId)) {
+    res.status(400).json({ error: "Select a valid siteId; retrySiteId must match it and cannot be combined with refresh." });
     return;
   }
-  const existing = importPreviewJobs.get(refresh || retrySiteId !== undefined);
-  if (existing) {
+  const activeScan = importPreviewJobs.get()?.some((site) => site.loading);
+  if (activeScan && (refresh || retrySiteId !== undefined) &&
+      !importPreviewJobs.get()?.some((site) => site.siteId === siteId && site.loading)) {
+    res.status(409).json({ error: "Another site is being scanned. Wait for it to finish before loading this site." });
+    return;
+  }
+  const existing = selectedImportPreview(importPreviewJobs.get(refresh || retrySiteId !== undefined), siteId);
+  if (activeScan && existing.length) {
+    const { residents, accounts, credentials } = await loadImportIdentityData();
+    res.status(202).json(applyImportPreviewMetadata(existing, residents, accounts, credentials));
+    return;
+  }
+  if (existing.length) {
     const { residents, accounts, credentials } = await loadImportIdentityData();
     const current = applyImportPreviewMetadata(existing, residents, accounts, credentials);
     res.status(current.some((site) => site.loading) ? 202 : 200).json(current);
@@ -274,15 +290,19 @@ router.get("/import/preview", async (req, res): Promise<void> => {
     .from(unifiSitesTable)
     .where(eq(unifiSitesTable.isActive, true));
 
+  const target = sites.find((site) => site.id === siteId);
+  if (!target) {
+    res.status(400).json({ error: "Selected site is not active or does not exist." });
+    return;
+  }
   if (retrySiteId !== undefined &&
-      (!sites.some((site) => site.id === retrySiteId) ||
-       !importPreviewJobs.get()?.some((site) => site.siteId === retrySiteId))) {
+      !importPreviewJobs.get()?.some((site) => site.siteId === retrySiteId)) {
     res.status(400).json({ error: "No cached scan is available for this active site. Refresh the inventory first." });
     return;
   }
 
   const results = importPreviewJobs.start(
-    sites,
+    [target],
     async (site, onProgress) => {
       const token = process.env[site.tokenEnvKey];
       if (!token) {
@@ -312,7 +332,6 @@ router.get("/import/preview", async (req, res): Promise<void> => {
         };
       });
     },
-    retrySiteId,
   );
 
   const { residents, accounts, credentials } = await loadImportIdentityData();
@@ -339,7 +358,22 @@ router.post("/import/residents", async (req, res): Promise<void> => {
     return;
   }
   const residents: ImportEntry[] = parsed.data.residents;
+  const selectedSiteId = parsed.data.siteId;
+  if (!Number.isSafeInteger(selectedSiteId) || residents.some((entry) => entry.siteId !== selectedSiteId)) {
+    res.status(400).json({ error: "All imported accounts must belong to the selected site." });
+    return;
+  }
   const cachedSites = importPreviewJobs.get();
+  if (!cachedSites?.some((site) => site.siteId === selectedSiteId && !site.loading && !site.error)) {
+    res.status(400).json({ error: "Load a complete scan for the selected site before importing." });
+    return;
+  }
+  const [activeSite] = await db.select({ id: unifiSitesTable.id }).from(unifiSitesTable)
+    .where(and(eq(unifiSitesTable.id, selectedSiteId), eq(unifiSitesTable.isActive, true)));
+  if (!activeSite) {
+    res.status(400).json({ error: "Selected site is not active or does not exist." });
+    return;
+  }
   const cachedUsers = new Map((cachedSites ?? []).flatMap((site) =>
     site.loading || site.error ? [] : site.users.map((user) => [`${site.siteId}\0${user.unifiUserId}`, user] as const)));
   for (const entry of residents) {
@@ -638,7 +672,19 @@ async function runImportResidents(
 // Re-syncs groups, credentials, and license plates for ALL already-imported
 // residents from their respective UniFi sites.
 
-router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
+router.post("/import/pull-from-unifi", async (req, res): Promise<void> => {
+  const raw = req.query.siteId;
+  const siteId = typeof raw === "string" && /^[1-9]\d*$/.test(raw) ? Number(raw) : undefined;
+  if (siteId === undefined || !Number.isSafeInteger(siteId)) {
+    res.status(400).json({ error: "Select a valid siteId." });
+    return;
+  }
+  const sites = await db.select().from(unifiSitesTable)
+    .where(and(eq(unifiSitesTable.isActive, true), eq(unifiSitesTable.id, siteId)));
+  if (!sites.length) {
+    res.status(400).json({ error: "Selected site is not active or does not exist." });
+    return;
+  }
   const accounts = await db
     .select({
       residentId: residentUnifiAccountsTable.residentId,
@@ -646,9 +692,9 @@ router.post("/import/pull-from-unifi", async (_req, res): Promise<void> => {
       unifiUserId: residentUnifiAccountsTable.unifiUserId,
     })
     .from(residentUnifiAccountsTable)
-    .where(eq(residentUnifiAccountsTable.syncStatus, "synced"));
+    .where(and(eq(residentUnifiAccountsTable.syncStatus, "synced"),
+      eq(residentUnifiAccountsTable.siteId, siteId)));
 
-  const sites = await db.select().from(unifiSitesTable).where(eq(unifiSitesTable.isActive, true));
   const siteMap = new Map(sites.map((s) => [s.id, s]));
 
   // Group accounts by site so we only create one client per site

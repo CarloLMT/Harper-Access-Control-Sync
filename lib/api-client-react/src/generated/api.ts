@@ -83,6 +83,7 @@ import type {
   PortalUpdateContactBody,
   PortalUser,
   PortalVehicleView,
+  PullFromUnifiParams,
   PullFromUnifiResult,
   RegisterTenant201,
   RegisterTenantBody,
@@ -6729,7 +6730,7 @@ export const useTestSiteConnection = <
 };
 
 /**
- * @summary Read the last UniFi import preview; scan only on explicit refresh
+ * @summary Read or explicitly scan one selected UniFi site
  */
 export const getGetImportPreviewUrl = (params?: GetImportPreviewParams) => {
   const normalizedParams = new URLSearchParams();
@@ -6799,7 +6800,7 @@ export type GetImportPreviewQueryResult = NonNullable<
 export type GetImportPreviewQueryError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Read the last UniFi import preview; scan only on explicit refresh
+ * @summary Read or explicitly scan one selected UniFi site
  */
 
 export function useGetImportPreview<
@@ -6993,18 +6994,31 @@ export function useGetImportResidentsProgress<
 }
 
 /**
- * For every resident already linked to a UniFi account, fetches the latest user data from UniFi and updates local groups, credentials, and vehicles.
+ * Fetches the latest user data for accounts linked to the specified active site only.
 
- * @summary Re-sync groups, credentials, and license plates for all imported residents
+ * @summary Re-sync imported accounts on the selected site
  */
-export const getPullFromUnifiUrl = () => {
-  return `/api/import/pull-from-unifi`;
+export const getPullFromUnifiUrl = (params: PullFromUnifiParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/import/pull-from-unifi?${stringifiedParams}`
+    : `/api/import/pull-from-unifi`;
 };
 
 export const pullFromUnifi = async (
+  params: PullFromUnifiParams,
   options?: RequestInit,
 ): Promise<PullFromUnifiResult> => {
-  return customFetch<PullFromUnifiResult>(getPullFromUnifiUrl(), {
+  return customFetch<PullFromUnifiResult>(getPullFromUnifiUrl(params), {
     ...options,
     method: "POST",
   });
@@ -7017,14 +7031,14 @@ export const getPullFromUnifiMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof pullFromUnifi>>,
     TError,
-    void,
+    { params: PullFromUnifiParams },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof pullFromUnifi>>,
   TError,
-  void,
+  { params: PullFromUnifiParams },
   TContext
 > => {
   const mutationKey = ["pullFromUnifi"];
@@ -7038,9 +7052,11 @@ export const getPullFromUnifiMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof pullFromUnifi>>,
-    void
-  > = () => {
-    return pullFromUnifi(requestOptions);
+    { params: PullFromUnifiParams }
+  > = (props) => {
+    const { params } = props ?? {};
+
+    return pullFromUnifi(params, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -7053,7 +7069,7 @@ export type PullFromUnifiMutationResult = NonNullable<
 export type PullFromUnifiMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Re-sync groups, credentials, and license plates for all imported residents
+ * @summary Re-sync imported accounts on the selected site
  */
 export const usePullFromUnifi = <
   TError = ErrorType<ErrorResponse>,
@@ -7062,14 +7078,14 @@ export const usePullFromUnifi = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof pullFromUnifi>>,
     TError,
-    void,
+    { params: PullFromUnifiParams },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof pullFromUnifi>>,
   TError,
-  void,
+  { params: PullFromUnifiParams },
   TContext
 > => {
   return useMutation(getPullFromUnifiMutationOptions(options));
