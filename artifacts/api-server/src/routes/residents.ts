@@ -28,7 +28,7 @@ import {
   ArchiveResidentParams,
   UnarchiveResidentParams,
 } from "@workspace/api-zod";
-import { csvCell, storedSiteAction } from "../lib/resident-export";
+import { csvCell, residentExportFilename, storedSiteAction } from "../lib/resident-export";
 import { syncResidentFull } from "../lib/sync-engine";
 import { logActivity } from "../lib/activity";
 import {
@@ -469,8 +469,8 @@ async function exportResidents(req: import("express").Request, res: import("expr
   }
   if (residents.length === 0) {
     res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
-    res.send("No residents found.\n");
+    res.setHeader("Content-Disposition", `attachment; filename="${residentExportFilename(siteSlug)}"`);
+    res.send("\uFEFF" + csvCell("selected_site") + "\r\n");
     return;
   }
 
@@ -516,6 +516,7 @@ async function exportResidents(req: import("express").Request, res: import("expr
 
   // 3. Build CSV
   const header = [
+    "selected_site",
     "id", "first_name", "last_name", "unit_number", "address",
     "email", "phone", "role", "resident_type", "notes",
     "sec_first_name", "sec_last_name", "sec_email", "sec_phone", "sec_address",
@@ -548,6 +549,7 @@ async function exportResidents(req: import("express").Request, res: import("expr
     const policies = (policiesByResident.get(r.id) ?? []).join("; ");
 
     return [
+      csvCell(siteSlug ?? "all-sites"),
       r.id,
       csvCell(r.firstName),
       csvCell(r.lastName),
@@ -594,7 +596,7 @@ async function exportResidents(req: import("express").Request, res: import("expr
   });
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="residents-export-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${residentExportFilename(siteSlug)}"`);
   res.send("\uFEFF" + header + "\r\n" + rows.join("\r\n"));
 }
 

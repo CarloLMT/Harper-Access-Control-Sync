@@ -3,6 +3,12 @@ export type StoredSiteState = {
   syncStatus: "not_synced" | "pending" | "synced" | "error";
 };
 
+/** Keep the site scope visible in the downloaded filename without allowing path characters. */
+export function residentExportFilename(siteSlug?: string): string {
+  const scope = siteSlug ? siteSlug.replace(/[^a-zA-Z0-9_-]/g, "-") : "all-sites";
+  return `residents-${scope}-${new Date().toISOString().slice(0, 10)}.csv`;
+}
+
 /** Quote a CSV cell and neutralize values spreadsheet programs may execute. */
 export function csvCell(value: unknown): string {
   let text =

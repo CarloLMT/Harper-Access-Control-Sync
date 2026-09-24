@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { loadResidentList } from "@/lib/resident-list-request";
+import { residentExportBody, residentsForSiteView } from "@/lib/resident-export-selection";
 import { Link } from "wouter";
 import {
   useListResidents,
@@ -117,16 +119,18 @@ export default function Residents() {
     syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
     linkedSite: !showArchived ? selectedSiteSlug ?? undefined : undefined,
   };
-  const { data: residentResults, isLoading, isError: residentsError } = useListResidents(residentParams);
-  const residents = residentResults?.filter((resident) => {
-    if (!selectedSiteSlug || syncStatus === "all") return true;
-    const account = (resident as typeof resident & { siteAccounts?: SiteAccount[] }).siteAccounts
-      ?.find((item) => item.siteSlug === selectedSiteSlug);
-    if (!account) return false;
-    return syncStatus === "needs_attention"
-      ? account.syncStatus === "error" || account.syncStatus === "not_synced" || account.syncStatus === "pending"
-      : account.syncStatus === syncStatus;
+  const { data: residentResults, isLoading, isFetching: residentsFetching, isError: residentsError, error: residentLoadError, refetch: retryResidents } = useListResidents(residentParams, {
+    query: {
+      queryKey: getListResidentsQueryKey(residentParams),
+      queryFn: ({ signal }) => loadResidentList(residentParams, signal),
+      retry: false,
+    },
   });
+  const residents = residentsForSiteView(
+    residentResults as (NonNullable<typeof residentResults>[number] & { siteAccounts?: SiteAccount[] })[] | undefined,
+    selectedSiteSlug,
+    syncStatus,
+  );
 
   const { data: syncBatches = [] } = useQuery({
     queryKey: ["/api/sync/batches"],
@@ -148,7 +152,13 @@ export default function Residents() {
   const { data: allGroups } = useListGroups();
 
   // Count archived residents for badge (always fetch without filters)
-  const { data: archivedResidents } = useListResidents({ archived: "true" });
+  const { data: archivedResidents } = useListResidents({ archived: "true" }, {
+    query: {
+      queryKey: getListResidentsQueryKey({ archived: "true" }),
+      queryFn: ({ signal }) => loadResidentList({ archived: "true" }, signal),
+      retry: false,
+    },
+  });
   const archivedCount = archivedResidents?.length ?? 0;
 
   // Keep URL in sync with selfRegisteredOnly filter
@@ -207,6 +217,7 @@ export default function Residents() {
   const selectedSite = selectedSiteSlug
     ? activeSites.find((site) => site.siteSlug === selectedSiteSlug)
     : undefined;
+  const exportScope = selectedSiteSlug ? selectedSite?.siteName ?? selectedSiteSlug : "All sites";
 
   useEffect(() => {
     if (selectedSiteSlug && siteData && !activeSites.some((site) => site.siteSlug === selectedSiteSlug)) {
@@ -418,10 +429,7 @@ export default function Residents() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          residentIds: residents.map((resident) => resident.id),
-          ...(selectedSiteSlug ? { siteSlug: selectedSiteSlug } : {}),
-        }),
+        body: JSON.stringify(residentExportBody(residents, selectedSiteSlug)),
       });
       if (!response.ok) {
         const contentType = response.headers.get("content-type") ?? "";
@@ -434,7 +442,7 @@ export default function Residents() {
       const blob = await response.blob();
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const scope = selectedSiteSlug ?? "all-sites";
+      const scope = (selectedSiteSlug ?? "all-sites").replace(/[^a-zA-Z0-9_-]/g, "-");
       const date = new Date().toISOString().slice(0, 10);
       link.href = href;
       link.download = `residents-${scope}-${date}.csv`;
@@ -445,7 +453,7 @@ export default function Residents() {
       setShowExportConfirm(false);
       toast({
         title: "Resident CSV downloaded",
-        description: `${residents.length} filtered resident${residents.length !== 1 ? "s" : ""} exported.`,
+        description: `${residents.length} filtered resident${residents.length !== 1 ? "s" : ""} exported from ${exportScope}.`,
       });
     } catch (error) {
       toast({
@@ -630,11 +638,11 @@ export default function Residents() {
               size="sm"
               onClick={() => setShowExportConfirm(true)}
               disabled={isLoading || residentsError || !residents?.length || isExporting}
-              title="Export every resident matching the current filters"
+              title={`Export every filtered resident from ${exportScope}, across all pages`}
               data-testid="button-export-filtered-residents"
             >
               <Download className="w-4 h-4 mr-2" />
-              {isExporting ? "Exporting…" : "Export CSV"}
+              {isExporting ? "Exporting…" : `Export CSV · ${exportScope}`}
             </Button>
             {!showArchived && residentGroup === "sync_eligible" && (
               <Button
@@ -1109,7 +1117,12 @@ export default function Residents() {
               ) : residentsError ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center text-destructive" data-testid="status-residents-error">
-                    Residents could not be loaded. Refresh the page to try again.
+                    <p>Residents could not be loaded.</p>
+                    <p className="mt-1 text-sm">{residentLoadError?.message || "Check your connection and try again."}</p>
+                    <Button className="mt-3" variant="outline" size="sm" disabled={residentsFetching} onClick={() => void retryResidents()}>
+                      <RefreshCw className={`mr-2 h-4 w-4 ${residentsFetching ? "animate-spin" : ""}`} />
+                      {residentsFetching ? "Retrying…" : "Retry loading residents"}
+                    </Button>
                   </TableCell>
                 </TableRow>
               ) : residents?.length === 0 ? (
@@ -1393,11 +1406,11 @@ export default function Residents() {
       <AlertDialog open={showExportConfirm} onOpenChange={(open) => !isExporting && setShowExportConfirm(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Export sensitive resident data?</AlertDialogTitle>
+            <AlertDialogTitle>Export sensitive resident data · {exportScope}?</AlertDialogTitle>
             <AlertDialogDescription>
               This CSV contains contact details, vehicle information, PINs, stored credentials, and site account
               identifiers for all {residents?.length ?? 0} residents matching the current filters
-              {selectedSite ? ` in the ${selectedSite.siteName} site-linked view` : ""}. It does not use the
+              in {exportScope}{selectedSiteSlug ? " (site-linked residents only)" : ""}. It does not use the
               checkbox selection or only the visible page. Store and share the file securely.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1414,7 +1427,7 @@ export default function Residents() {
               data-testid="button-confirm-resident-export"
             >
               <Download className="mr-2 h-4 w-4" />
-              {isExporting ? "Preparing CSV…" : "Download sensitive CSV"}
+              {isExporting ? "Preparing CSV…" : `Download ${exportScope} CSV`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
