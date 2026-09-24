@@ -11,6 +11,12 @@ For Ready to Sync and Review Required, exporting means one file containing the a
 
 Site comparisons should include the same resident's stored credentials and status across sites, not imply separate people or verified controller credential inventories.
 
+When converting a supplied discrepancy list for manual import, preserve its full membership and original order unless the user explicitly requests filtering. Keep warnings separate rather than removing rows.
+
+**Why:** The user rejected reducing supplied lists based on portal sync statuses and identity-review flags; they want to decide which records to import themselves.
+
+**How to apply:** Include every supplied row, including already-synced and review-flagged entries. Preserve the uploaded identity and do not enrich an identity-conflicting row with another person's credentials. Disclose unavailable fields separately.
+
 **Why:** The user wants site-based spreadsheets to identify discrepancies and decide who to sync manually. Historical data does not reliably distinguish a site link created by import from one created by a push, and imported PIN tokens may be hashes rather than usable PINs.
 
 **How to apply:** Explain site tabs as linked accounts (imported or synced), preserve source information where known, export all filtered residents across pagination, and label stored status and PIN limitations. Do not initiate syncs as part of exports or testing.

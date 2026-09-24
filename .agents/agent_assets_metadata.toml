@@ -224,3 +224,31 @@ mtime_ms = 1790275014894
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/98f8b7a1-4e98-4cf2-9656-37ea1e897daa/65ddf8bf-f3e0-4b18-978e-261fa4b17250"
 storage_version_token = "1790275049245898"
 content_type = "text/csv"
+
+[[outputs]]
+id = "h6xrHFxlBxYvYr8WZFV2O"
+uri = "file://attached_assets/exports/unifi-import-to-west-gate-FULL-49.csv"
+type = "table"
+title = "Full East → West list — 49 residents"
+description = "UniFi template format. Every original row retained in original order, with no residents filtered out."
+logical_id = "bf7f792d-59f3-4e01-ba7c-3fb4766ef05f"
+content_hash = "sha256:10ce8d8a2516b8e4586f6108d47e21cb7ae1453e0f1a38b16a1e75bf6a9ed141"
+size = 3966
+mtime_ms = 1790275774402
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/bf7f792d-59f3-4e01-ba7c-3fb4766ef05f/9c1ed5c2-86cd-4a06-9ea3-c201474ec221"
+storage_version_token = "1790275805232428"
+content_type = "text/csv"
+
+[[outputs]]
+id = "dM0PHCSbWWMpzSk_hCOHc"
+uri = "file://attached_assets/exports/unifi-import-to-east-gate-FULL-725.csv"
+type = "table"
+title = "Full West → East list — 725 residents"
+description = "UniFi template format. Every original row retained in original order, with no residents filtered out."
+logical_id = "3105dcd4-d75e-4c7b-ad00-d23c2418bf5c"
+content_hash = "sha256:2f196ea8f7bc94ec9362715933c7858d220fea803c45ceafb0a9bca37194c40f"
+size = 55616
+mtime_ms = 1790275776178
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/3105dcd4-d75e-4c7b-ad00-d23c2418bf5c/0e198ce9-f264-47d4-86a7-6fa030a9c846"
+storage_version_token = "1790275805672933"
+content_type = "text/csv"
