@@ -196,3 +196,31 @@ mtime_ms = 1790273596111
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/a2ec9eee-d7a7-4a0e-88fc-d71b11431ad3/9f7c9fa1-69d3-4b60-8e51-42505ffdc636"
 storage_version_token = "1790273661553886"
 content_type = "text/csv"
+
+[[outputs]]
+id = "MZtRUqEblGc62G65a9Oef"
+uri = "file://attached_assets/exports/unifi-import-to-east-gate.csv"
+type = "table"
+title = "Import to EAST Gate — 611 residents"
+description = "Verified production candidates from West Gate, formatted to your exact UniFi CSV template. PINs, groups, and access policies are blank; review and assign access in UniFi."
+logical_id = "759dc889-7055-457e-b457-ff5828f6fe36"
+content_hash = "sha256:5f488a375b5fa20c4f6b569cf48b348917ebc4ebdd5b9d3d64574fd9214da9fe"
+size = 46907
+mtime_ms = 1790275015622
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/759dc889-7055-457e-b457-ff5828f6fe36/974b8f5f-1575-4e55-a2f7-2bb6a90c6c1b"
+storage_version_token = "1790275048596906"
+content_type = "text/csv"
+
+[[outputs]]
+id = "8GSAeNns0BkN3SLeHcfOI"
+uri = "file://attached_assets/exports/unifi-import-to-west-gate.csv"
+type = "table"
+title = "Import to WEST Gate — 3 residents"
+description = "Verified production candidates from East Gate, formatted to your exact UniFi CSV template. PINs, groups, and access policies are blank; review and assign access in UniFi."
+logical_id = "98f8b7a1-4e98-4cf2-9656-37ea1e897daa"
+content_hash = "sha256:2c7a28aadd6cc5b7b98a5ac9f7a34d20ebea303583bd1de090e02fe673f467c3"
+size = 403
+mtime_ms = 1790275014894
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/98f8b7a1-4e98-4cf2-9656-37ea1e897daa/65ddf8bf-f3e0-4b18-978e-261fa4b17250"
+storage_version_token = "1790275049245898"
+content_type = "text/csv"

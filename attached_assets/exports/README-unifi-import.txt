@@ -1,0 +1,6 @@
+UniFi import CSV exports — production snapshot 2026-09-24 18:11:01.120 UTC
+
+- unifi-import-to-west-gate.csv: 3 verified East Gate source residents for WEST GATE destination.
+- unifi-import-to-east-gate.csv: 611 verified West Gate source residents for EAST GATE destination.
+
+Only verified still-needed candidates are included. The exports use the uploaded UniFi 11-column template, UTF-8 without BOM (matching the template), CRLF records, and semicolon-separated multiple license plates. Blank Employee ID and Onboard Date are unknown; they are not inferred from portal resident ID or creation date. Missing email stays blank; no contact is synthesized. All PIN codes are blank: stored PIN values have ambiguous/hash provenance and cannot safely be imported as plaintext. Vehicle RFID/EZTAG is not third-party NFC, so NFC ID and alias are blank. Groups and Access Policies are blank because the portal production snapshot does not establish destination-controller memberships or policy existence. Portal policy rows and IDs are not proof of target controller availability. Select and verify groups and access policies directly on each destination controller before access is complete. The target status is a stored production snapshot, not a live controller verification; review and import manually only after checking the destination.

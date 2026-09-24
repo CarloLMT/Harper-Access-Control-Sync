@@ -1,0 +1,2 @@
+First Name,Last Name,Email,Employee ID,Onboard Date,Groups,Third-Party NFC Card ID,NFC Alias,License Plate Number,Pin Code,Access Policies
+John,Doe,john.doe@example.com,EMP001,2024-01-15,Group1;Group2,013B8ADA;013B8ADB,alias1;alias2,7ABC123;7ABC124,123456,policy_name1;policy_name2
