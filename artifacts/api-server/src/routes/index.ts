@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { requireAuth, requireStaff } from "../middleware/auth";
+import { requireAuth, requireStaff, adminManagementGuard } from "../middleware/auth";
 import { runEnforcerCycleForTesting } from "../lib/lease-expiry-enforcer";
 import healthRouter from "./health";
 import authRouter from "./auth";
@@ -8,6 +8,7 @@ import vehiclesRouter from "./vehicles";
 import credentialsRouter from "./credentials";
 import accessPoliciesRouter from "./access-policies";
 import syncRouter from "./sync";
+import platePushRouter from "./plate-push";
 import eventsRouter from "./events";
 import reportsRouter from "./reports";
 import dashboardRouter from "./dashboard";
@@ -24,6 +25,8 @@ import { duplicateWriteBarrierMiddleware, withDuplicateWriteBarrier } from "../l
 import { configureBackgroundWriteBarrier } from "../lib/dev-maintenance";
 
 const router: IRouter = Router();
+// Must precede public auth routes as they also contain management endpoints.
+router.use(adminManagementGuard);
 configureBackgroundWriteBarrier(withDuplicateWriteBarrier);
 router.use(duplicateWriteBarrierMiddleware);
 
@@ -56,6 +59,7 @@ router.use(requireStaff, vehiclesRouter);
 router.use(requireStaff, credentialsRouter);
 router.use(requireStaff, accessPoliciesRouter);
 router.use(requireStaff, syncRouter);
+router.use(requireStaff, platePushRouter);
 router.use(requireStaff, eventsRouter);
 router.use(requireStaff, importRouter);
 router.use(requireStaff, groupsRouter);

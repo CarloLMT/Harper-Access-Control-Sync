@@ -3,7 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
-import { attachUser } from "./middleware/auth";
+import { attachUser, requireAdmin } from "./middleware/auth";
 import { logger } from "./lib/logger";
 import { maintenanceMiddleware } from "./lib/dev-maintenance";
 import { restoreStatusHandler, restoreCapabilitiesHandler } from "./lib/dev-restore-job";
@@ -42,7 +42,7 @@ app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 app.use(cookieParser());
 app.get("/api/backup/restore-status", restoreStatusHandler);
-app.get("/api/backup/restore-capabilities", restoreCapabilitiesHandler);
+app.get("/api/backup/restore-capabilities", attachUser, requireAdmin, restoreCapabilitiesHandler);
 app.use(maintenanceMiddleware);
 app.use(attachUser);
 

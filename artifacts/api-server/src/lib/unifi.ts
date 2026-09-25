@@ -486,6 +486,7 @@ export interface UnifiSiteClient {
   listUserGroups(): Promise<UnifiUserGroup[]>;
   getGroupMembers(groupId: string): Promise<UnifiUser[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
+  getUserStrict(unifiUserId: string): Promise<UnifiUser>;
   getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]>;
   getUserAccessPoliciesStrict(unifiUserId: string): Promise<UnifiPolicy[]>;
   createUser(payload: UnifiUserPayload): Promise<UnifiUser>;
@@ -617,6 +618,13 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async getUser(unifiUserId: string): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser }>("GET", `${ACCESS_API}/users/${unifiUserId}`);
+      return result.data;
+    },
+
+    async getUserStrict(unifiUserId: string): Promise<UnifiUser> {
+      const result = await req<{ code?: string; data?: UnifiUser }>("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
+      assertUnifiSuccess(result, "plate-only user read");
+      if (!result.data || result.data.id !== unifiUserId) throw new Error("Cannot verify license plates: wrong or missing user");
       return result.data;
     },
 

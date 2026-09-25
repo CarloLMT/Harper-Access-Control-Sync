@@ -14,3 +14,5 @@
 - [Backup history rollout safety](backup-history-isolation.md) — preserve unknown origins; new storage must be outside older deployments' cleanup scope.
 - [Import identity safety](import-identity-safety.md) — controller totals are not people totals; uncertain identity needs staff confirmation, not guessed merges.
 - [Duplicate merge safety](duplicate-merge-safety.md) — unsupported transfers stay blocked; remote writes require recovery, not a claimed database rollback.
+- [Plate-only priority safety](plate-only-priority-safety.md) — CSVs prioritize, database identities authorize; development and production IDs are not identity-equivalent.
+- [Admin management boundary](admin-management-boundary.md) — management pages belong to the one verified admin principal, not every staff account.

@@ -16,6 +16,7 @@ import {
 import { logActivity } from "../lib/activity";
 import { createSiteClient } from "../lib/unifi";
 import { logger } from "../lib/logger";
+import { isBuiltinAdmin } from "../lib/admin-access";
 
 const router: IRouter = Router();
 
@@ -96,6 +97,14 @@ router.post("/access-policies/sync-from-unifi", async (req, res): Promise<void> 
 // ─── Access Policies CRUD ─────────────────────────────────────────────────────
 
 router.get("/access-policies", async (req, res): Promise<void> => {
+  if (!isBuiltinAdmin(req.authUser)) {
+    const policies = await db.select({
+      id: accessPoliciesTable.id, name: accessPoliciesTable.name,
+      description: accessPoliciesTable.description, location: accessPoliciesTable.location,
+    }).from(accessPoliciesTable).orderBy(accessPoliciesTable.name);
+    res.json(policies);
+    return;
+  }
   const syncedSite = typeof req.query.syncedSite === "string" ? req.query.syncedSite : undefined;
 
   if (syncedSite) {

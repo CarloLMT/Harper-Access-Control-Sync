@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { canAccessPath } from "@/lib/admin-access";
 import NotFound from "@/pages/not-found";
 
 import Login from "@/pages/login";
@@ -14,6 +15,7 @@ import ResidentDetail from "@/pages/residents/[id]";
 import AccessPolicies from "@/pages/access-policies";
 import SyncCenter from "@/pages/sync";
 import EastGateCatchUp from "@/pages/east-gate-catch-up";
+import PlatePush from "@/pages/plate-push";
 import Reports from "@/pages/reports";
 import BoardReport from "@/pages/reports/board";
 import BridgeSetup from "@/pages/bridge-setup";
@@ -55,6 +57,7 @@ function AuthRedirect({ to }: { to: string }) {
 
 function Router() {
   const { user, isLoading } = useAuth();
+  const [location] = useLocation();
 
   if (isLoading) {
     return (
@@ -62,6 +65,10 @@ function Router() {
         <div className="text-muted-foreground text-sm">Loading…</div>
       </div>
     );
+  }
+
+  if (!canAccessPath(user, location)) {
+    return <AuthRedirect to={!user ? "/login" : user.role === "board" ? "/board" : "/"} />;
   }
 
   return (
@@ -106,6 +113,9 @@ function Router() {
       <Route path="/east-gate-catch-up">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <EastGateCatchUp />}
       </Route>
+      <Route path="/plate-push">
+        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PlatePush />}
+      </Route>
       <Route path="/reports">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <Reports />}
       </Route>
@@ -122,9 +132,7 @@ function Router() {
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PoolRegistrations />}
       </Route>
       <Route path="/backups">
-        {sessionStorage.getItem("backupRestoreJobId")
-          ? <BackupPage />
-          : !user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <BackupPage />}
+        {!user ? <AuthRedirect to="/login" /> : !user.isAdmin ? <AuthRedirect to="/" /> : <BackupPage />}
       </Route>
       <Route path="/audit">
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <AuditLog />}

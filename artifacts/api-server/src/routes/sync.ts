@@ -1,3 +1,4 @@
+import { acquireBulkOperationLock, type BulkOperationRelease } from "../lib/bulk-operation-lock";
 import { runBackgroundOperation } from "../lib/dev-maintenance";
 import { Router, type IRouter } from "express";
 import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, gt, lt, asc } from "drizzle-orm";
@@ -89,13 +90,14 @@ export interface BulkSyncJob {
 }
 
 let activeJob: BulkSyncJob | null = null;
+let releaseBulkOperation: BulkOperationRelease | null = null;
 const startGuard = new ExclusiveStartGuard();
 
 type ResidentRow = typeof residentsTable.$inferSelect;
 
-function reserveBulkSyncStart(
+async function reserveBulkSyncStart(
   res: { status: (code: number) => { json: (body: unknown) => unknown } },
-): (() => void) | null {
+): Promise<(() => void) | null> {
   if (activeJob?.running) {
     res.status(409).json({ error: "A bulk sync is already starting or running" });
     return null;
@@ -112,7 +114,23 @@ function reserveBulkSyncStart(
     res.status(409).json({ error: "A bulk sync is already starting or running" });
     return null;
   }
-  return release;
+  try {
+    releaseBulkOperation = await acquireBulkOperationLock();
+  } catch {
+    release();
+    res.status(409).json({ error: "A full sync or plate-only job is already running" });
+    return null;
+  }
+  return () => {
+    release();
+    if (!activeJob?.running) void finishBulkOperation();
+  };
+}
+
+async function finishBulkOperation(): Promise<void> {
+  const release = releaseBulkOperation;
+  releaseBulkOperation = null;
+  if (release) await release();
 }
 
 async function persistSyncSession(job: BulkSyncJob, report: SyncSessionReport): Promise<void> {
@@ -134,6 +152,7 @@ function handleBulkSyncBackgroundCrash(jobId: string, err: unknown, logMessage: 
   logger.error({ err, jobId }, logMessage);
   if (activeJob?.id !== jobId) return;
   activeJob.running = false;
+  void finishBulkOperation();
   activeJob.status = "failed";
   activeJob.lastError = err instanceof Error ? err.message : "Unknown error";
   activeJob.finishedAt = new Date().toISOString();
@@ -167,6 +186,8 @@ async function runBulkSyncBackground(
     for (let i = 0; i < residents.length; i++) {
       const job = activeJob;
       if (!job || job.id !== jobId || !job.running || job.stopRequested) break;
+      if (!releaseBulkOperation) throw new Error("Bulk sync lock was lost");
+      await releaseBulkOperation.assertHeld();
 
       const resident = residents[i]!;
       const residentSiteIds = siteIdsByResidentId?.get(resident.id) ?? siteIds;
@@ -272,6 +293,7 @@ async function runBulkSyncBackground(
       }
       await persistSyncSession(job, report);
       job.running = false;
+      await finishBulkOperation();
       logger.info(
         { jobId, total: job.total, succeeded: job.succeeded, failed: job.failed, status: job.status },
         "Bulk sync job complete",
@@ -303,6 +325,7 @@ async function runBulkSyncBackground(
       }
       await persistSyncSession(job, report);
       job.running = false;
+      await finishBulkOperation();
     }
     throw err;
   }
@@ -401,7 +424,7 @@ router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> =
     return;
   }
   const residentIds = rawIds as number[];
-  const releaseStartReservation = reserveBulkSyncStart(res);
+  const releaseStartReservation = await reserveBulkSyncStart(res);
   if (!releaseStartReservation) return;
 
   try {
@@ -1256,7 +1279,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     }
   }
 
-  const releaseStartReservation = reserveBulkSyncStart(res);
+  const releaseStartReservation = await reserveBulkSyncStart(res);
   if (!releaseStartReservation) return;
 
   try {

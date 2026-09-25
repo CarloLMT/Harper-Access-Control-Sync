@@ -335,6 +335,11 @@ export const LoginResponse = zod.object({
   userId: zod.number(),
   username: zod.string(),
   displayName: zod.string(),
+  isAdmin: zod
+    .boolean()
+    .describe(
+      "Server-derived capability for the deployment-pinned built-in administrator only.",
+    ),
   role: zod.enum(["staff", "board"]),
 });
 
@@ -345,6 +350,11 @@ export const GetMeResponse = zod.object({
   userId: zod.number(),
   username: zod.string(),
   displayName: zod.string(),
+  isAdmin: zod
+    .boolean()
+    .describe(
+      "Server-derived capability for the deployment-pinned built-in administrator only.",
+    ),
   role: zod.enum(["staff", "board"]),
 });
 

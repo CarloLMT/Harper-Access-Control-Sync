@@ -4992,6 +4992,9 @@ components:
           type: string
         displayName:
           type: string
+        isAdmin:
+          type: boolean
+          description: Server-derived capability for the deployment-pinned built-in administrator only.
         role:
           type: string
           enum: [staff, board]
@@ -5000,6 +5003,7 @@ components:
         - username
         - displayName
         - role
+        - isAdmin
 
     PortalUser:
       type: object

@@ -1,0 +1,126 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { manifestSummary, pushPlateRow, type PlateClient } from "./plate-push";
+import { selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
+import { platePriorityManifest } from "./plate-priority-manifest";
+
+const row: PlateRow = { rowKey: "east:1:1", residentId: 1, siteLabel: "East", batch: "NOW", reason: "",
+  csvName: "Test Person", csvPlates: ["UNTRUSTED"], hasBadPlate: false, currentName: "Test Person",
+  currentPlates: ["ABC123", "XYZ789"], archived: false, siteId: 1, siteSlug: "east-gate-nvr",
+  siteName: "East", mappedUserId: "account-1", eligible: true, blockedReasons: [] };
+const result = (): PlateResult => ({ rowKey: row.rowKey, residentId: 1, siteLabel: "East", status: "running", added: 0, alreadyPresent: 0, error: null });
+function fake(initial: string[] = []) {
+  const plates = new Set(initial), calls: string[] = [];
+  const user = () => ({ id: "account-1", first_name: "Test", last_name: "Person", employee_number: "1",
+    license_plates: [...plates].map(credential => ({ credential, credential_type: "license", credential_status: "active" })) });
+  const client: PlateClient = {
+    getUserStrict: async () => { calls.push("read"); return user(); },
+    listUsersStrict: async () => { calls.push("inventory"); return [user()]; },
+    assignLicensePlates: async (id, values) => { assert.equal(id, "account-1"); calls.push(`plate:${values.join()}`); values.forEach(p => plates.add(p)); },
+  };
+  return { client, plates, calls, user };
+}
+test("manifest preserves every site row without CSV remote authority", () => {
+  assert.deepEqual(manifestSummary, { totalRows: 4142, distinctResidents: 2071, nowRows: 3450, laterRows: 692, badPlateRows: 36 });
+  assert.equal(new Set(platePriorityManifest.map(r => r.rowKey)).size, 4142);
+  assert.equal(platePriorityManifest.filter(r => r.siteLabel === "East").length, 2071);
+  assert.ok(platePriorityManifest.every(r => Number.isSafeInteger(r.residentId)));
+  assert.ok(!JSON.stringify(platePriorityManifest).includes("unifiUserId"));
+});
+test("selection rejects invalid/unbounded keys and deduplicates exact rows", () => {
+  const known = new Set(["east", "west"]);
+  assert.deepEqual(selectedPlateKeys(["east", "east", "west"], known), ["east", "west"]);
+  for (const input of [[], ["unknown"], [3], null, Array(4143).fill("east")])
+    assert.throws(() => selectedPlateKeys(input, known));
+  assert.ok(validPlate("TXC8487")); assert.ok(!validPlate("NONE")); assert.ok(!validPlate("A/B"));
+});
+test("local eligibility fails closed for every conservative selection rule", () => {
+  const safe = { residentPresent: true, archived: false, currentName: "Test Person", csvName: "Test Person",
+    batch: "NOW", hasBadPlate: false, siteActive: true, supported: true, authenticated: true,
+    mappedUserId: "account-1", mappingCount: 1, sharedAccount: false, duplicateName: false,
+    mergeLocked: false, currentPlates: ["ABC123"], sharedPlate: false };
+  assert.deepEqual(plateBlockers(safe), []);
+  const cases = [{ residentPresent: false }, { archived: true }, { currentName: "Different Person" },
+    { batch: "LATER" }, { hasBadPlate: true }, { siteActive: false }, { supported: false },
+    { authenticated: false }, { mappedUserId: null }, { mappingCount: 2 }, { sharedAccount: true },
+    { duplicateName: true }, { mergeLocked: true }, { currentPlates: [] },
+    { currentPlates: ["INVALID!"] }, { sharedPlate: true }];
+  for (const unsafe of cases) assert.ok(plateBlockers({ ...safe, ...unsafe }).length > 0, JSON.stringify(unsafe));
+});
+test("only missing DB plates are added, manual extras preserved, present counted", async () => {
+  const f = fake(["ABC123", "MANUAL9"]), r = result();
+  await pushPlateRow(row, f.client, r, async () => {});
+  assert.equal(r.alreadyPresent, 1); assert.equal(r.added, 1);
+  assert.deepEqual(f.calls.filter(c => c.startsWith("plate:")), ["plate:XYZ789"]);
+  assert.ok(f.plates.has("MANUAL9")); assert.ok(!f.plates.has("UNTRUSTED"));
+});
+test("already-present is read-only", async () => {
+  const f = fake(row.currentPlates), r = result();
+  await pushPlateRow(row, f.client, r, async () => {});
+  assert.deepEqual(f.calls, ["read"]); assert.equal(r.alreadyPresent, 2); assert.equal(r.added, 0);
+});
+test("blocked row and wrong remote identity never write", async () => {
+  const f = fake();
+  await assert.rejects(pushPlateRow({ ...row, eligible: false }, f.client, result(), async () => {}));
+  f.client.getUserStrict = async () => ({ ...f.user(), first_name: "Other" });
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => {}), /identity/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("conflicting remote ownership fails closed", async () => {
+  const f = fake();
+  f.client.listUsersStrict = async () => [{ ...f.user(), id: "another",
+    license_plates: [{ credential: "ABC123", credential_type: "license", credential_status: "active" }] }];
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => {}), /another remote/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("missing remote inventories and incomplete list fail closed", async () => {
+  const f = fake();
+  f.client.listUsersStrict = async () => [{ id: "other", first_name: "Other", last_name: "User" }];
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => {}), /inventory/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("partial plate result retained; provider acceptance is not completion", async () => {
+  const f = fake(), r = result();
+  f.client.assignLicensePlates = async (_id, values) => { if (values[0] === "ABC123") f.plates.add("ABC123"); };
+  await assert.rejects(pushPlateRow(row, f.client, r, async () => {}), /readback/);
+  assert.equal(r.added, 1);
+});
+test("timed out write only counts if same-user readback confirms", async () => {
+  const f = fake(), r = result();
+  f.client.assignLicensePlates = async (_id, values) => { values.forEach(p => f.plates.add(p)); throw Error("timeout"); };
+  await pushPlateRow(row, f.client, r, async () => {});
+  assert.equal(r.added, 2);
+});
+test("exact-user initial omission permits first plate, but final omission cannot certify it", async () => {
+  const f = fake(), r = result();
+  f.client.getUserStrict = async () => f.plates.size ? f.user()
+    : { id: "account-1", first_name: "Test", last_name: "Person", employee_number: "1" };
+  await pushPlateRow(row, f.client, r, async () => {});
+  assert.equal(r.added, 2);
+  const bad = fake();
+  bad.client.getUserStrict = async () => ({ id: "account-1", first_name: "Test", last_name: "Person" });
+  await assert.rejects(pushPlateRow(row, bad.client, result(), async () => {}), /inventory/);
+});
+test("a changing remote identity between inventory and write is blocked", async () => {
+  const f = fake();
+  let reads = 0;
+  f.client.getUserStrict = async () => ({ ...f.user(), first_name: ++reads === 1 ? "Test" : "Changed" });
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => {}), /identity changed/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("cooperative cancellation stops before next write", async () => {
+  const f = fake();
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => { throw Error("Cancelled"); }), /Cancelled/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("summary distinguishes failed partial work from full success", () => {
+  const run = { results: [{ ...result(), status: "failed", added: 1, alreadyPresent: 2 }] } as PlateRun;
+  summarizePlateRun(run);
+  assert.equal(run.failed, 1); assert.equal(run.completed, 1); assert.equal(run.added, 1); assert.equal(run.alreadyPresent, 2);
+});
+test("plate orchestration has no full-sync or other credential mutation imports", () => {
+  const source = readFileSync("src/lib/plate-push.ts", "utf8");
+  for (const forbidden of ["sync-engine", "assignPinToUser", "assignNfcToUser", "assignPoliciesToUser", "createUser(", "deleteUser(", "updateUser(", "syncBatchesTable", "syncSessionsTable"])
+    assert.ok(!source.includes(forbidden), forbidden);
+});

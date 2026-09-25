@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { adminPaths, canAccessPath } from "./admin-access";
+import { readSession, watchSession } from "./auth-session";
+
+test("all restricted sidebar paths and direct child routes require server-issued admin capability", () => {
+  assert.equal(adminPaths.length, 15);
+  for (const path of adminPaths) {
+    assert.equal(canAccessPath({ isAdmin: false }, path), false);
+    assert.equal(canAccessPath(null, path), false);
+    assert.equal(canAccessPath({ isAdmin: true }, path), true);
+    assert.equal(canAccessPath({ isAdmin: false }, `${path}/nested`), false);
+    assert.equal(canAccessPath({}, path), false);
+  }
+});
+
+test("ordinary staff retain basic pages and public registration paths", () => {
+  for (const path of ["/", "/residents", "/residents/1", "/pending-registrations", "/tenant-registration", "/amenities-registration"]) {
+    assert.equal(canAccessPath({ isAdmin: false }, path), true);
+  }
+});
+
+test("an already-signed-in legacy session refreshes server capability without logging in again", async () => {
+  let payload: Record<string, unknown> = { userId: 1, username: "admin", displayName: "Admin User", role: "staff" };
+  let requests = 0;
+  const fetcher: typeof fetch = async (url, options) => {
+    assert.equal(url, "/api/auth/me");
+    assert.equal(options?.cache, "no-store");
+    assert.equal(options?.credentials, "include");
+    requests++;
+    return new Response(JSON.stringify(payload), { status: 200 });
+  };
+  let current = await readSession(fetcher);
+  assert.equal(current?.isAdmin, false, "an old payload must not implicitly grant admin");
+  const windowTarget = new EventTarget();
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  let interval = () => {};
+  let cancelled = false;
+  let pending = Promise.resolve();
+  const refresh = () => { pending = readSession(fetcher).then(next => { current = next; }); };
+  const stop = watchSession(refresh, windowTarget, documentTarget, () => current !== null, (callback, ms) => {
+    assert.equal(ms, 60_000);
+    interval = callback;
+    return () => { cancelled = true; };
+  });
+  await pending;
+  assert.equal(current?.isAdmin, false);
+  payload = { ...payload, isAdmin: true };
+  windowTarget.dispatchEvent(new Event("focus"));
+  await pending;
+  assert.equal(current?.isAdmin, true);
+  assert.equal(canAccessPath(current, "/sync"), true);
+
+  payload = { ...payload, isAdmin: false };
+  interval();
+  await pending;
+  assert.equal(current?.isAdmin, false, "revoked capability also refreshes");
+  payload = { ...payload, isAdmin: true };
+  documentTarget.visibilityState = "hidden";
+  interval();
+  await pending;
+  assert.equal(current?.isAdmin, false);
+  documentTarget.visibilityState = "visible";
+  documentTarget.dispatchEvent(new Event("visibilitychange"));
+  await pending;
+  assert.equal(current?.isAdmin, true);
+  stop();
+  assert.equal(cancelled, true);
+  const previousRequests = requests;
+  windowTarget.dispatchEvent(new Event("focus"));
+  documentTarget.dispatchEvent(new Event("visibilitychange"));
+  await pending;
+  assert.equal(requests, previousRequests);
+});
+
+test("session refresh never derives admin from display name, role or username", async () => {
+  const user = await readSession(async () => new Response(JSON.stringify({
+    userId: 3, username: "Manager", displayName: "Admin User", role: "staff", isAdmin: false,
+  })));
+  assert.equal(user?.isAdmin, false);
+  assert.equal(canAccessPath(user, "/users"), false);
+  assert.equal(await readSession(async () => new Response(null, { status: 401 })), null);
+});

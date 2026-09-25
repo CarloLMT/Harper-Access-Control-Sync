@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useAuth } from "@/contexts/auth-context";
 import { isImportedFromUniFi, loadResidentList, residentListScope, siteStatusLabel, type ResidentView } from "@/lib/resident-list-request";
 import { residentExportBody, residentsForSiteView } from "@/lib/resident-export-selection";
 import { Link } from "wouter";
@@ -88,6 +89,7 @@ function NoConnectionBadge({ account, residentId }: { account: SiteAccount; resi
 }
 
 export default function Residents() {
+  const { user } = useAuth();
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
   const [residentGroup, setResidentGroup] = useState<ResidentView>(
     initialSelfRegistered ? "new_registrations" : "all",
@@ -154,6 +156,7 @@ export default function Residents() {
   );
 
   const { data: syncBatches = [] } = useQuery({
+    enabled: user?.isAdmin === true,
     queryKey: ["/api/sync/batches"],
     queryFn: async () => {
       const response = await fetch("/api/sync/batches");
@@ -249,6 +252,7 @@ export default function Residents() {
 
   // Poll bulk-sync job progress so the bar stays visible after a page reload.
   const { data: jobProgress, isError: progressUnavailable } = useQuery<BulkSyncProgress>({
+    enabled: user?.isAdmin === true,
     queryKey: ["sync-job-progress"],
     queryFn: async ({ signal }) => {
       const res = await fetch(`${BASE}/api/sync/residents/progress`, { signal, credentials: "include" });
@@ -673,7 +677,7 @@ export default function Residents() {
               <Button
                 variant="outline"
                 onClick={openSyncPicker}
-                disabled={syncActive}
+                disabled={!user?.isAdmin || syncActive}
                 data-testid="btn-sync-all"
               >
                 <RefreshCw className={`w-4 h-4 mr-2 ${syncActive ? "animate-spin" : ""}`} />
@@ -699,7 +703,7 @@ export default function Residents() {
           stopping={isStopping}
           onStop={() => void stopSync()}
         />
-        <SyncSessionReport jobId={jobProgress?.id} running={jobProgress?.running} />
+        {user?.isAdmin && <SyncSessionReport jobId={jobProgress?.id} running={jobProgress?.running} />}
 
         {/* Operational resident views */}
         <div className="flex gap-1 border-b overflow-x-auto whitespace-nowrap scrollbar-hide pb-px">
@@ -1006,7 +1010,7 @@ export default function Residents() {
                   variant="outline"
                   size="sm"
                   onClick={() => setShowBulkAssignPolicies(true)}
-                  disabled={bulkAssignPoliciesMutation.isPending}
+                  disabled={!user?.isAdmin || bulkAssignPoliciesMutation.isPending}
                   data-testid="btn-bulk-assign-policies"
                 >
                   <Shield className="w-4 h-4 mr-2" />
@@ -1018,7 +1022,7 @@ export default function Residents() {
                   variant="outline"
                   size="sm"
                   onClick={() => setShowBulkRemovePolicies(true)}
-                  disabled={bulkRemovePoliciesMutation.isPending}
+                  disabled={!user?.isAdmin || bulkRemovePoliciesMutation.isPending}
                   data-testid="btn-bulk-remove-policies"
                 >
                   <Shield className="w-4 h-4 mr-2" />
@@ -1030,7 +1034,7 @@ export default function Residents() {
                   variant="outline"
                   size="sm"
                   onClick={() => setShowBulkAssignGroups(true)}
-                  disabled={bulkAssignGroupsMutation.isPending}
+                  disabled={!user?.isAdmin || bulkAssignGroupsMutation.isPending}
                   data-testid="btn-bulk-assign-groups"
                 >
                   <Users className="w-4 h-4 mr-2" />
@@ -1042,7 +1046,7 @@ export default function Residents() {
                   variant="outline"
                   size="sm"
                   onClick={openSyncSelectedPicker}
-                  disabled={isSyncingAll}
+                  disabled={!user?.isAdmin || isSyncingAll}
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
                   Sync

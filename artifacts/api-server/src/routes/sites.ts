@@ -3,13 +3,14 @@ import { eq } from "drizzle-orm";
 import { db, unifiSitesTable, insertUnifiSiteSchema } from "@workspace/db";
 import { createSiteClient } from "../lib/unifi";
 import { requireStaff } from "../middleware/auth";
+import { isBuiltinAdmin } from "../lib/admin-access";
 
 const router: IRouter = Router();
 
 // GET /sites — board + staff (needed for report site-filter)
-router.get("/sites", async (_req, res): Promise<void> => {
+router.get("/sites", async (req, res): Promise<void> => {
   const sites = await db.select().from(unifiSitesTable).orderBy(unifiSitesTable.name);
-  res.json(sites);
+  res.json(isBuiltinAdmin(req.authUser) ? sites : sites.map(({ id, name, slug, isActive }) => ({ id, name, slug, isActive })));
 });
 
 // GET /sites/:id — board + staff (read-only detail)

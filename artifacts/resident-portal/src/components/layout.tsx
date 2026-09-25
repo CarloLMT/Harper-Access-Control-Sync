@@ -20,9 +20,11 @@ import {
   PhoneCall,
   Menu,
   UserRoundSearch,
+  Car,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
+import { canAccessPath } from "@/lib/admin-access";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetHeader, SheetDescription } from "@/components/ui/sheet";
 
@@ -42,6 +44,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/access-policies", label: "Groups & Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
     { href: "/east-gate-catch-up", label: "East Gate Catch-up", icon: FastForward },
+    { href: "/plate-push", label: "Plate Push", icon: Car },
     { href: "/intercom-sync", label: "Intercom Sync", icon: PhoneCall },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/duplicates", label: "Duplicates", icon: UserRoundSearch },
@@ -53,7 +56,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/bridge-setup", label: "Bridge Setup", icon: Plug },
     { href: "/backups", label: "DB Backups", icon: Database },
     { href: "/users", label: "Users", icon: UserCog },
-  ];
+  ].filter(item => canAccessPath(user, item.href));
 
   async function handleLogout() {
     await logout();

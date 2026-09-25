@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
+export { requireAdmin, adminManagementGuard } from "./admin";
 import {
   verifyToken,
   createToken,
@@ -42,20 +43,20 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
     if (payload) {
       // Re-validate against DB so deactivated / role-changed accounts are blocked immediately
       const [dbUser] = await db
-        .select({ isActive: usersTable.isActive, role: usersTable.role })
+        .select({ isActive: usersTable.isActive, role: usersTable.role, username: usersTable.username, displayName: usersTable.displayName })
         .from(usersTable)
         .where(eq(usersTable.id, payload.userId));
 
       if (dbUser?.isActive) {
         // Use DB role in case it was changed after the token was issued
-        req.authUser = { ...payload, role: dbUser.role };
+        req.authUser = { ...payload, role: dbUser.role, username: dbUser.username, displayName: dbUser.displayName };
 
         // Roll the session: issue a new token so the 8h window resets on activity
         const refreshed = createToken({
           id: payload.userId,
           role: dbUser.role,
-          username: payload.username,
-          displayName: payload.displayName,
+          username: dbUser.username,
+          displayName: dbUser.displayName,
         });
         res.cookie(COOKIE_NAME, refreshed, cookieOpts(TOKEN_EXPIRY_MS));
       }

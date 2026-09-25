@@ -37,6 +37,9 @@ export async function withDuplicateWriteBarrier<T>(task: () => Promise<T>): Prom
 export async function duplicateWriteBarrierMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const path = (req.originalUrl || req.url).split("?")[0]!;
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || /^\/api\/duplicates(?:\/|$)/.test(path) ||
+    // Plate preview/cancel are local-only. Start obtains its own exclusive
+    // background barrier retained until the last in-flight plate has settled.
+    /^\/api\/plate-push(?:\/|$)/.test(path) ||
     /^\/api\/auth\/(?:login|logout)(?:\/|$)/.test(path)) { next(); return; }
   let release: (() => Promise<void>) | undefined;
   try {

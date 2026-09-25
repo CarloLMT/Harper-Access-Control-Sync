@@ -1,11 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
-
-export interface AuthUser {
-  userId: number;
-  username: string;
-  displayName: string;
-  role: "staff" | "board";
-}
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { AuthUser } from "@workspace/api-client-react";
+import { readSession, watchSession } from "@/lib/auth-session";
+export type { AuthUser } from "@workspace/api-client-react";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -18,30 +15,43 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const currentUser = useRef<AuthUser | null>(null);
+  const requestVersion = useRef(0);
+
+  const applyUser = useCallback((next: AuthUser | null) => {
+    const previous = currentUser.current;
+    if (previous?.userId !== next?.userId || previous?.role !== next?.role || previous?.isAdmin !== next?.isAdmin) {
+      queryClient.clear();
+    }
+    currentUser.current = next;
+    setUser(next);
+  }, [queryClient]);
 
   const fetchMe = useCallback(async () => {
+    const version = ++requestVersion.current;
     try {
-      const res = await fetch("/api/auth/me", { credentials: "include" });
-      if (res.ok) {
-        const data = (await res.json()) as AuthUser;
-        setUser(data);
-      } else {
-        setUser(null);
-      }
+      const next = await readSession();
+      if (version === requestVersion.current) applyUser(next);
     } catch {
-      setUser(null);
+      if (version === requestVersion.current) applyUser(null);
     } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) setIsLoading(false);
     }
-  }, []);
+  }, [applyUser]);
 
   useEffect(() => {
-    void fetchMe();
+    const stop = watchSession(() => { void fetchMe(); }, window, document, () => currentUser.current !== null);
+    return () => {
+      stop();
+      ++requestVersion.current;
+    };
   }, [fetchMe]);
 
   const login = useCallback(async (username: string, password: string) => {
+    ++requestVersion.current;
     const res = await fetch("/api/auth/login", {
       method: "POST",
       credentials: "include",
@@ -53,13 +63,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(body.error ?? "Login failed");
     }
     const data = (await res.json()) as AuthUser;
-    setUser(data);
-  }, []);
+    ++requestVersion.current;
+    queryClient.clear();
+    applyUser(data);
+    // Also upgrades an older login response during a rolling server/client update.
+    await fetchMe();
+  }, [queryClient, applyUser, fetchMe]);
 
   const logout = useCallback(async () => {
+    ++requestVersion.current;
+    applyUser(null);
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-    setUser(null);
-  }, []);
+    ++requestVersion.current;
+    queryClient.clear();
+    applyUser(null);
+  }, [queryClient, applyUser]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, logout, refetch: fetchMe }}>

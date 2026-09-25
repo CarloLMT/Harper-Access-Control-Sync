@@ -13,6 +13,7 @@ import {
   BulkAssignGroupsBody,
 } from "@workspace/api-zod";
 import { createSiteClient } from "../lib/unifi";
+import { isBuiltinAdmin } from "../lib/admin-access";
 
 const router: IRouter = Router();
 
@@ -86,9 +87,9 @@ router.post("/groups/sync", async (req, res): Promise<void> => {
 
 // ─── Groups CRUD ──────────────────────────────────────────────────────────────
 
-router.get("/groups", async (_req, res): Promise<void> => {
+router.get("/groups", async (req, res): Promise<void> => {
   const groups = await db.select().from(groupsTable).orderBy(groupsTable.name);
-  res.json(groups);
+  res.json(isBuiltinAdmin(req.authUser) ? groups : groups.map(({ id, name, description }) => ({ id, name, description })));
 });
 
 router.post("/groups", async (req, res): Promise<void> => {

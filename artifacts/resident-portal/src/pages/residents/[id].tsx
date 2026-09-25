@@ -44,7 +44,10 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
     : fallback;
 }
 
+import { useAuth } from "@/contexts/auth-context";
+
 export default function ResidentDetail() {
+  const { user } = useAuth();
   const { id: idStr } = useParams();
   const id = parseInt(idStr || "0", 10);
   const [, setLocation] = useLocation();
@@ -91,9 +94,9 @@ export default function ResidentDetail() {
 
   const { data: tenantRegs, refetch: refetchTenantRegs } = useListTenantRegistrations(
     { residentId: id },
-    { query: { enabled: !!id, queryKey: getListTenantRegistrationsQueryKey({ residentId: id }) } }
+    { query: { enabled: !!id && user?.isAdmin === true, queryKey: getListTenantRegistrationsQueryKey({ residentId: id }) } }
   );
-  const tenantReg = tenantRegs?.[0];
+  const tenantReg = user?.isAdmin ? tenantRegs?.[0] : undefined;
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState<any>({});

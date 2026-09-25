@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { isBuiltinAdmin } from "../lib/admin-access";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import multer from "multer";
 import { toTitleCase, toLowerEmail } from "../lib/format";
@@ -679,6 +680,7 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
     username: user.username,
     displayName: user.displayName,
     role: user.role,
+    isAdmin: isBuiltinAdmin({ userId: user.id, username: user.username, role: user.role }),
   });
 });
 
@@ -725,6 +727,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     username: user.username,
     displayName: user.displayName,
     role: user.role,
+    isAdmin: isBuiltinAdmin({ userId: user.id, username: user.username, role: user.role }),
   });
 });
 
@@ -736,12 +739,14 @@ router.post("/auth/logout", (_req, res): void => {
 
 // GET /auth/me
 router.get("/auth/me", requireAuth, (req, res): void => {
+  res.setHeader("Cache-Control", "no-store");
   const u = req.authUser!;
   res.json({
     userId: u.userId,
     username: u.username,
     displayName: u.displayName,
     role: u.role,
+    isAdmin: isBuiltinAdmin(u),
   });
 });
 

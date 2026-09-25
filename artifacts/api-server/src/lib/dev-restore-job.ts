@@ -7,6 +7,7 @@ import { beginMaintenance, isMaintenanceActive, maintenanceWasInterrupted } from
 import { canReplaceDevelopmentDatabase, replaceDevelopmentFromBackup, SafeReplacementError } from "./dev-backup-replacement";
 import { logger } from "./logger";
 import { invalidateDevSessions } from "./dev-session-cutoff";
+import { isBuiltinAdmin } from "./admin-access";
 
 type State = "pending" | "running" | "succeeded" | "failed" | "interrupted";
 interface RestoreJob {
@@ -40,8 +41,12 @@ export function restoreCapabilitiesHandler(req: Request, res: Response): void {
   const raw = req.cookies?.[COOKIE_NAME];
   const user = typeof raw === "string" ? verifyToken(raw) : null;
   res.setHeader("Cache-Control", "no-store");
-  if (!user || user.role !== "staff") {
-    res.status(401).json({ error: "A valid staff session is required." });
+  if (!user) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  if (!isBuiltinAdmin(user)) {
+    res.status(403).json({ error: "Built-in administrator access required" });
     return;
   }
   const replacementAllowed = canReplaceDevelopmentDatabase();
@@ -49,16 +54,20 @@ export function restoreCapabilitiesHandler(req: Request, res: Response): void {
 }
 export function restoreStatusHandler(req: Request, res: Response): void {
   res.setHeader("Cache-Control", "no-store");
-  if (!canReplaceDevelopmentDatabase()) {
-    res.status(403).json({ error: "Database replacement is available only in development." });
-    return;
-  }
-  // Only the initiator's still-valid signed staff session can poll. No DB lookup
+  // Only the pinned administrator's initiator session can poll. No DB lookup
   // here: the restored snapshot may replace that account during the operation.
   const raw = req.cookies?.[COOKIE_NAME];
   const user = typeof raw === "string" ? verifyToken(raw, true) : null;
-  if (!user || user.role !== "staff") {
-    res.status(401).json({ error: "A valid staff session is required." });
+  if (!user) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  if (!isBuiltinAdmin(user)) {
+    res.status(403).json({ error: "Built-in administrator access required" });
+    return;
+  }
+  if (!canReplaceDevelopmentDatabase()) {
+    res.status(403).json({ error: "Database replacement is available only in development." });
     return;
   }
   if (currentJob && currentJob.owner !== ownerKey(user)) {

@@ -1499,6 +1499,8 @@ export interface AuthUser {
   userId: number;
   username: string;
   displayName: string;
+  /** Server-derived capability for the deployment-pinned built-in administrator only. */
+  isAdmin: boolean;
   role: AuthUserRole;
 }
 

@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { isBuiltinAdmin } from "../lib/admin-access";
 import { eq, or, and, inArray, sql, isNull, isNotNull, ne, getTableColumns } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { gzip } from "node:zlib";
@@ -1159,7 +1160,9 @@ router.get("/residents/:id/site-access", async (req, res): Promise<void> => {
       syncStatus: account?.syncStatus ?? "not_synced",
       syncError: account?.syncError ?? null,
       syncedAt: account?.syncedAt ?? null,
-      site,
+      site: isBuiltinAdmin(req.authUser) ? site : {
+        id: site.id, name: site.name, slug: site.slug, isActive: site.isActive,
+      },
     };
   });
 

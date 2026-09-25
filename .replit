@@ -54,3 +54,5 @@ channel = "stable-25_05"
 
 [userenv.shared]
 UNIFI_BRIDGE_URL = "gully-protrude-eliminate.ngrok-free.dev"
+PORTAL_ADMIN_USERNAME = "admin"
+PORTAL_ADMIN_USER_ID = "1"
