@@ -1,10 +1,11 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, and, inArray, sql, isNull, isNotNull, ne, getTableColumns } from "drizzle-orm";
+import { eq, or, and, inArray, sql, isNull, isNotNull, ne, getTableColumns } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { normalizeResidentFields } from "../lib/format";
 import { LIST_SYNC_ERROR_LIMIT, listSiteAccounts } from "../lib/resident-list-summary";
+import { residentSearchCondition } from "../lib/resident-search";
 import {
   db,
   residentsTable,
@@ -105,36 +106,8 @@ router.get("/residents", async (req, res): Promise<void> => {
   } else {
     conditions.push(isNull(residentsTable.archivedAt));
   }
-  const trimmedSearch = search?.trim();
-  if (trimmedSearch) {
-    const like = `%${trimmedSearch}%`;
-    conditions.push(
-      or(
-        ilike(residentsTable.firstName, like),
-        ilike(residentsTable.lastName, like),
-        ilike(residentsTable.email, like),
-        ilike(residentsTable.phone, like),
-        ilike(residentsTable.unitNumber, like),
-        ilike(residentsTable.address, like),
-        ilike(residentsTable.secAddress, like),
-        sql`(${residentsTable.firstName} || ' ' || ${residentsTable.lastName}) ilike ${like}`,
-        sql`exists (
-          select 1 from vehicles
-          where vehicles.resident_id = ${residentsTable.id}
-            and (
-              vehicles.license_plate ilike ${like}
-              or vehicles.rfid_tag ilike ${like}
-              or vehicles.toll_tag_number ilike ${like}
-            )
-        )`,
-        sql`exists (
-          select 1 from credentials
-          where credentials.resident_id = ${residentsTable.id}
-            and credentials.pin_value ilike ${like}
-        )`,
-      ),
-    );
-  }
+  const searchCondition = residentSearchCondition(search);
+  if (searchCondition) conditions.push(searchCondition);
   if (role) {
     conditions.push(
       eq(residentsTable.role, role as "resident" | "staff" | "vendor" | "guest"),

@@ -10,6 +10,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:resident-search": "esbuild src/lib/resident-search.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/resident-search.unit.test.cjs && NODE_ENV=production node --test /tmp/resident-search.unit.test.cjs",
     "test:console-verification": "esbuild src/lib/console-verification.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/console-verification.unit.test.cjs && NODE_ENV=production node --test /tmp/console-verification.unit.test.cjs",
     "test:sync-progress": "esbuild src/lib/sync-progress.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/sync-progress.unit.test.cjs && NODE_ENV=production node --test /tmp/sync-progress.unit.test.cjs",
     "test:import-preview": "esbuild src/lib/import-preview-job.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/import-preview-job.unit.test.cjs && NODE_ENV=production node --test /tmp/import-preview-job.unit.test.cjs",
