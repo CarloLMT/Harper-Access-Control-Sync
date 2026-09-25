@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadResidentList } from "./resident-list-request";
+import { loadResidentList, residentListScope } from "./resident-list-request";
+
+test("default active scope searches all profile sources; workqueues and archive opt in explicitly", async () => {
+  const search = "  Example.COM  ";
+  await loadResidentList({ ...residentListScope("all", false), search }, undefined, async (params) => {
+    assert.equal(params?.search, search);
+    assert.equal(params?.archived, undefined);
+    assert.equal(params?.residentGroup, undefined);
+    assert.equal(params?.selfRegistered, undefined);
+    return [];
+  });
+  for (const view of ["sync_eligible", "unverified_tenants", "new_registrations"] as const) {
+    assert.equal(residentListScope(view, false).residentGroup, view);
+    assert.deepEqual(residentListScope(view, true), { archived: "true", residentGroup: undefined });
+  }
+});
 
 test("successful residents load bypasses HTTP cache and preserves filters", async () => {
   await loadResidentList({ archived: "true" }, undefined, async (params, options) => {

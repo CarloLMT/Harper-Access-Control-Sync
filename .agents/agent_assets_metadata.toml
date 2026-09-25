@@ -308,3 +308,31 @@ mtime_ms = 1790285597771
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/0b050047-3c81-41a6-9949-6e253d0bd888/c8e14a46-d925-43c3-a9aa-cb7b85b8130c"
 storage_version_token = "1790285624133550"
 content_type = "text/csv"
+
+[[outputs]]
+id = "uT5XEIvRXC7uoH9ZeiHeb"
+uri = "file://attached_assets/exports/resident-count-audit-2026-09-25T12-17-49-631Z.csv"
+type = "table"
+title = "Production duplicate-review candidates — 126 profiles"
+description = "Read-only audit: 61 same-name groups requiring review. Includes matching evidence, not automatic merge decisions; this is a candidate subset, not the full resident list."
+logical_id = "c9e3dd48-7b13-4ec3-a9f6-4ee073b924c0"
+content_hash = "sha256:6173bce8d6c8ccbe6626ad6082d99a98b040a7c40428b50ef1c5fff5c52e1b69"
+size = 39425
+mtime_ms = 1790338670037
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/c9e3dd48-7b13-4ec3-a9f6-4ee073b924c0/ef7eda57-6bf7-4f07-bcea-7ff1f0f86a18"
+storage_version_token = "1790338725036575"
+content_type = "text/csv"
+
+[[outputs]]
+id = "qokMhpNLyRdh0a-AxmNGc"
+uri = "file://attached_assets/exports/resident-count-audit-2026-09-25T12-17-49-631Z-summary.txt"
+type = "text"
+title = "Production resident-count audit"
+description = "Verified profile totals, audit criteria and limits on claiming a unique-person count."
+logical_id = "b6bed862-2c0d-4647-9ccd-4d87364edbd4"
+content_hash = "sha256:3f19eac3c9144c107a1acdbc250866d5a15c8d2d4a479141034294c52e68ada6"
+size = 3162
+mtime_ms = 1790338670221
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:30d67f48-3768-49c7-a7c3-6fdc7049d0b3/b6bed862-2c0d-4647-9ccd-4d87364edbd4/dfdb596b-6402-4116-9d50-05edf308f59f"
+storage_version_token = "1790338725684512"
+content_type = "text/plain"

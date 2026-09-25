@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { loadResidentList } from "@/lib/resident-list-request";
+import { loadResidentList, residentListScope, type ResidentView } from "@/lib/resident-list-request";
 import { residentExportBody, residentsForSiteView } from "@/lib/resident-export-selection";
 import { Link } from "wouter";
 import {
@@ -67,8 +67,8 @@ type SiteAccount = {
 
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
-  const [residentGroup, setResidentGroup] = useState<"sync_eligible" | "unverified_tenants" | "new_registrations">(
-    initialSelfRegistered ? "new_registrations" : "sync_eligible",
+  const [residentGroup, setResidentGroup] = useState<ResidentView>(
+    initialSelfRegistered ? "new_registrations" : "all",
   );
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<string>("all");
@@ -111,10 +111,9 @@ export default function Residents() {
       ? (syncStatus as "synced" | "pending" | "error" | "not_synced")
       : undefined,
     hasFilter: hasFilter !== "all" ? (hasFilter as "has_vehicle" | "no_vehicle" | "has_ez_tag" | "has_toll_tag" | "has_credential" | "no_credential") : undefined,
-    archived: showArchived ? ("true" as const) : undefined,
+    ...residentListScope(residentGroup, showArchived),
     selfRegistered: undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
-    residentGroup,
     policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
     syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
     linkedSite: !showArchived ? selectedSiteSlug ?? undefined : undefined,
@@ -579,6 +578,10 @@ export default function Residents() {
 
   const switchTab = (archived: boolean) => {
     setShowArchived(archived);
+    if (archived) {
+      setResidentGroup("all");
+      setSelfRegisteredOnly(false);
+    }
     setSelectedSiteSlug(null);
     setCheckedIds(new Set());
     setSelectedId(null);
@@ -588,7 +591,7 @@ export default function Residents() {
     setHasFilter("all");
   };
 
-  const switchResidentGroup = (group: "sync_eligible" | "unverified_tenants" | "new_registrations") => {
+  const switchResidentGroup = (group: ResidentView) => {
     setShowArchived(false);
     setResidentGroup(group);
     setSelfRegisteredOnly(group === "new_registrations");
@@ -679,14 +682,26 @@ export default function Residents() {
         {/* Operational resident views */}
         <div className="flex gap-1 border-b overflow-x-auto whitespace-nowrap scrollbar-hide pb-px">
           <button
+            onClick={() => switchResidentGroup("all")}
+            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
+              !showArchived && residentGroup === "all"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="button-view-all-residents"
+          >
+            All active profiles
+          </button>
+          <button
             onClick={() => switchResidentGroup("sync_eligible")}
             className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
               !showArchived && residentGroup === "sync_eligible"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
+            data-testid="button-view-sync-eligible"
           >
-            Residents
+            Sync eligible
           </button>
           <button
             onClick={() => switchResidentGroup("unverified_tenants")}
@@ -696,7 +711,7 @@ export default function Residents() {
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Unverified Tenants
+            Tenants missing lease date
           </button>
           <button
             onClick={() => switchResidentGroup("new_registrations")}
@@ -706,7 +721,7 @@ export default function Residents() {
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            New Registrations
+            Self-registered profiles
           </button>
           <button
             onClick={() => switchTab(true)}
@@ -762,8 +777,8 @@ export default function Residents() {
             </div>
             <p className="px-1 text-xs text-muted-foreground" data-testid="text-site-tab-explanation">
               {selectedSite
-                ? `${selectedSite.siteName} shows site-linked residents: people imported from or synced to this site. Import provenance is not available, so a person may appear in multiple site tabs while remaining one resident profile.`
-                : "All sites shows every resident in this operational view. Individual site tabs show residents with a linked UniFi user ID; a person may appear in multiple tabs while remaining one profile."}
+                ? `${selectedSite.siteName} shows profiles with a linked UniFi user ID at this site. A profile can appear in multiple site tabs; separate profiles may refer to the same person.`
+                : "All sites includes profiles without a linked UniFi account. Site tabs include only profiles with a linked UniFi user ID. Counts are profiles, not verified unique people."}
             </p>
           </div>
         )}
@@ -772,7 +787,7 @@ export default function Residents() {
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search by name, email, unit, plate, EZ-tag, PIN…"
+              placeholder="Search by ID, name, email, unit, plate, EZ-tag, PIN…"
               className="pl-9"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -924,13 +939,14 @@ export default function Residents() {
           <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
             <ClipboardList className="h-4 w-4 text-amber-700 shrink-0" />
             <p className="flex-1 text-sm font-medium text-amber-900">
-              Showing only pending access registration submissions
+              Showing all self-registered profiles, including synced profiles. For submissions awaiting review, use the Pending Registrations workqueue.
             </p>
+            <Link href="/pending-registrations" className="text-sm font-medium text-amber-800 underline whitespace-nowrap" data-testid="link-pending-registrations">Pending Registrations</Link>
             <Button
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-amber-700 hover:bg-amber-100 hover:text-amber-900"
-              onClick={() => switchResidentGroup("sync_eligible")}
+              onClick={() => switchResidentGroup("all")}
             >
               <X className="h-3.5 w-3.5 mr-1" /> Clear
             </Button>
@@ -947,7 +963,7 @@ export default function Residents() {
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-amber-700 hover:bg-amber-100 hover:text-amber-900"
-              onClick={() => switchResidentGroup("sync_eligible")}
+              onClick={() => switchResidentGroup("all")}
             >
               <X className="h-3.5 w-3.5 mr-1" /> Clear
             </Button>
@@ -1034,9 +1050,13 @@ export default function Residents() {
           </div>
         )}
 
-        {!isLoading && totalResidents > 0 && (
+        {!isLoading && (!residentsError || residentResults) && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-            <span>Showing {pageStart}–{pageEnd} of {totalResidents}</span>
+            <span data-testid="text-filtered-profile-count">
+              Showing {pageStart}–{pageEnd} of {totalResidents} profiles (not verified unique people)
+              {" · "}
+              <Link href="/duplicates" className="text-primary underline-offset-2 hover:underline" data-testid="link-review-duplicates">Review duplicates</Link>
+            </span>
             {selectedSite && (
               <span data-testid="text-site-status-source">
                 Site status, errors, and last sync are stored history—not live console verification.

@@ -68,7 +68,7 @@ export default function Dashboard() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Residents</CardTitle>
+              <CardTitle className="text-sm font-medium">Active resident profiles</CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
@@ -78,7 +78,7 @@ export default function Dashboard() {
                 <div className="text-2xl font-bold" data-testid="stat-total-residents">{stats?.totalResidents || 0}</div>
               )}
               <p className="text-xs text-muted-foreground mt-1">
-                {stats?.activeResidents || 0} active
+                {stats?.activeResidents || 0} synced · not verified unique people
               </p>
             </CardContent>
           </Card>
@@ -168,7 +168,7 @@ export default function Dashboard() {
           <Card className="col-span-4">
             <CardHeader>
               <CardTitle>Role Distribution</CardTitle>
-              <CardDescription>Residents by category</CardDescription>
+              <CardDescription>Non-archived profiles by role (not unique people)</CardDescription>
             </CardHeader>
             <CardContent>
               {statsLoading ? (

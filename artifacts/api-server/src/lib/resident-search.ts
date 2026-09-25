@@ -1,4 +1,4 @@
-import { ilike, or, sql } from "drizzle-orm";
+import { eq, ilike, or, sql } from "drizzle-orm";
 import { residentsTable } from "@workspace/db";
 
 /** Shared resident-list predicate for the Residents and Pending Registrations searches. */
@@ -7,7 +7,9 @@ export function residentSearchCondition(search: string | undefined) {
   if (!trimmedSearch) return undefined;
 
   const like = `%${trimmedSearch}%`;
+  const searchedId = /^\d+$/.test(trimmedSearch) ? Number(trimmedSearch) : NaN;
   return or(
+    ...(Number.isSafeInteger(searchedId) && searchedId > 0 ? [eq(residentsTable.id, searchedId)] : []),
     ilike(residentsTable.firstName, like),
     ilike(residentsTable.lastName, like),
     ilike(residentsTable.email, like),

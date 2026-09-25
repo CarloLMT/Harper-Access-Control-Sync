@@ -27,6 +27,20 @@ test("resident list search includes both emails with a trimmed, case-insensitive
     );
   }
   assert.match(query.sql, /"residents"\."first_name" ilike/);
+  assert.match(query.sql, /"residents"\."last_name" ilike/);
+  assert.match(query.sql, /"residents"\."email" ilike .* or .*"residents"\."sec_email" ilike/);
   assert.match(query.sql, /vehicles\.license_plate ilike/);
   assert.equal(residentSearchCondition(" \t "), undefined);
+});
+
+test("numeric resident ID search includes an exact ID alternative without excluding email/name matches", () => {
+  const dialect = new PgDialect();
+  for (const id of [416, 3544]) {
+    const query = dialect.sqlToQuery(residentSearchCondition(String(id))!);
+    assert.match(query.sql, /"residents"\."id" = \$(\d+)/);
+    assert.ok(query.params.includes(id));
+    assert.match(query.sql, /"residents"\."email" ilike/);
+    assert.match(query.sql, /"residents"\."sec_email" ilike/);
+  }
+  assert.doesNotMatch(dialect.sqlToQuery(residentSearchCondition("not an id")!).sql, /"residents"\."id" =/);
 });

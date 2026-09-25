@@ -1,6 +1,16 @@
 import { listResidents } from "@workspace/api-client-react";
 import type { ListResidentsParams } from "@workspace/api-client-react";
 
+export type ResidentView = "all" | "sync_eligible" | "unverified_tenants" | "new_registrations";
+
+/** The primary list has no source/sync-eligibility restriction. Workqueues opt in explicitly. */
+export function residentListScope(view: ResidentView, archived: boolean): Pick<ListResidentsParams, "archived" | "residentGroup"> {
+  return {
+    archived: archived ? "true" : undefined,
+    residentGroup: archived || view === "all" ? undefined : view,
+  };
+}
+
 // Bound the entire request, including reading its body. Never turn an error
 // into an empty list: that would look like the residents had disappeared.
 export async function loadResidentList(
