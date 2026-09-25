@@ -1,0 +1,33 @@
+I need a duplicate-resident merge feature for our resident management app. Residents sync to UniFi Access gates (East Gate NVR, West Gate NVR, HP Palmetto NVR, HP Pool Barn NVR). Each UniFi user is linked to a resident by Resident ID. Some people have 2 resident records, each gate linked a different one, and the unlinked record still shows "synced" even though no UniFi user points to it.
+
+I've uploaded duplicate_residents.csv. Each "group" is one person with 2+ resident IDs. match_confidence says how sure we are: HIGH = shares email/phone/address, LOW = might be two different people.
+
+Please build this in steps and show me the plan before changing any data:
+
+1. MERGE LOGIC (service/function)
+   - For each group, pick a PRIMARY record in this order: linked in UniFi on the most gates → most credentials (PINs, NFC, license plates, EZ tags, vehicles) → oldest created_at.
+   - Move everything from the secondary record(s) onto the primary: PINs, NFC tokens, license plates, EZ tags/toll tags, vehicles, vehicle NFC cards, access policies, mobile app devices, secondary contact info. Combine them without creating duplicates. Fill a blank field on the primary with the secondary's value but never overwrite a filled one.
+   - Update the UniFi links: any UniFi user on any gate that points to a secondary Resident ID must be changed to point to the primary ID. Use our existing UniFi API integration to update the link field and push the primary's full credential set to every gate it should have access to.
+   - After the UniFi updates succeed, soft-delete (archive) the secondary record. Don't hard-delete it. Store merged_into = primary_id.
+   - Set sync_status per gate from what UniFi actually confirms, not assume "synced".
+
+2. DRY RUN FIRST
+   - Add a dry-run mode that outputs a report (CSV + on-screen table): group, primary ID, secondary IDs, what credentials would move, which UniFi users would be re-pointed on which gate, and any conflicts (e.g. two different PINs).
+   - Only auto-merge HIGH confidence groups. LOW and MEDIUM groups go to a manual review screen where I pick "merge" or "these are different people" (mark them as not-duplicates so they're not flagged again).
+
+3. ADMIN UI
+   - A "Duplicates" page listing groups side by side with merge / skip buttons, and a "Merge all HIGH" button that runs only after I've reviewed the dry-run report.
+
+4. SAFETY
+   - Back up the residents table (and related credential tables) before the first real merge.
+   - Wrap each group's merge in a DB transaction. If the UniFi call fails, roll back that group and log it without stopping the rest.
+   - Write an audit log entry per merge (who, when, before/after JSON).
+
+5. PREVENT NEW DUPLICATES
+   - On resident create/self-registration, check for an existing resident with the same normalized name (trim, lowercase, collapse spaces) plus the same email, phone or address. Warn or block and offer to use the existing record.
+   - When syncing to UniFi, if a UniFi user with the same name already exists and is unlinked, link to it instead of creating a new one or erroring.
+
+6. FIX "SYNCED" STATUS ACCURACY
+   - Add a reconciliation job that pulls users from each UniFi gate and compares them to our residents. If a resident marked "synced" has no linked UniFi user on that gate, set it to "not_synced" and queue a re-push.
+
+Start by reading the schema and existing UniFi sync code, then tell me which tables/fields hold credentials and the UniFi link before writing anything.
