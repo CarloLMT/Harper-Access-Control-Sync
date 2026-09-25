@@ -3,6 +3,17 @@ import type { ListResidentsParams } from "@workspace/api-client-react";
 
 export type ResidentView = "all" | "sync_eligible" | "unverified_tenants" | "new_registrations";
 
+/** Profile provenance is explicit; site links and sync history do not establish it. */
+export function isImportedFromUniFi(source: string | null | undefined): boolean {
+  return source === "unifi_import";
+}
+
+export function siteStatusLabel(status: string, unifiUserId: string | null): string {
+  return status === "not_synced" && !unifiUserId
+    ? "No connection recorded"
+    : status.replace(/_/g, " ");
+}
+
 /** The primary list has no source/sync-eligibility restriction. Workqueues opt in explicitly. */
 export function residentListScope(view: ResidentView, archived: boolean): Pick<ListResidentsParams, "archived" | "residentGroup"> {
   return {

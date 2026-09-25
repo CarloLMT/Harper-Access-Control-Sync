@@ -347,6 +347,17 @@ export interface BulkAssignResult {
   skipped: number;
 }
 
+/**
+ * Profile origin; UniFi import does not identify a particular gate or verify current access.
+ */
+export type ResidentSource =
+  (typeof ResidentSource)[keyof typeof ResidentSource];
+
+export const ResidentSource = {
+  resisync: "resisync",
+  unifi_import: "unifi_import",
+} as const;
+
 export type ResidentRole = (typeof ResidentRole)[keyof typeof ResidentRole];
 
 export const ResidentRole = {
@@ -405,6 +416,8 @@ export interface Resident {
   id: number;
   firstName: string;
   lastName: string;
+  /** Profile origin; UniFi import does not identify a particular gate or verify current access. */
+  source?: ResidentSource;
   unitNumber: string;
   address: string;
   email: string;

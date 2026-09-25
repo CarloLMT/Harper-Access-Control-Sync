@@ -3350,6 +3350,10 @@ components:
           type: string
         lastName:
           type: string
+        source:
+          type: string
+          enum: [resisync, unifi_import]
+          description: Profile origin; UniFi import does not identify a particular gate or verify current access.
         unitNumber:
           type: string
         address:

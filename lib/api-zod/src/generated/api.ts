@@ -866,6 +866,12 @@ export const ListResidentsResponseItem = zod.object({
   id: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
+  source: zod
+    .enum(["resisync", "unifi_import"])
+    .optional()
+    .describe(
+      "Profile origin; UniFi import does not identify a particular gate or verify current access.",
+    ),
   unitNumber: zod.string(),
   address: zod.string(),
   email: zod.string(),
@@ -1033,6 +1039,12 @@ export const GetResidentResponse = zod
     id: zod.number(),
     firstName: zod.string(),
     lastName: zod.string(),
+    source: zod
+      .enum(["resisync", "unifi_import"])
+      .optional()
+      .describe(
+        "Profile origin; UniFi import does not identify a particular gate or verify current access.",
+      ),
     unitNumber: zod.string(),
     address: zod.string(),
     email: zod.string(),
@@ -1203,6 +1215,12 @@ export const UpdateResidentResponse = zod.object({
   id: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
+  source: zod
+    .enum(["resisync", "unifi_import"])
+    .optional()
+    .describe(
+      "Profile origin; UniFi import does not identify a particular gate or verify current access.",
+    ),
   unitNumber: zod.string(),
   address: zod.string(),
   email: zod.string(),
@@ -1306,6 +1324,12 @@ export const ArchiveResidentResponse = zod.object({
   id: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
+  source: zod
+    .enum(["resisync", "unifi_import"])
+    .optional()
+    .describe(
+      "Profile origin; UniFi import does not identify a particular gate or verify current access.",
+    ),
   unitNumber: zod.string(),
   address: zod.string(),
   email: zod.string(),
@@ -1387,6 +1411,12 @@ export const UnarchiveResidentResponse = zod.object({
   id: zod.number(),
   firstName: zod.string(),
   lastName: zod.string(),
+  source: zod
+    .enum(["resisync", "unifi_import"])
+    .optional()
+    .describe(
+      "Profile origin; UniFi import does not identify a particular gate or verify current access.",
+    ),
   unitNumber: zod.string(),
   address: zod.string(),
   email: zod.string(),

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { loadResidentList, residentListScope, type ResidentView } from "@/lib/resident-list-request";
+import { isImportedFromUniFi, loadResidentList, residentListScope, siteStatusLabel, type ResidentView } from "@/lib/resident-list-request";
 import { residentExportBody, residentsForSiteView } from "@/lib/resident-export-selection";
 import { Link } from "wouter";
 import {
@@ -52,6 +52,7 @@ import { SyncSessionReport } from "@/components/sync-session-report";
 import type { BulkSyncProgress } from "@/components/console-sync-progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResidentSheet } from "@/components/resident-sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -64,6 +65,27 @@ type SiteAccount = {
   syncError: string | null;
   syncedAt: string | null;
 };
+
+function NoConnectionBadge({ account, residentId }: { account: SiteAccount; residentId: number }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(event) => event.stopPropagation()}>
+          <Badge
+            variant="outline"
+            className="bg-gray-100 text-gray-800 border-none text-xs"
+            data-testid={`site-flag-${residentId}-${account.siteSlug}`}
+          >
+            {account.siteName} · No connection recorded
+          </Badge>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">
+        No stored account mapping for this gate. This does not prove the resident is absent from the controller or has no access. Stored records are not live verification.
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function Residents() {
   const initialSelfRegistered = new URLSearchParams(window.location.search).get("selfRegistered") === "true";
@@ -1190,8 +1212,13 @@ export default function Residents() {
                       />
                     </TableCell>
                     <TableCell>
-                      <div className="font-medium flex items-center gap-2">
+                      <div className="font-medium flex flex-wrap items-center gap-2">
                         {resident.firstName} {resident.lastName}
+                        {isImportedFromUniFi(resident.source) && (
+                          <Badge variant="outline" className="text-xs py-0 h-5 bg-blue-50 text-blue-800 border-blue-200" title="Profile origin only; does not identify a gate or verify current access">
+                            Imported from UniFi
+                          </Badge>
+                        )}
                         {resident.residentType === "tenant" && (
                           <Badge className="text-xs py-0 h-5 bg-amber-100 text-amber-700 border border-amber-200 hover:bg-amber-100">
                             Tenant
@@ -1250,15 +1277,19 @@ export default function Residents() {
                       ) : selectedSiteSlug ? (
                         selectedAccount ? (
                           <div className="flex max-w-[260px] flex-col items-start gap-1">
-                            <Badge
-                              variant="outline"
-                              className={`${getStatusColor(selectedAccount.syncStatus)} border-none`}
-                              title={`${selectedAccount.siteName}: ${selectedAccount.syncStatus.replace(/_/g, " ")} — stored sync history`}
-                              data-testid={`status-site-sync-${resident.id}`}
-                            >
-                              {selectedAccount.siteName}
-                              {selectedAccount.syncStatus !== "synced" && ` · ${selectedAccount.syncStatus.replace(/_/g, " ").replace(/^\w/, (character) => character.toUpperCase())}`}
-                            </Badge>
+                            {(selectedAccount.syncStatus === "not_synced" || selectedAccount.syncStatus === "synced") && !selectedAccount.unifiUserId ? (
+                              <NoConnectionBadge account={selectedAccount} residentId={resident.id} />
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className={`${getStatusColor(selectedAccount.syncStatus)} border-none`}
+                                title={`${selectedAccount.siteName}: ${selectedAccount.syncStatus.replace(/_/g, " ")} — stored sync history`}
+                                data-testid={`status-site-sync-${resident.id}`}
+                              >
+                                {selectedAccount.siteName}
+                                {selectedAccount.syncStatus !== "synced" && ` · ${selectedAccount.syncStatus.replace(/_/g, " ").replace(/^\w/, (character) => character.toUpperCase())}`}
+                              </Badge>
+                            )}
                             {selectedAccount.syncError && (
                               <p
                                 className="max-w-full truncate text-xs text-destructive"
@@ -1290,8 +1321,10 @@ export default function Residents() {
                               {resident.siteAccounts.map((account) => {
                                 const status = account.syncStatus === "synced" && !account.unifiUserId
                                   ? "not_synced" : account.syncStatus;
-                                const label = status === "not_synced" && !account.unifiUserId
-                                  ? "Not linked" : status.replace(/_/g, " ");
+                                if (status === "not_synced" && !account.unifiUserId) {
+                                  return <NoConnectionBadge key={account.siteId} account={account} residentId={resident.id} />;
+                                }
+                                const label = siteStatusLabel(status, account.unifiUserId);
                                 return (
                                 <Badge
                                   key={account.siteId}

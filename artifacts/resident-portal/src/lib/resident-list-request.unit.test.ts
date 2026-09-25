@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadResidentList, residentListScope } from "./resident-list-request";
+import { isImportedFromUniFi, loadResidentList, residentListScope, siteStatusLabel } from "./resident-list-request";
+
+test("UniFi badge requires explicit profile origin, never site links or sync status", () => {
+  assert.equal(isImportedFromUniFi("unifi_import"), true);
+  for (const source of ["resisync", undefined, null, "synced"]) {
+    assert.equal(isImportedFromUniFi(source), false);
+  }
+});
+
+test("unmapped gate status describes stored mapping, not absence of access", () => {
+  assert.equal(siteStatusLabel("not_synced", null), "No connection recorded");
+  assert.equal(siteStatusLabel("not_synced", "user-1"), "not synced");
+  assert.equal(siteStatusLabel("error", null), "error");
+});
 
 test("default active scope searches all profile sources; workqueues and archive opt in explicitly", async () => {
   const search = "  Example.COM  ";
