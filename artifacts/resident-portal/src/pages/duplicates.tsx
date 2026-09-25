@@ -6,35 +6,46 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { BatchImport } from "@/components/duplicates/batch-import";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DryRunTable } from "@/components/duplicates/dry-run-table";
 import { GroupCompare } from "@/components/duplicates/group-compare";
 import { GroupActions } from "@/components/duplicates/group-actions";
 import { ReviewPanel } from "@/components/duplicates/review-panel";
 import { OperationStatus } from "@/components/duplicates/operation-status";
 import { ConfidenceBadge } from "@/components/duplicates/badges";
-import { useBackupStatus, useBatch, useExecute, useOperations, usePreview, useReport, useReview, useStartBackup } from "@/hooks/use-duplicates";
+import { dupKeys, useBatches, useBackupStatus, useBatch, useExecute, useOperations, usePreview, useReport, useReview, useStartBackup } from "@/hooks/use-duplicates";
 import { useToast } from "@/hooks/use-toast";
-import { isDecided, type ReportGroup, type Resolution } from "@/lib/duplicates-api";
+import { dupApi, isDecided, type ReportGroup, type Resolution } from "@/lib/duplicates-api";
 
-// Only opaque server IDs are persisted; no resident data is stored client-side.
-const LS_BATCH = "duplicates.batchId";
-const LS_REPORT = "duplicates.reportId";
-const load = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const save = (k: string, v: string | null) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage unavailable */ } };
+// The server selects the current database scan; historical CSV localStorage IDs are ignored.
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export default function DuplicatesPage() {
   const { toast } = useToast();
-  const [batchId, setBatchId] = useState<string | null>(() => load(LS_BATCH));
-  const [reportId, setReportId] = useState<string | null>(() => load(LS_REPORT));
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [resolutions, setResolutions] = useState<Record<string, Resolution>>({});
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [token, setToken] = useState<{ reviewToken: string; expiresAt: string } | null>(null);
 
-  useEffect(() => save(LS_BATCH, batchId), [batchId]);
-  useEffect(() => save(LS_REPORT, reportId), [reportId]);
+  const qc = useQueryClient();
+  const history = useBatches();
+  const scan = useMutation({
+    mutationFn: dupApi.scan,
+    onSuccess: (b, onlyIfMissing) => {
+      qc.setQueryData(dupKeys.batch(b.id), b);
+      qc.invalidateQueries({ queryKey: dupKeys.batches });
+      selectBatch(b.id);
+      if (onlyIfMissing && b.latestReportId) setReportId(b.latestReportId);
+    },
+  });
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    scan.mutate(true);
+  }, [scan.mutate]);
 
   const batch = useBatch(batchId);
   const report = useReport(reportId);
@@ -60,7 +71,11 @@ export default function DuplicatesPage() {
   }, [report.isError, report.data, batchId]);
   useEffect(() => { if (batch.isError) setBatchId(null); }, [batch.isError]);
 
-  const selectBatch = (id: string) => { setBatchId(id); setReportId(null); setToken(null); setOverrides({}); setResolutions({}); };
+  const selectBatch = (id: string) => { setBatchId(id); setReportId(null); setToken(null); setOverrides({}); setResolutions({}); setOpenGroup(null); };
+  const rescan = () => {
+    setBatchId(null); setReportId(null); setToken(null); setOverrides({}); setResolutions({}); setOpenGroup(null);
+    scan.mutate(false);
+  };
 
   const runPreview = () => {
     const bad = Object.entries(resolutions).find(([, r]) => !r.reason.trim());
@@ -110,6 +125,7 @@ export default function DuplicatesPage() {
     : g.conflicts.length ? "conflicts remain unresolved" : null;
 
   const opList = ops.data?.operations ?? [];
+  const selectionBusy = scan.isPending || preview.isPending || report.data?.status === "planning" || review.isPending || execute.isPending || startBackup.isPending;
 
   return (
     <Layout>
@@ -121,22 +137,46 @@ export default function DuplicatesPage() {
 
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <div className="space-y-6">
-            <BatchImport selected={batchId} onSelect={selectBatch} />
+            <Card>
+              <CardHeader><CardTitle className="text-base">Database duplicate scan</CardTitle></CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p className="text-muted-foreground">Scans all profiles in this application's connected database. Archived and merged profiles are excluded. Name-only matches require manual identity review. CSV files are not the data source.</p>
+                <Button onClick={rescan} disabled={selectionBusy} data-testid="button-scan-database">{scan.isPending ? "Scanning database…" : "Scan database"}</Button>
+                {scan.isError && <Alert variant="destructive"><AlertDescription>{scan.error.message}</AlertDescription></Alert>}
+                {batch.data && <div className="space-y-1">
+                  <p>Source: {batch.data.source === "database" ? "Database" : "Historical CSV reference"}</p>
+                  <p>{new Date(batch.data.createdAt).toLocaleString()}</p>
+                  {batch.data.source === "database" && <>
+                    <p>{batch.data.totalProfiles} profiles examined · {batch.data.activeProfiles} active</p>
+                    <p>{batch.data.archivedProfiles} archived · {batch.data.mergedProfiles} merged · {batch.data.excludedProfiles} excluded total</p>
+                    <p>{batch.data.rowCount} candidate profiles · {batch.data.groupCount} groups</p>
+                  </>}
+                </div>}
+                <details><summary className="cursor-pointer">Scan and reference history</summary>
+                  {history.isError && <p role="alert">{history.error.message}</p>}
+                  <ul className="space-y-2 mt-2">{history.data?.batches.map(b => <li key={b.id}>
+                    <button className="text-left underline" onClick={() => selectBatch(b.id)} disabled={selectionBusy}>
+                      {b.source === "database" ? "Database scan" : "Historical CSV reference"} · {new Date(b.createdAt).toLocaleString()} · {b.groupCount} groups
+                    </button>
+                  </li>)}</ul>
+                </details>
+              </CardContent>
+            </Card>
             {report.data && <ReviewPanel report={report.data} backup={backup} backupBusy={startBackup.isPending} onBackup={runBackup}
               token={token} onReview={confirmReview} reviewing={review.isPending} onBulk={() => run({ highOnly: true })} bulking={execute.isPending} />}
           </div>
 
           <div className="space-y-6 min-w-0">
             {!batchId ? (
-              <Card><CardContent className="py-16 text-center text-muted-foreground text-sm">Import or select a candidate list to review groups.</CardContent></Card>
+              <Card><CardContent className="py-16 text-center text-muted-foreground text-sm">{scan.isPending ? "Scanning the connected database…" : "Scan the database to review candidate groups."}</CardContent></Card>
             ) : batch.isLoading ? (
               <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12" />)}</div>
             ) : batch.data && (
               <Card>
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="text-base">{batch.data.rowCount} rows · {batch.data.groupCount} groups</CardTitle>
+                  <CardTitle className="text-base">{batch.data.rowCount} candidate profiles · {batch.data.groupCount} groups</CardTitle>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => { batch.refetch(); if (reportId) { report.refetch(); ops.refetch(); } }} aria-label="Reload"><RotateCw className="h-4 w-4" /></Button>
+                    <Button size="sm" variant="ghost" onClick={rescan} disabled={selectionBusy} aria-label="Rescan database"><RotateCw className="h-4 w-4" /></Button>
                     <Button size="sm" onClick={runPreview} disabled={preview.isPending || report.data?.status === "planning"} data-testid="button-dry-run"><FlaskConical className="h-4 w-4 mr-2" />{preview.isPending || report.data?.status === "planning" ? "Planning…" : reportId ? "New dry run" : "Run dry run"}</Button>
                   </div>
                 </CardHeader>
@@ -144,7 +184,7 @@ export default function DuplicatesPage() {
                   {pendingEdits && <p className="text-xs text-amber-700 mb-3" role="status">Decisions, primary choices or resolutions changed since this dry run. Run a new dry run before merging.</p>}
                   {reportId && report.isLoading ? <Skeleton className="h-64" />
                     : report.data ? <DryRunTable groups={report.data.groups} onOpen={setOpenGroup} />
-                    : batch.data.groups.length === 0 ? <p className="text-sm text-muted-foreground text-center py-8">This import contains no groups.</p>
+                    : batch.data.groups.length === 0 ? <p className="text-sm text-muted-foreground text-center py-8">No candidate duplicates found in this scan.</p>
                     : (
                       <ul className="divide-y rounded-md border">
                         {batch.data.groups.map((g) => (

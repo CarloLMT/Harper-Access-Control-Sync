@@ -7,6 +7,41 @@
  */
 import * as zod from "zod";
 
+export const scanDuplicateDatabaseBodyOnlyIfMissingDefault = false;
+
+export const ScanDuplicateDatabaseBody = zod.object({
+  onlyIfMissing: zod
+    .boolean()
+    .default(scanDuplicateDatabaseBodyOnlyIfMissingDefault),
+});
+
+export const ScanDuplicateDatabaseResponse = zod.object({
+  id: zod.string(),
+  source: zod.enum(["database"]),
+  createdAt: zod.string(),
+  totalProfiles: zod.number(),
+  activeProfiles: zod.number(),
+  archivedProfiles: zod.number(),
+  mergedProfiles: zod.number(),
+  excludedProfiles: zod.number(),
+  rowCount: zod.number(),
+  groupCount: zod.number(),
+  latestReportId: zod.string().nullish(),
+  groups: zod.array(
+    zod.object({
+      group: zod.string(),
+      disposition: zod.string(),
+      rows: zod.array(
+        zod.object({
+          id: zod.number(),
+          confidence: zod.enum(["HIGH", "LOW"]),
+          source: zod.record(zod.string(), zod.string()),
+        }),
+      ),
+    }),
+  ),
+});
+
 export const ListDuplicateBatchesResponse = zod
   .record(zod.string(), zod.unknown())
   .describe(

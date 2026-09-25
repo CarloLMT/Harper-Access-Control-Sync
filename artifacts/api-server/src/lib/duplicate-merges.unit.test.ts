@@ -6,6 +6,81 @@ import { distinctCredentialCount, executionBlocker, fingerprint, parseCandidateC
 import { applyMergeRemoteTarget, confirmsMergeCredentials } from "./duplicate-remote-stage";
 import type { UnifiSiteClient, UnifiUser } from "./unifi";
 import { BackupSequenceManifest } from "./duplicate-backup-manifest";
+import { discoverDuplicates, readDiscoveryInventory } from "./duplicate-discovery";
+import { ScanDuplicateDatabaseBody, ScanDuplicateDatabaseResponse } from "@workspace/api-zod";
+
+test("database scan API contract validates server counts and strict initial-scan flag", () => {
+  assert.equal(ScanDuplicateDatabaseBody.parse({ onlyIfMissing: true }).onlyIfMissing, true);
+  assert.throws(() => ScanDuplicateDatabaseBody.parse({ onlyIfMissing: "false" }));
+  const scan = discoverDuplicates([resident(1), resident(2)], []);
+  const result = ScanDuplicateDatabaseResponse.parse({ ...scan, id: "synthetic", createdAt: "2026-01-01T00:00:00Z" });
+  assert.equal(result.source, "database");
+  assert.equal(result.totalProfiles, 2);
+  assert.equal(result.groups[0]!.rows[0]!.confidence, "HIGH");
+  assert.throws(() => ScanDuplicateDatabaseResponse.parse({ ...result, source: "csv" }));
+});
+
+test("database discovery reads complete inventory without pagination or CSV", async () => {
+  const profiles = Array.from({ length: 1501 }, (_, i) => resident(i + 1, { last_name: `Unique ${i}` }));
+  profiles.push(resident(2000, { last_name: "Unique 1500" }));
+  const queries: string[] = [];
+  const result = await readDiscoveryInventory(async sql => {
+    queries.push(sql);
+    return { rows: sql.includes("FROM residents") ? profiles : [] };
+  });
+  assert.equal(result.totalProfiles, 1502);
+  assert.deepEqual(result.groups[0]?.rows.map(r => r.id), [1501, 2000]);
+  assert.equal(result.source, "database");
+  assert.ok(queries.every(sql => !/LIMIT|OFFSET/i.test(sql)));
+});
+test("rescans discover changed profiles and new duplicates; archived and merged excluded", () => {
+  const profiles = [resident(1), resident(2, { last_name: "Other" }), resident(3, { archived_at: "2026-01-01" }), resident(4, { merged_into: 1 })];
+  assert.equal(discoverDuplicates(profiles, []).groupCount, 0);
+  profiles[1]!.last_name = "Resident";
+  profiles.push(resident(5));
+  const result = discoverDuplicates(profiles, []);
+  assert.equal(result.totalProfiles, 5);
+  assert.equal(result.activeProfiles, 3);
+  assert.equal(result.archivedProfiles, 1);
+  assert.equal(result.mergedProfiles, 1);
+  assert.equal(result.excludedProfiles, 2);
+  assert.deepEqual(result.groups[0]?.rows.map(r => r.id), [1, 2, 5]);
+});
+test("database candidates require names; shared contacts alone are not candidates", () => {
+  assert.equal(discoverDuplicates([resident(1), resident(2, { last_name: "Different" })], []).groupCount, 0);
+  const nameOnly = discoverDuplicates([resident(1, { email: null }), resident(2, { email: null })], []);
+  assert.ok(nameOnly.groups[0]!.rows.every(r => r.confidence === "LOW"));
+  assert.equal(discoverDuplicates([resident(1), resident(2, { first_name: " TEST " })], []).groups[0]!.rows[0]!.confidence, "HIGH");
+});
+test("mixed evidence cohorts never gain high confidence through a bridge", () => {
+  const profiles = [resident(1, { phone: "5551234567" }), resident(2), resident(3, { email: null, phone: "5551234567" })];
+  const result = discoverDuplicates(profiles, []);
+  assert.ok(result.groups[0]!.rows.every(r => r.confidence === "LOW"));
+  const planned = planLocal(result.groups[0]!, { ...tables(), residents: profiles }, [site], 1);
+  assert.equal(planned.identityConfirmed, false);
+  assert.equal(planned.eligibleHigh, false);
+});
+test("persistent not-duplicate pair cannot be regrouped via a third resident", () => {
+  const result = discoverDuplicates([resident(1), resident(2), resident(3)], [{ resident_low: 1, resident_high: 3 }]);
+  assert.equal(result.groupCount, 2);
+  assert.ok(result.groups.every(g => !(g.rows.some(r => r.id === 1) && g.rows.some(r => r.id === 3))));
+  assert.equal(discoverDuplicates([resident(1), resident(2)], [{ resident_low: 1, resident_high: 2 }]).groupCount, 0);
+});
+test("different apartment units and invalid short phones do not corroborate identity", () => {
+  assert.equal(sameIdentity(resident(1, { email: null, address: "1 Main", unit_number: "A", phone: "1" }),
+    resident(2, { email: null, address: "1 Main", unit_number: "B", phone: "1" })), false);
+  assert.equal(sameIdentity(resident(1, { email: null, phone: "+1 (555) 123-4567" }),
+    resident(2, { email: null, phone: "5551234567" })), true);
+});
+test("duplicates UI starts with database scan, clears review state, and labels CSV history", () => {
+  const page = readFileSync(resolve(process.cwd(), "../resident-portal/src/pages/duplicates.tsx"), "utf8");
+  assert.ok(page.includes("scan.mutate(true)"));
+  assert.ok(page.includes("scan.mutate(false)"));
+  assert.ok(page.includes('data-testid="button-scan-database"'));
+  assert.ok(page.includes("Historical CSV reference"));
+  assert.ok(!page.includes("BatchImport") && !page.includes("localStorage.getItem"));
+  assert.match(page, /const rescan = \(\) => \{[\s\S]*?setReportId\(null\); setToken\(null\)/);
+});
 
 const resident = (id: number, overrides: Row = {}) => ({
   id, first_name: "Test", last_name: "Resident", email: "synthetic@example.test",
@@ -70,7 +145,7 @@ test("credential inventory counts NFC, PIN, mobile, vehicle, plate, EZ, toll and
 test("same names without corroborating contact are not identity confirmation", () => {
   assert.equal(sameIdentity(resident(1, { email: null }), resident(2, { email: null })), false);
   assert.equal(sameIdentity(resident(1, { first_name: "  TEST " }), resident(2)), true);
-  assert.equal(sameIdentity(resident(1, { email: null, phone: "(555) 123" }), resident(2, { email: null, phone: "555123" })), true);
+  assert.equal(sameIdentity(resident(1, { email: null, phone: "(555) 123-4567" }), resident(2, { email: null, phone: "5551234567" })), true);
 });
 test("missing IDs remain in dry-run with an explicit blocker", () => {
   const data = tables(); data.residents.pop();

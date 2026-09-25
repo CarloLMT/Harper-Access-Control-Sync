@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pool } from "@workspace/db";
+import { readDiscoveryInventory } from "./duplicate-discovery";
 import { createSiteClient, type UnifiSiteClient, type UnifiUser } from "./unifi";
 import { resolveVerificationIdentity } from "./console-verification";
 import { readUserPlateInventory } from "./unifi-license-plates";
@@ -32,6 +33,28 @@ export async function listDocuments(kind: string, reportId?: string) {
   const { rows } = await pool.query(`SELECT payload FROM duplicate_documents WHERE kind=$1
     AND ($2::text IS NULL OR payload->>'reportId'=$2) ORDER BY created_at DESC LIMIT 250`, [kind, reportId ?? null]);
   return rows.map(r => kind === "batch" ? batchPublic(r.payload) : publicDocument(r.payload));
+}
+export async function scanDatabase(actor: number, onlyIfMissing = false) {
+  const tx = await pool.connect();
+  try {
+    await tx.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('duplicate-database-scan',0))");
+    if (onlyIfMissing) {
+      const existing = await tx.query("SELECT payload FROM duplicate_documents WHERE kind='batch' AND payload->>'source'='database' ORDER BY created_at DESC LIMIT 1");
+      if (existing.rows[0]) {
+        const saved = existing.rows[0].payload;
+        const reports = await tx.query("SELECT id FROM duplicate_documents WHERE kind='report' AND payload->>'batchId'=$1 ORDER BY created_at DESC LIMIT 1", [saved.id]);
+        await tx.query("COMMIT");
+        return { ...batchPublic(saved), latestReportId: reports.rows[0]?.id ?? null };
+      }
+    }
+    const inventory = await readDiscoveryInventory(sql => tx.query(sql));
+    const doc = { ...inventory, id: randomUUID(), createdAt: now() };
+    await saveDocument(doc.id, "batch", doc, actor, tx);
+    await tx.query("COMMIT");
+    return batchPublic(doc);
+  } catch (error) { await tx.query("ROLLBACK"); throw error; }
+  finally { tx.release(); }
 }
 export async function getOperation(id: string): Promise<Row> {
   await getDocument(id, "operation");
@@ -109,13 +132,13 @@ export async function importBatch(body: Row, actor: number) {
   try { groups = parseCandidateCsv(csv); }
   catch (error) { throw new DuplicateError(error instanceof Error ? error.message : "Invalid candidate CSV.", 400); }
   const doc = { id: randomUUID(), rowCount: groups.reduce((n, g) => n + g.rows.length, 0), groupCount: groups.length,
-    groups, createdAt: now() };
+    groups, source: "csv", createdAt: now() };
   if (body.useSupplied && (doc.rowCount !== 130 || doc.groupCount !== 63)) throw new DuplicateError("Supplied CSV integrity check failed.");
   await saveDocument(doc.id, "batch", doc, actor);
   return batchPublic(doc);
 }
 export function batchPublic(doc: Row) {
-  return { ...doc, groups: doc.groups.map((g: CandidateGroup) => ({ ...g,
+  return { ...doc, source: doc.source ?? "csv", groups: doc.groups.map((g: CandidateGroup) => ({ ...g,
     rows: g.rows.map(r => ({ ...r, source: { first_name: r.source.first_name, last_name: r.source.last_name, address: r.source.address } })) })) };
 }
 

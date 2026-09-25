@@ -109,6 +109,8 @@ import type {
   RetryFailedSyncSessionError,
   RetryFailedSyncSessionRequest,
   RetryFailedSyncSessionResponse,
+  ScanDuplicateDatabase200,
+  ScanDuplicateDatabaseBody,
   SetupBody,
   SetupStatus,
   SiteConnectionTest,
@@ -146,6 +148,87 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getScanDuplicateDatabaseUrl = () => {
+  return `/api/duplicates/scan`;
+};
+
+export const scanDuplicateDatabase = async (
+  scanDuplicateDatabaseBody: ScanDuplicateDatabaseBody,
+  options?: RequestInit,
+): Promise<ScanDuplicateDatabase200> => {
+  return customFetch<ScanDuplicateDatabase200>(getScanDuplicateDatabaseUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(scanDuplicateDatabaseBody),
+  });
+};
+
+export const getScanDuplicateDatabaseMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof scanDuplicateDatabase>>,
+    TError,
+    { data: BodyType<ScanDuplicateDatabaseBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof scanDuplicateDatabase>>,
+  TError,
+  { data: BodyType<ScanDuplicateDatabaseBody> },
+  TContext
+> => {
+  const mutationKey = ["scanDuplicateDatabase"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof scanDuplicateDatabase>>,
+    { data: BodyType<ScanDuplicateDatabaseBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return scanDuplicateDatabase(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ScanDuplicateDatabaseMutationResult = NonNullable<
+  Awaited<ReturnType<typeof scanDuplicateDatabase>>
+>;
+export type ScanDuplicateDatabaseMutationBody =
+  BodyType<ScanDuplicateDatabaseBody>;
+export type ScanDuplicateDatabaseMutationError = ErrorType<unknown>;
+
+export const useScanDuplicateDatabase = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof scanDuplicateDatabase>>,
+    TError,
+    { data: BodyType<ScanDuplicateDatabaseBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof scanDuplicateDatabase>>,
+  TError,
+  { data: BodyType<ScanDuplicateDatabaseBody> },
+  TContext
+> => {
+  return useMutation(getScanDuplicateDatabaseMutationOptions(options));
+};
 
 export const getListDuplicateBatchesUrl = () => {
   return `/api/duplicates/batches`;

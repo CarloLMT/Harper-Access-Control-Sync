@@ -38,6 +38,57 @@ tags:
     description: Resident self-service portal — public lookup and self-update (no staff login required)
 
 paths:
+  /duplicates/scan:
+    post:
+      operationId: scanDuplicateDatabase
+      tags: [duplicates]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                onlyIfMissing: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Durable candidate scan of all profiles in the connected database, with source, timestamp, totalProfiles, activeProfiles, archivedProfiles, mergedProfiles, excludedProfiles and candidate counts. No resident or controller changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, source, createdAt, totalProfiles, activeProfiles, archivedProfiles, mergedProfiles, excludedProfiles, rowCount, groupCount, groups]
+                properties:
+                  id: { type: string }
+                  source: { type: string, enum: [database] }
+                  createdAt: { type: string }
+                  totalProfiles: { type: integer }
+                  activeProfiles: { type: integer }
+                  archivedProfiles: { type: integer }
+                  mergedProfiles: { type: integer }
+                  excludedProfiles: { type: integer }
+                  rowCount: { type: integer }
+                  groupCount: { type: integer }
+                  latestReportId: { type: string, nullable: true }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      required: [group, disposition, rows]
+                      properties:
+                        group: { type: string }
+                        disposition: { type: string }
+                        rows:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, confidence, source]
+                            properties:
+                              id: { type: integer }
+                              confidence: { type: string, enum: [HIGH, LOW] }
+                              source:
+                                type: object
+                                additionalProperties: { type: string }
   /duplicates/batches:
     get:
       operationId: listDuplicateBatches

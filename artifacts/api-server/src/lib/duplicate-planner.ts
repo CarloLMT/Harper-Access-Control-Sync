@@ -69,10 +69,16 @@ export function recommendPrimary(residents: Row[], counts: Map<number, { gates: 
 }
 
 export function sameIdentity(a: Row, b: Row): boolean {
-  const name = (r: Row) => normalizeDuplicateName(`${r.first_name} ${r.last_name}`);
+  const name = (r: Row) => normalizeDuplicateName(`${r.first_name ?? ""} ${r.last_name ?? ""}`);
+  if (![a, b].every(r => normalizeDuplicateName(r.first_name) && normalizeDuplicateName(r.last_name))) return false;
   if (name(a) !== name(b)) return false;
   return ["email", "phone", "address"].some(field => {
-    const norm = (value: unknown) => field === "phone" ? String(value ?? "").replace(/\D/g, "") : normalizeDuplicateName(value);
+    if (field === "address" && normalizeDuplicateName(a.unit_number) !== normalizeDuplicateName(b.unit_number)) return false;
+    const norm = (value: unknown) => {
+      if (field !== "phone") return normalizeDuplicateName(value);
+      const digits = String(value ?? "").replace(/\D/g, "");
+      return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits.length >= 7 ? digits : "";
+    };
     return !!norm(a[field]) && norm(a[field]) === norm(b[field]);
   });
 }
@@ -110,7 +116,7 @@ export function planLocal(group: CandidateGroup, tables: Record<string, Row[]>, 
   }
   if (group.rows.length < 2) blockers.push("Group needs at least two residents.");
   const primary = residents.find(r => r.id === primaryId);
-  const automaticIdentity = residents.length > 1 && residents.every(r => sameIdentity(residents[0]!, r));
+  const automaticIdentity = residents.length > 1 && residents.every((a, i) => residents.slice(i + 1).every(b => sameIdentity(a, b)));
   const identityConfirmed = automaticIdentity ||
     !!resolution?.identityConfirmed && !!resolution.reason.trim();
   if (!identityConfirmed) blockers.push("IDENTITY_REVIEW: matching name plus email, phone or address is not confirmed.");

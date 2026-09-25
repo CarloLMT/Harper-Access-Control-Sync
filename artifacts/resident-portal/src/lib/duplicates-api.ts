@@ -1,10 +1,10 @@
 // Client for /api/duplicates (staff only). Mirrors /tmp/duplicate-api-contract.md exactly.
 const BASE = "/api/duplicates";
 
-export interface BatchSummary { id: string; createdAt: string; rowCount: number; groupCount: number }
+export interface BatchSummary { id: string; createdAt: string; rowCount: number; groupCount: number; source: "database" | "csv"; totalProfiles?: number; activeProfiles?: number; archivedProfiles?: number; mergedProfiles?: number; excludedProfiles?: number }
 export interface BatchRow { id: number; confidence: string; source?: { first_name?: string | null; last_name?: string | null; address?: string | null } | null }
 export interface BatchGroup { group: string; rows: BatchRow[]; disposition?: string | null }
-export interface BatchDetail { id: string; rowCount: number; groupCount: number; groups: BatchGroup[] }
+export interface BatchDetail extends BatchSummary { groups: BatchGroup[]; latestReportId?: string | null }
 
 export interface Move { category: string; sourceId: number | null; recordId: number | string | null; description: string }
 export interface SiteAccount { residentId: number; remoteUserId: string | null }
@@ -60,6 +60,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const dupApi = {
+  scan: (onlyIfMissing = false) => post<BatchDetail>("/scan", { onlyIfMissing }),
   listBatches: () => req<{ batches: BatchSummary[] }>("/batches"),
   createBatch: (body: { csv: string } | { useSupplied: true }) => post<BatchDetail>("/batches", body),
   getBatch: (id: string) => req<BatchDetail>(`/batches/${id}`),

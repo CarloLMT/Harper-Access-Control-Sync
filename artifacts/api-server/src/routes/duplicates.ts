@@ -4,11 +4,13 @@ import {
   ReviewDuplicateReportBody, ExecuteDuplicateReportBody, GetDuplicateReportParams,
   GetDuplicateReportResponse, GetDuplicateOperationResponse,
   AcknowledgeDuplicateRecoveryBody,
+  ScanDuplicateDatabaseBody, ScanDuplicateDatabaseResponse,
 } from "@workspace/api-zod";
 import {
   backupReport, getBackupStatus, batchPublic, disposition, DuplicateError, executeReport, getDocument, getOperation,
   importBatch, listDocuments, startPreview, getReportPublic, publicDocument, reviewReport, runOperation,
   operationAudit, acknowledgeRecovery,
+  scanDatabase,
 } from "../lib/duplicate-merges";
 import { reportCsv } from "../lib/duplicate-planner";
 import { requireAuth, requireStaff } from "../middleware/auth";
@@ -36,6 +38,9 @@ function route(action: Action, operation = false) {
 }
 const id = (req: Request) => GetDuplicateReportParams.parse(req.params).id;
 const actor = (req: Request) => req.authUser!.userId;
+router.post("/duplicates/scan", route(async req => ScanDuplicateDatabaseResponse.parse(
+  await scanDatabase(actor(req), ScanDuplicateDatabaseBody.parse(req.body ?? {}).onlyIfMissing),
+)));
 router.get("/duplicates/batches", route(async () => ({ batches: await listDocuments("batch") })));
 router.post("/duplicates/batches", route(async req => importBatch(ImportDuplicateBatchBody.parse(req.body), actor(req))));
 router.get("/duplicates/batches/:id", route(async req => batchPublic(await getDocument(id(req), "batch"))));

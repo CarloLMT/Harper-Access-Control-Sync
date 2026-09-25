@@ -1768,6 +1768,56 @@ export interface PortalAddVehicleBody {
   year?: string | null;
 }
 
+export type ScanDuplicateDatabaseBody = {
+  onlyIfMissing?: boolean;
+};
+
+export type ScanDuplicateDatabase200Source =
+  (typeof ScanDuplicateDatabase200Source)[keyof typeof ScanDuplicateDatabase200Source];
+
+export const ScanDuplicateDatabase200Source = {
+  database: "database",
+} as const;
+
+export type ScanDuplicateDatabase200GroupsItemRowsItemConfidence =
+  (typeof ScanDuplicateDatabase200GroupsItemRowsItemConfidence)[keyof typeof ScanDuplicateDatabase200GroupsItemRowsItemConfidence];
+
+export const ScanDuplicateDatabase200GroupsItemRowsItemConfidence = {
+  HIGH: "HIGH",
+  LOW: "LOW",
+} as const;
+
+export type ScanDuplicateDatabase200GroupsItemRowsItemSource = {
+  [key: string]: string;
+};
+
+export type ScanDuplicateDatabase200GroupsItemRowsItem = {
+  id: number;
+  confidence: ScanDuplicateDatabase200GroupsItemRowsItemConfidence;
+  source: ScanDuplicateDatabase200GroupsItemRowsItemSource;
+};
+
+export type ScanDuplicateDatabase200GroupsItem = {
+  group: string;
+  disposition: string;
+  rows: ScanDuplicateDatabase200GroupsItemRowsItem[];
+};
+
+export type ScanDuplicateDatabase200 = {
+  id: string;
+  source: ScanDuplicateDatabase200Source;
+  createdAt: string;
+  totalProfiles: number;
+  activeProfiles: number;
+  archivedProfiles: number;
+  mergedProfiles: number;
+  excludedProfiles: number;
+  rowCount: number;
+  groupCount: number;
+  latestReportId?: string | null;
+  groups: ScanDuplicateDatabase200GroupsItem[];
+};
+
 export type ListDuplicateOperationsParams = {
   reportId?: string;
 };
