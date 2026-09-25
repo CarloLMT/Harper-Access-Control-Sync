@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PlatePushTable } from "@/components/plate-push-table";
 import { PlatePushRun } from "@/components/plate-push-run";
 import { useAuth } from "@/contexts/auth-context";
-import { exportPlateRows, filterPlateRows, plateRequest, type PlateList, type PlatePreview, type PlateRun } from "@/lib/plate-push";
+import { exportPlateRows, filterPlateRows, paginatePlateRows, allFilteredPlateKeys, plateRequest, type PlateList, type PlatePreview, type PlateRun } from "@/lib/plate-push";
 
 export default function PlatePush() {
   const { user } = useAuth();
@@ -21,6 +21,7 @@ export default function PlatePush() {
   const progress = useQuery({ queryKey: progressKey, queryFn: ({ signal }) => plateRequest<{ run: PlateRun | null; history: PlateRun[] }>("/progress", undefined, signal), refetchInterval: 3000 });
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number | "all">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<PlatePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,8 +32,8 @@ export default function PlatePush() {
   const disabled = busy || running || uncertain || progress.isError || !progress.data || list.isError;
   const filtered = useMemo(() => filterPlateRows(list.data?.rows ?? [], site, search), [list.data, site, search]);
   const eligible = filtered.filter(row => row.eligible);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 50));
-  const currentPage = Math.min(page, pageCount - 1);
+  const pagination = paginatePlateRows(filtered, page, pageSize);
+  const { pageCount, currentPage } = pagination;
   const selectedRows = (list.data?.rows ?? []).filter(row => selected.has(row.rowKey));
 
   useEffect(() => { document.title = "Plate Push | Resident Access Portal"; }, []);
@@ -61,10 +62,10 @@ export default function PlatePush() {
     finally { setBusy(false); }
   }
   async function start() {
-    if (!preview || disabled) return;
+    if (!preview || !preview.eligibleCount || disabled) return;
     setBusy(true); setError("");
     try {
-      const response = await plateRequest<{ run: PlateRun }>("/start", { rowKeys: preview.rows.map(row => row.rowKey), previewToken: preview.previewToken });
+      const response = await plateRequest<{ run: PlateRun }>("/start", { rowKeys: preview.executableKeys, previewToken: preview.previewToken });
       queryClient.setQueryData(progressKey, (old: { run: PlateRun | null; history: PlateRun[] } | undefined) => ({ run: response.run, history: old?.history ?? [] }));
       setPreview(null); setSelected(new Set());
       void queryClient.invalidateQueries({ queryKey: ["plate-push", user?.userId] });
@@ -107,6 +108,7 @@ export default function PlatePush() {
     {list.isError && <Alert variant="destructive" data-testid="plate-list-error"><AlertTitle>Resident site records could not be loaded</AlertTitle><AlertDescription>{list.error.message} Refresh to retry; any previously displayed data may be stale.</AlertDescription></Alert>}
     {cohort && <div data-testid="plate-cohort-counts" className="space-y-2">
       <p><strong>{cohort.matched.toLocaleString()}</strong> current database residents matched of <strong>{cohort.requested.toLocaleString()}</strong> requested residents.</p>
+      {cohort.referenceRows && <p className="text-sm text-muted-foreground">{cohort.referenceRows.toLocaleString()} reference rows across East and West represent {cohort.requested.toLocaleString()} distinct residents, not separate people at each gate.</p>}
       {(cohort.missing + cohort.mismatched + cohort.unresolved) > 0 && <p className="text-sm text-muted-foreground">{cohort.missing} missing from this database · {cohort.mismatched} IDs belong to different database identities · {cohort.unresolved} unresolved. Only verified current records appear below; production records are not imported into this environment.</p>}
     </div>}
     {list.data && <section className="rounded-lg border bg-card overflow-hidden">
@@ -118,15 +120,22 @@ export default function PlatePush() {
         </div>
         <p className="text-xs text-muted-foreground">One row per resident at {site} gate. Readiness checked {new Date(list.data.checkedAt).toLocaleString()}. Changing filters clears selection.</p>
         <div className="flex flex-wrap gap-3 items-center">
-          <Button data-testid="select-filtered-plates" variant="outline" disabled={disabled || !eligible.length} onClick={() => { setSelected(new Set(eligible.map(row => row.rowKey))); setPreview(null); }}>Select all filtered eligible ({eligible.length})</Button>
+          <Button data-testid="select-filtered-plates" variant="outline" disabled={disabled || !filtered.length} onClick={() => { setSelected(allFilteredPlateKeys(filtered)); setPreview(null); }}>Select all matching residents ({filtered.length})</Button>
           <Button data-testid="clear-plate-selection" variant="ghost" disabled={busy || !selected.size} onClick={() => { setSelected(new Set()); setPreview(null); }}>Clear selection</Button>
-          <Button data-testid="preview-plates" disabled={disabled || !selected.size} onClick={() => void makePreview([...selected])}>{busy ? "Checking…" : `Push plates (${selected.size})`}</Button>
+          <Button data-testid="preview-plates" disabled={disabled || !selected.size} onClick={() => void makePreview([...selected])}>{busy ? "Checking…" : `Review selected (${selected.size})`}</Button>
         </div>
         <p className="text-sm" data-testid="plate-filter-counts">{filtered.length} residents · {eligible.length} ready · {filtered.length - eligible.length} need attention · {selectedRows.length} selected for {site} gate.</p>
+        <p className="text-xs text-muted-foreground">Select all includes every matching resident across pages, including blocked residents for review. Review does not sync anything; only the explicitly confirmed ready subset can be pushed.</p>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span data-testid="plate-visible-range">Showing {pagination.first}–{pagination.last} of {filtered.length} residents</span>
+          <label>Residents per page <select aria-label="Residents per page" data-testid="plate-page-size" className="border rounded-md bg-background p-2" value={pageSize} onChange={e => { setPageSize(e.target.value === "all" ? "all" : Number(e.target.value)); setPage(0); }}>
+            <option value="50">50</option><option value="100">100</option><option value="250">250</option><option value="all">All</option>
+          </select></label>
+        </div>
       </div>
       {!filtered.length ? <p className="p-6 text-muted-foreground" data-testid="plate-list-empty">No current cohort residents match. Clear search or check the environment membership counts above.</p>
-        : <PlatePushTable rows={filtered.slice(currentPage * 50, (currentPage + 1) * 50)} selected={selected} onToggle={toggle} disabled={!!disabled} />}
-      <div className="p-4 border-t flex gap-3 items-center text-sm"><Button data-testid="plate-previous" variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage + 1} of {pageCount} · 50 residents per page</span><Button data-testid="plate-next" variant="outline" size="sm" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
+        : <PlatePushTable rows={pagination.rows} selected={selected} onToggle={toggle} disabled={!!disabled} />}
+      <div className="p-4 border-t flex gap-3 items-center text-sm"><Button data-testid="plate-previous" variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage + 1} of {pageCount}</span><Button data-testid="plate-next" variant="outline" size="sm" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
     </section>}
     <Dialog open={!!preview} onOpenChange={open => { if (!open && !busy) setPreview(null); }}>
       <DialogContent><DialogHeader><DialogTitle>Confirm plate-only additions</DialogTitle><DialogDescription>Current database checks are complete. Confirm to add these residents' current plates to their existing gate accounts.</DialogDescription></DialogHeader>
@@ -134,11 +143,16 @@ export default function PlatePush() {
           <p className="font-semibold">{new Set(preview.rows.map(row => row.residentId)).size} selected residents · {preview.rows.reduce((total, row) => total + row.currentPlates.length, 0)} current plates</p>
           <div className="rounded-md border p-3">{Object.entries(preview.gateCounts).map(([gate, count]) => <div key={gate}>{gate} gate: {count} residents</div>)}</div>
           <p>{preview.eligibleCount} ready · {preview.blockedCount} need attention</p>
-          {preview.blockedCount > 0 && <p className="text-destructive">Start blocked. Close this preview and refresh the list to review safety changes.</p>}
+          {preview.blockedCount > 0 && <div className="space-y-2">
+            <p className="text-destructive">{preview.blockedCount} blocked residents will NOT be pushed.{!preview.eligibleCount && " No residents are ready. Resolve the reasons below, then refresh and review again; no sync can start."}</p>
+            <ul className="max-h-60 overflow-y-auto rounded-md border p-3 space-y-3" data-testid="plate-preview-blocked">
+              {preview.rows.filter(row => !row.eligible).map(row => <li key={row.rowKey}><strong>{row.currentName} (ID {row.residentId}, {row.siteLabel})</strong><ul>{row.blockedReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></li>)}
+            </ul>
+          </div>}
           <p>No users created. No PIN, NFC, names, policies or existing plates changed or removed. Any controller or account that cannot be verified fails closed.</p>
           <p className="text-xs text-muted-foreground">Preview expires {new Date(preview.expiresAt).toLocaleString()}. Changed data requires a new preview.</p>
         </div>}
-        <DialogFooter><Button data-testid="close-plate-preview" variant="outline" disabled={busy} onClick={() => setPreview(null)}>Back</Button><Button data-testid="confirm-plate-start" disabled={!!disabled || !preview || preview.blockedCount > 0 || !preview.eligibleCount || Date.parse(preview.expiresAt) <= Date.now()} onClick={() => void start()}>{busy ? "Starting…" : "Confirm plate-only push"}</Button></DialogFooter>
+        <DialogFooter><Button data-testid="close-plate-preview" variant="outline" disabled={busy} onClick={() => setPreview(null)}>Back</Button><Button data-testid="confirm-plate-start" disabled={!!disabled || !preview || !preview.eligibleCount || Date.parse(preview.expiresAt) <= Date.now()} onClick={() => void start()}>{busy ? "Starting…" : `Confirm push for ${preview?.eligibleCount ?? 0} ready residents`}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div></Layout>;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { failedPlateRowKeys, filterPlateRows, type PlateRow, type PlateRun } from "./plate-push";
+import { failedPlateRowKeys, filterPlateRows, paginatePlateRows, allFilteredPlateKeys, type PlateRow, type PlateRun } from "./plate-push";
 
 const row = (changes: Partial<PlateRow>): PlateRow => ({
   rowKey: "east:1", residentId: 1, siteLabel: "East", currentName: "Current Name",
@@ -12,6 +12,22 @@ const rows = [
   row({ rowKey: "west:1", siteLabel: "West" }),
   row({ rowKey: "east:2", residentId: 2, currentName: "Other Person", currentPlates: [], eligible: false, blockedReasons: ["No current plates"] }),
 ];
+test("all rows default and page-size choices never limit all-matching selection", () => {
+  const many = Array.from({ length: 2071 }, (_, i) => row({ residentId: i + 1, rowKey: `east:${i + 1}`, eligible: i % 2 === 0 }));
+  assert.equal(paginatePlateRows(many, 0, "all").rows.length, 2071);
+  for (const size of [50, 100, 250]) {
+    const page = paginatePlateRows(many, 0, size);
+    assert.equal(page.first, 1); assert.equal(page.last, size);
+    assert.equal(page.rows.length, size);
+    const selected = allFilteredPlateKeys(many);
+    assert.equal(selected.size, 2071);
+    assert.ok(selected.has("east:2071")); assert.ok(selected.has("east:2"));
+  }
+  const last = paginatePlateRows(many, 99, 50);
+  assert.equal(last.first, 2051); assert.equal(last.last, 2071);
+  assert.equal(paginatePlateRows([], 0, "all").first, 0);
+  assert.equal(allFilteredPlateKeys(filterPlateRows(rows, "East", "2")).size, 1);
+});
 test("chosen gate shows every current resident once including those needing attention", () => {
   const east = filterPlateRows(rows, "East", "");
   assert.equal(east.length, 2);

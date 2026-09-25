@@ -14,11 +14,12 @@ export interface PlateRow {
   blockedReasons: string[];
 }
 export interface PlateList {
-  cohort: { requested: number; verified: number; unresolved: number; matched: number; missing: number; mismatched: number };
+  cohort: { requested: number; verified: number; unresolved: number; matched: number; missing: number; mismatched: number; referenceRows?: number };
   rows: PlateRow[];
   checkedAt: string;
 }
 export interface PlatePreview {
+  executableKeys: string[];
   previewToken: string;
   expiresAt: string;
   rows: PlateRow[];
@@ -55,6 +56,17 @@ export function filterPlateRows(rows: PlateRow[], site: string, search: string) 
   const query = search.trim().toLowerCase();
   return rows.filter(row => (site === "all" || row.siteLabel === site)
     && (!query || [row.residentId, row.currentName, ...row.currentPlates].join(" ").toLowerCase().includes(query)));
+}
+export function paginatePlateRows(rows: PlateRow[], page: number, size: number | "all") {
+  const pageSize = size === "all" ? Math.max(1, rows.length) : size;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.max(0, Math.min(page, pageCount - 1));
+  const start = currentPage * pageSize;
+  return { rows: rows.slice(start, start + pageSize), pageCount, currentPage,
+    first: rows.length ? start + 1 : 0, last: Math.min(start + pageSize, rows.length) };
+}
+export function allFilteredPlateKeys(rows: PlateRow[]) {
+  return new Set(rows.map(row => row.rowKey));
 }
 
 export function failedPlateRowKeys(run: PlateRun): string[] {

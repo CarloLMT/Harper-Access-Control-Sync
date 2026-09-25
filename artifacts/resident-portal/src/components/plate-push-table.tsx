@@ -13,7 +13,7 @@ export function PlatePushTable({ rows, selected, onToggle, disabled }: {
     </TableRow></TableHeader>
     <TableBody>{rows.map(row => <TableRow key={row.rowKey} data-testid={`row-plate-${row.rowKey}`}>
       <TableCell><Checkbox data-testid={`select-plate-${row.rowKey}`} aria-label={`Select resident ${row.residentId}, ${row.siteLabel}`}
-        checked={selected.has(row.rowKey)} disabled={disabled || !row.eligible} onCheckedChange={() => onToggle(row.rowKey)} /></TableCell>
+        checked={selected.has(row.rowKey)} disabled={disabled} onCheckedChange={() => onToggle(row.rowKey)} /></TableCell>
       <TableCell className="min-w-40"><div className="font-medium">{row.currentName}</div><div className="text-xs text-muted-foreground">ID {row.residentId}</div>
         {row.archived && <Badge variant="destructive">Archived</Badge>}
       </TableCell>

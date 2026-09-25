@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { manifestSummary, pushPlateRow, type PlateClient } from "./plate-push";
-import { reconcilePlateMembership, selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
+import { reconcilePlateMembership, selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, platePreviewSelection, plateSchemaUnavailable, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
 import { plateResidentCohort } from "./plate-priority-manifest";
 
 const row: PlateRow = { rowKey: "east:1", residentId: 1, siteLabel: "East", currentName: "Test Person",
@@ -21,7 +21,7 @@ function fake(initial: string[] = []) {
   return { client, plates, calls, user };
 }
 test("cohort contains 2071 verified immutable identities, no CSV readiness or credential data", () => {
-  assert.deepEqual(manifestSummary, { requested: 2071, verified: 2071, unresolved: 0 });
+  assert.deepEqual(manifestSummary, { requested: 2071, verified: 2071, unresolved: 0, referenceRows: 4142 });
   assert.equal(new Set(plateResidentCohort.map(r => r.residentId)).size, 2071);
   assert.ok(plateResidentCohort.every(r => Object.keys(r).sort().join() === "createdAt,residentId"));
 });
@@ -49,9 +49,30 @@ test("local eligibility fails closed for every conservative selection rule", () 
   assert.deepEqual(plateBlockers({ ...safe, currentName: "Renamed Person", batch: "LATER", hasBadPlate: true, currentPlates: ["NEW123"] } as typeof safe), []);
   const cases = [{ residentPresent: false }, { archived: true }, { siteActive: false }, { supported: false },
     { authenticated: false }, { mappedUserId: null }, { mappingCount: 2 }, { sharedAccount: true },
-    { duplicateName: true }, { mergeLocked: true }, { currentPlates: [] },
+    { mergeLocked: true }, { currentPlates: [] },
     { currentPlates: ["INVALID!"] }, { sharedPlate: true }];
   for (const unsafe of cases) assert.ok(plateBlockers({ ...safe, ...unsafe }).length > 0, JSON.stringify(unsafe));
+  assert.deepEqual(plateBlockers({ ...safe, duplicateName: true }), []);
+  assert.ok(plateBlockers({ ...safe, duplicateName: true, sharedAccount: true }).length);
+});
+test("preview retains blocked rows while authorizing only the explicit ready subset", () => {
+  const blocked = { ...row, rowKey: "east:2", residentId: 2, eligible: false, blockedReasons: ["No current database vehicle plates"] };
+  const preview = platePreviewSelection([row, blocked]);
+  assert.equal(preview.rows.length, 2);
+  assert.deepEqual(preview.executableKeys, ["east:1"]);
+  assert.equal(preview.eligibleCount, 1);
+  assert.equal(preview.blockedCount, 1);
+  assert.deepEqual(preview.gateCounts, { East: 1 });
+  const allBlocked = platePreviewSelection([blocked]);
+  assert.equal(allBlocked.eligibleCount, 0);
+  assert.deepEqual(allBlocked.rows[0].blockedReasons, blocked.blockedReasons);
+  assert.deepEqual(allBlocked.executableKeys, []);
+  assert.throws(() => selectedPlateKeys(allBlocked.executableKeys, new Set(["east:2"])));
+});
+test("missing production safety schema is identified without bypassing checks", () => {
+  assert.ok(plateSchemaUnavailable({ cause: { code: "42703" } }));
+  assert.ok(plateSchemaUnavailable({ code: "42P01" }));
+  assert.equal(plateSchemaUnavailable({ code: "08006" }), false);
 });
 test("only missing DB plates are added, manual extras preserved, present counted", async () => {
   const f = fake(["ABC123", "MANUAL9"]), r = result();

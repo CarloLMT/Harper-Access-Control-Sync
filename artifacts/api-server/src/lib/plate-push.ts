@@ -9,7 +9,7 @@ import { acquireBulkOperationLock } from "./bulk-operation-lock";
 import { acquireDuplicateWriteBarrier } from "./duplicate-write-barrier";
 import { createSiteClient, type UnifiSiteClient } from "./unifi";
 import { readUserPlateInventory } from "./unifi-license-plates";
-import { nameKey, reconcilePlateMembership, selectedPlateKeys, summarizePlateRun, plateBlockers, type PlateRow, type PlateRun } from "./plate-push-safety";
+import { nameKey, reconcilePlateMembership, selectedPlateKeys, summarizePlateRun, plateBlockers, platePreviewSelection, plateSchemaUnavailable, type PlateRow, type PlateRun } from "./plate-push-safety";
 import { logger } from "./logger";
 
 const targets = plateResidentCohort.flatMap(r => (["East", "West"] as const).map(siteLabel => ({
@@ -23,9 +23,16 @@ const siteSlugs = { East: EAST_GATE_SLUG, West: WEST_GATE_SLUG };
 // These configured NVRs run the Access developer service via their gate bridge.
 // This is NOT the Protect recognition API. Unknown sites are never adapted by guessing.
 const supportedSlugs = new Set([EAST_GATE_SLUG, WEST_GATE_SLUG]);
-export const manifestSummary = Object.freeze({ requested: plateResidentCohort.length, verified: plateResidentCohort.length, unresolved: 0 });
+export const manifestSummary = Object.freeze({ requested: plateResidentCohort.length, verified: plateResidentCohort.length, unresolved: 0, referenceRows: 4142 });
 
 export async function loadPlateRows() {
+  try { return await loadPlateRowsWithGuards(); }
+  catch (error) {
+    if (plateSchemaUnavailable(error)) throw new Error("Plate Push safety schema is not available in this database. Publish the current application and apply its managed database schema changes before retrying. No plate push is permitted until merge guards are available.");
+    throw error;
+  }
+}
+async function loadPlateRowsWithGuards() {
   const [residents, vehicles, sites, accounts, locks] = await Promise.all([
     db.select({ id: residentsTable.id, firstName: residentsTable.firstName, lastName: residentsTable.lastName,
       createdAt: sql<string>`to_char(${residentsTable.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
@@ -89,11 +96,9 @@ export async function previewPlatePush(input: unknown, actor: number) {
   if (previews.size >= 100) throw new Error("Too many pending previews; wait for an existing preview to expire");
   const previewToken = randomUUID();
   const expires = Date.now() + 10 * 60_000;
-  previews.set(previewToken, { actor, keys, snapshot: loaded.snapshot, expires });
-  const gateCounts: Record<string, number> = {};
-  presentRows.filter(r => r.eligible).forEach(r => { gateCounts[r.siteLabel] = (gateCounts[r.siteLabel] ?? 0) + 1; });
-  return { previewToken, expiresAt: new Date(expires).toISOString(), rows: presentRows,
-    eligibleCount: presentRows.filter(r => r.eligible).length, blockedCount: presentRows.filter(r => !r.eligible).length, gateCounts };
+  const selection = platePreviewSelection(presentRows);
+  previews.set(previewToken, { actor, keys: selection.executableKeys, snapshot: loaded.snapshot, expires });
+  return { previewToken, expiresAt: new Date(expires).toISOString(), ...selection };
 }
 
 let active: PlateRun | null = null;

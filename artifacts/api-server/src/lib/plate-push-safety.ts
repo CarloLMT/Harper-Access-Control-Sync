@@ -5,6 +5,21 @@ export interface PlateRow {
   mappedUserId: string | null; eligible: boolean; blockedReasons: string[];
 }
 export const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+export function platePreviewSelection(rows: PlateRow[]) {
+  const executableKeys = rows.filter(row => row.eligible).map(row => row.rowKey).sort();
+  const gateCounts: Record<string, number> = {};
+  rows.filter(row => row.eligible).forEach(row => {
+    gateCounts[row.siteLabel] = (gateCounts[row.siteLabel] ?? 0) + 1;
+  });
+  return { rows, executableKeys, eligibleCount: executableKeys.length,
+    blockedCount: rows.length - executableKeys.length, gateCounts };
+}
+export function plateSchemaUnavailable(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const current = error as { code?: string; cause?: unknown };
+  return current.code === "42703" || current.code === "42P01"
+    || (!!current.cause && current.cause !== error && plateSchemaUnavailable(current.cause));
+}
 // Compare exact microsecond identity witnesses, never a mutable name or ID alone.
 export function reconcilePlateMembership(
   cohort: readonly { residentId: number; createdAt: string }[],
@@ -50,7 +65,8 @@ export function plateBlockers(input: {
     [!input.authenticated, "Gate authentication is not configured"],
     [!input.mappedUserId || input.mappingCount !== 1, "Missing or ambiguous current per-site account mapping; accounts are never created"],
     [input.sharedAccount, "Site account mapped to multiple residents"],
-    [input.duplicateName, "Duplicate active resident name requires identity review"],
+    // Names are not unique identifiers. An established exclusive site mapping,
+    // merge guards and strict remote identity/ownership checks authorize writes.
     [input.mergeLocked, "Resident locked by reviewed duplicate merge"],
     [!input.currentPlates.length, "No current database vehicle plates"],
     [input.currentPlates.some(p => !validPlate(p)), "Invalid current database plate"],
