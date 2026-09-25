@@ -38,6 +38,213 @@ tags:
     description: Resident self-service portal — public lookup and self-update (no staff login required)
 
 paths:
+  /duplicates/batches:
+    get:
+      operationId: listDuplicateBatches
+      tags: [duplicates]
+      responses:
+        "200":
+          description: Staff-only imported batches
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+    post:
+      operationId: importDuplicateBatch
+      tags: [duplicates]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateImportRequest" }
+      responses:
+        "200":
+          description: All imported candidate groups
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/batches/{id}:
+    get:
+      operationId: getDuplicateBatch
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Staff review batch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/batches/{id}/preview:
+    post:
+      operationId: previewDuplicateBatch
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicatePreviewRequest" }
+      responses:
+        "200":
+          description: Immutable read-only dry-run report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/batches/{id}/disposition:
+    post:
+      operationId: setDuplicateDisposition
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateDispositionRequest" }
+      responses:
+        "200":
+          description: Persisted decision and pairwise exceptions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/reports/{id}:
+    get:
+      operationId: getDuplicateReport
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Staff report without protected snapshots
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/reports/{id}/csv:
+    get:
+      operationId: downloadDuplicateReport
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Formula-safe report CSV
+          content:
+            text/csv:
+              schema: { type: string }
+  /duplicates/reports/{id}/review:
+    post:
+      operationId: reviewDuplicateReport
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateReviewRequest" }
+      responses:
+        "200":
+          description: Actor-bound fresh review token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/reports/{id}/backup:
+    get:
+      operationId: getDuplicateBackup
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Private backup and isolated restore verification status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+    post:
+      operationId: createDuplicateBackup
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "202":
+          description: Private backup/restore verification started; poll status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+        "200":
+          description: Backup result, never a simulated verification
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/reports/{id}/execute:
+    post:
+      operationId: executeDuplicateReport
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateExecuteRequest" }
+      responses:
+        "200":
+          description: Durable per-group operation results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/operations:
+    get:
+      operationId: listDuplicateOperations
+      tags: [duplicates]
+      parameters: [{ name: reportId, in: query, required: false, schema: { type: string } }]
+      responses:
+        "200":
+          description: Reload-safe durable operations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/operations/{id}:
+    get:
+      operationId: getDuplicateOperation
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Durable operation without protected before/after data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateOperation" }
+  /duplicates/operations/{id}/retry:
+    post:
+      operationId: retryDuplicateOperation
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Explicit recovery readback; no uncertain remote write replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateOperation" }
+  /duplicates/operations/{id}/audit:
+    get:
+      operationId: getDuplicateMergeAudit
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Protected staff-only before/after provenance and remote snapshots
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateDocument" }
+  /duplicates/operations/{id}/recovery:
+    post:
+      operationId: acknowledgeDuplicateRecovery
+      tags: [duplicates]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateRecoveryRequest" }
+      responses:
+        "200":
+          description: Staff acknowledged independent remote recovery; no automatic rollback claimed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DuplicateOperation" }
   /healthz:
     get:
       operationId: healthCheck
@@ -2729,6 +2936,80 @@ paths:
 
 components:
   schemas:
+    DuplicateDocument:
+      type: object
+      additionalProperties: true
+      description: Staff-only duplicate review document; protected plans and credential snapshots are excluded.
+    DuplicateOperation:
+      type: object
+      required: [id, reportId, group, status, phase, remoteOutcomes]
+      additionalProperties: true
+      properties:
+        id: { type: string }
+        reportId: { type: string }
+        group: { type: string }
+        status: { type: string, enum: [queued, blocked, running, needs_recovery, completed] }
+        phase: { type: string, enum: [preflight, backup, remote, local_commit, done] }
+        error: { type: [string, "null"] }
+        backupReference: { type: [string, "null"] }
+        remoteOutcomes:
+          type: array
+          items:
+            type: object
+            required: [siteId, remoteUserId, status, detail]
+            properties:
+              siteId: { type: integer }
+              remoteUserId: { type: string }
+              status: { type: string, enum: [pending, confirmed, failed] }
+              detail: { type: string }
+    DuplicateImportRequest:
+      type: object
+      properties:
+        csv: { type: string, maxLength: 2000000 }
+        useSupplied: { type: boolean }
+    DuplicatePreviewRequest:
+      type: object
+      properties:
+        primaryIds:
+          type: object
+          additionalProperties: { type: integer, minimum: 1 }
+        resolutions:
+          type: object
+          additionalProperties:
+            type: object
+            required: [reason]
+            properties:
+              identityConfirmed: { type: boolean }
+              retainPrimaryFields:
+                type: array
+                items: { type: string }
+              reason: { type: string, minLength: 1, maxLength: 2000 }
+    DuplicateDispositionRequest:
+      type: object
+      required: [group, action, reason]
+      properties:
+        group: { type: string, minLength: 1 }
+        action: { type: string, enum: [skip, not_duplicate, review] }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+    DuplicateReviewRequest:
+      type: object
+      required: [acknowledged]
+      properties:
+        acknowledged: { type: boolean, enum: [true] }
+    DuplicateRecoveryRequest:
+      type: object
+      required: [acknowledged, reason]
+      properties:
+        acknowledged: { type: boolean, enum: [true] }
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+    DuplicateExecuteRequest:
+      type: object
+      required: [reviewToken, idempotencyKey]
+      properties:
+        reviewToken: { type: string, minLength: 1 }
+        idempotencyKey: { type: string, minLength: 8, maxLength: 120 }
+        group: { type: string }
+        highOnly: { type: boolean }
     EastGateCatchUp:
       type: object
       required: [checkedAt, readyCount, blockedCount, sitesAvailable, rows]

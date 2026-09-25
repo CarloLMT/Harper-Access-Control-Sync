@@ -13,3 +13,4 @@
 - [Import preview controller limits](import-preview-controller-limits.md) — small pages need background polling; long preview requests trigger overlapping scans.
 - [Backup history rollout safety](backup-history-isolation.md) — preserve unknown origins; new storage must be outside older deployments' cleanup scope.
 - [Import identity safety](import-identity-safety.md) — controller totals are not people totals; uncertain identity needs staff confirmation, not guessed merges.
+- [Duplicate merge safety](duplicate-merge-safety.md) — unsupported transfers stay blocked; remote writes require recovery, not a claimed database rollback.

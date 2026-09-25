@@ -3,6 +3,7 @@ import {
   accessPoliciesTable,
   consoleVerificationResultsTable,
   consoleVerificationRunsTable,
+  credentialsTable,
   db,
   residentAccessPoliciesTable,
   residentUnifiAccountsTable,
@@ -13,6 +14,8 @@ import { randomUUID } from "node:crypto";
 import { createSiteClient, type UnifiPolicy, type UnifiUser } from "./unifi";
 import { logger } from "./logger";
 import { runBackgroundOperation } from "./dev-maintenance";
+import { confirmsExpectedPinToken, confirmsExpectedNfcToken } from "./unifi-credential-guards";
+import { assertResidentNotMergeLocked } from "./duplicate-guards";
 
 export type VerificationStatus =
   | "verified" | "missing" | "policy_mismatch" | "identity_unmatched" | "pending_changes" | "unknown";
@@ -70,6 +73,7 @@ export function resolveVerificationIdentity(
     // elsewhere; that would make this a mapping conflict, not absence.
   }
   if (!email) {
+    if (storedUserId) return { status: "missing", detail: "Exact stored user ID is absent from the complete console inventory." };
     return { status: "identity_unmatched", detail: "No stored site user ID or normalized email is available for safe matching." };
   }
   if ((localEmailOwnerCounts.get(email) ?? 0) !== 1) {
@@ -105,13 +109,22 @@ export function assessVerificationPolicy(
     return { status: "policy_mismatch", detail: "No locally assigned policy maps to a policy on this site's console." };
   }
   const confirmedIds = new Set(confirmedPolicies.map((policy) => policy.id));
-  if (!mappedPolicies.some((policy) => confirmedIds.has(policy.id))) {
-    return { status: "policy_mismatch", detail: "A site-mapped local policy exists, but none is assigned to the console user." };
+  if (!mappedPolicies.every((policy) => confirmedIds.has(policy.id))) {
+    return { status: "policy_mismatch", detail: "One or more required site-mapped local policies are not assigned to the console user." };
   }
   return {
     status: "verified",
-    detail: "Console user and at least one target-site mapped access policy were confirmed. Plates, PINs, and NFC are outside this verification scope.",
+    detail: "Console user and every target-site mapped access policy were confirmed. Vehicle plates remain outside this verification scope.",
   };
+}
+
+/** Persisted not_synced is the existing normal sync queue, not a live push. */
+export function shouldQueueReconciliation(input: {
+  complete: boolean; status: VerificationStatus; storedUserId: string | null;
+  eligible: boolean; unchanged: boolean;
+}): boolean {
+  return input.complete && input.eligible && input.unchanged && !!input.storedUserId &&
+    (input.status === "missing" || input.status === "policy_mismatch");
 }
 
 function count(status: VerificationStatus, counts: VerificationCounts): void {
@@ -214,7 +227,18 @@ export function startConsoleVerificationRecovery(): void {
     logger.error({ err: error }, "Console verification recovery failed"),
   );
   const timer = setInterval(() => {
-    void runBackgroundOperation("console verification recovery", recoverInterruptedConsoleVerifications).catch((error) =>
+    void runBackgroundOperation("console verification recovery", async () => {
+      await recoverInterruptedConsoleVerifications();
+      // Explicit production opt-in only. No startup/build/dev controller calls,
+      // and this schedules existing read-only scans, never the push engine.
+      if (process.env.NODE_ENV !== "production" || process.env.CONSOLE_RECONCILIATION_ENABLED !== "true") return;
+      const sites = await db.select().from(unifiSitesTable).where(eq(unifiSitesTable.isActive, true));
+      for (const site of sites) {
+        const latest = await latestRunForSite(site.id);
+        if (latest && (latest.status === "running" || latest.startedAt.getTime() > Date.now() - 24 * 60 * 60 * 1000)) continue;
+        await startConsoleVerificationRun(site.id);
+      }
+    }).catch((error) =>
       logger.error({ err: error }, "Console verification recovery failed"),
     );
   }, 60_000);
@@ -227,6 +251,7 @@ async function scan(
   population: { eligible: Candidate[]; excludedTotal: number },
 ): Promise<void> {
   const { eligible, excludedTotal } = population;
+  const startedAt = new Date();
   await saveUnknownResults(runId, eligible, "Unknown: read-only console inventory is in progress.");
   const token = process.env[site.tokenEnvKey];
   if (!token) return finishIncomplete(runId, eligible, "failed", `API token is not configured for ${site.name}.`);
@@ -248,12 +273,13 @@ async function scan(
     }).where(eq(consoleVerificationRunsTable.id, runId));
 
     const eligibleIds = eligible.map((resident) => resident.id);
-    const [accounts, assignments] = await Promise.all([
+    const [accounts, assignments, credentials] = await Promise.all([
       eligibleIds.length ? db.select({ residentId: residentUnifiAccountsTable.residentId, unifiUserId: residentUnifiAccountsTable.unifiUserId })
-        .from(residentUnifiAccountsTable).where(and(eq(residentUnifiAccountsTable.siteId, site.id), inArray(residentUnifiAccountsTable.residentId, eligibleIds))) : [],
+        .from(residentUnifiAccountsTable).where(eq(residentUnifiAccountsTable.siteId, site.id)) : [],
       eligibleIds.length ? db.select({ residentId: residentAccessPoliciesTable.residentId, name: accessPoliciesTable.name, unifiPolicyId: accessPoliciesTable.unifiPolicyId })
         .from(residentAccessPoliciesTable).innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
         .where(inArray(residentAccessPoliciesTable.residentId, eligibleIds)) : [],
+      eligibleIds.length ? db.select().from(credentialsTable).where(inArray(credentialsTable.residentId, eligibleIds)) : [],
     ]);
     const accountByResident = new Map(accounts.map((account) => [account.residentId, account.unifiUserId]));
     const owners = new Map<string, number[]>();
@@ -274,6 +300,7 @@ async function scan(
       liveByName.set(name, liveByName.has(name) ? null : policy);
     }
     const counts = zeroCounts();
+    const reconciliation: Array<{ resident: Candidate; userId: string; status: VerificationStatus }> = [];
     let consecutivePolicyReadFailures = 0;
     let partialError: string | null = null;
     for (let residentIndex = 0; residentIndex < eligible.length; residentIndex++) {
@@ -294,6 +321,19 @@ async function scan(
               const confirmed = await client.getUserAccessPoliciesStrict(assessment.userId!);
               consecutivePolicyReadFailures = 0;
               assessment = { ...assessment, ...assessVerificationPolicy(mapped, confirmed) };
+              const expected = credentials.filter((credential) => credential.residentId === resident.id);
+              if (assessment.status === "verified" && expected.length > 0) {
+                const current = await client.getUser(assessment.userId!);
+                const envelope = { code: "SUCCESS", data: current };
+                const unsupported = expected.some((c) => c.type === "mobile_app");
+                const failed = expected.some((c) =>
+                  c.type === "pin" ? !confirmsExpectedPinToken(envelope, assessment.userId!, c.pinValue ?? "") :
+                  c.type === "nfc" ? !confirmsExpectedNfcToken(envelope, assessment.userId!, c.nfcToken ?? "") : false);
+                if (unsupported || failed) {
+                  assessment = { status: "unknown", detail: "Required credential read-back is unconfirmed or unsupported; this scan does not certify access. Review PIN/NFC/mobile provisioning." };
+                  partialError ??= "Required credential evidence is incomplete.";
+                }
+              }
             } catch (error) {
               const message = error instanceof Error ? error.message : String(error);
               consecutivePolicyReadFailures++;
@@ -307,6 +347,10 @@ async function scan(
         }
       }
       const checkedAt = new Date();
+      const storedUserId = accountByResident.get(resident.id) ?? null;
+      if (shouldQueueReconciliation({ complete: true, status: assessment.status, storedUserId, eligible: true, unchanged: true })) {
+        reconciliation.push({ resident, userId: storedUserId!, status: assessment.status });
+      }
       await db.insert(consoleVerificationResultsTable).values({
         runId, residentId: resident.id, residentName: residentName(resident), status: assessment.status, detail: assessment.detail, checkedAt,
       }).onConflictDoUpdate({
@@ -345,10 +389,33 @@ async function scan(
         heartbeatAt: new Date(),
       }).where(eq(consoleVerificationRunsTable.id, runId));
     } else {
-      await db.update(consoleVerificationRunsTable).set({
+      await db.transaction(async (tx) => {
+        for (const evidence of reconciliation) {
+          // Serialize against edits/approval/archive, then compare snapshot age.
+          const [current] = await tx.select().from(residentsTable)
+            .where(eq(residentsTable.id, evidence.resident.id)).for("update");
+          const eligibleNow = current && !current.archivedAt && !current.selfRegistered && !current.hasPendingChanges &&
+            (current.residentType !== "tenant" || (!!current.leaseExpiresAt && current.leaseExpiresAt > new Date()));
+          if (!eligibleNow || current.updatedAt.getTime() !== evidence.resident.updatedAt.getTime()) continue;
+          await assertResidentNotMergeLocked(tx, current.id);
+          const reason = `Reconciliation ${runId}: ${evidence.status}; queued for normal eligible re-push (no automatic push).`;
+          const changed = await tx.update(residentUnifiAccountsTable).set({
+            syncStatus: "not_synced", syncError: reason,
+          }).where(and(
+            eq(residentUnifiAccountsTable.residentId, current.id),
+            eq(residentUnifiAccountsTable.siteId, site.id),
+            eq(residentUnifiAccountsTable.unifiUserId, evidence.userId),
+            eq(residentUnifiAccountsTable.syncStatus, "synced"),
+            or(isNull(residentUnifiAccountsTable.syncedAt), lt(residentUnifiAccountsTable.syncedAt, startedAt)),
+          )).returning({ id: residentUnifiAccountsTable.id });
+          if (changed.length) await tx.update(residentsTable).set({ syncStatus: "not_synced", syncError: reason })
+            .where(eq(residentsTable.id, current.id));
+        }
+        await tx.update(consoleVerificationRunsTable).set({
         status: "completed", phase: "completed", finishedAt: new Date(), lastVerifiedAt: new Date(),
         processed: eligible.length, counts, heartbeatAt: new Date(),
       }).where(eq(consoleVerificationRunsTable.id, runId));
+      });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

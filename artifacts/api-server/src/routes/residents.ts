@@ -329,6 +329,7 @@ router.post("/residents", async (req, res): Promise<void> => {
         lastName: normalized.lastName,
         address: normalized.address,
         email: normalized.email,
+        phone: normalized.phone,
         role: normalized.role,
       }], { exceptionReason: rawExceptionReason });
 
@@ -722,6 +723,7 @@ router.patch("/residents/:id", async (req, res): Promise<void> => {
         lastName: normalized.lastName ?? current.lastName,
         address: nextAddress,
         email: normalized.email ?? current.email,
+        phone: normalized.phone ?? current.phone,
         role: nextRole,
         residentId: current.id,
       }], {
@@ -916,6 +918,7 @@ router.post("/residents/:id/unarchive", async (req, res): Promise<void> => {
         lastName: current.lastName,
         address: current.unitNumber || current.address,
         email: current.email,
+        phone: current.phone,
         role: current.role,
         residentId: current.id,
       }], {

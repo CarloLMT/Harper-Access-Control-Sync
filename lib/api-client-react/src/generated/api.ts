@@ -48,6 +48,14 @@ import type {
   CredentialBreakdownReport,
   DashboardStats,
   DedupPoliciesResult,
+  DuplicateDispositionRequest,
+  DuplicateDocument,
+  DuplicateExecuteRequest,
+  DuplicateImportRequest,
+  DuplicateOperation,
+  DuplicatePreviewRequest,
+  DuplicateRecoveryRequest,
+  DuplicateReviewRequest,
   EastGateCatchUp,
   ErrorResponse,
   ExportAuditLogParams,
@@ -70,6 +78,7 @@ import type {
   IntercomSyncResult,
   ListAccessEventsParams,
   ListAccessPoliciesParams,
+  ListDuplicateOperationsParams,
   ListResidentsParams,
   ListSyncSessionsParams,
   ListTenantRegistrationsParams,
@@ -137,6 +146,1300 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListDuplicateBatchesUrl = () => {
+  return `/api/duplicates/batches`;
+};
+
+export const listDuplicateBatches = async (
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getListDuplicateBatchesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListDuplicateBatchesQueryKey = () => {
+  return [`/api/duplicates/batches`] as const;
+};
+
+export const getListDuplicateBatchesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDuplicateBatches>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listDuplicateBatches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListDuplicateBatchesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDuplicateBatches>>
+  > = ({ signal }) => listDuplicateBatches({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDuplicateBatches>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDuplicateBatchesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDuplicateBatches>>
+>;
+export type ListDuplicateBatchesQueryError = ErrorType<unknown>;
+
+export function useListDuplicateBatches<
+  TData = Awaited<ReturnType<typeof listDuplicateBatches>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listDuplicateBatches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDuplicateBatchesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getImportDuplicateBatchUrl = () => {
+  return `/api/duplicates/batches`;
+};
+
+export const importDuplicateBatch = async (
+  duplicateImportRequest: DuplicateImportRequest,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getImportDuplicateBatchUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(duplicateImportRequest),
+  });
+};
+
+export const getImportDuplicateBatchMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importDuplicateBatch>>,
+    TError,
+    { data: BodyType<DuplicateImportRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof importDuplicateBatch>>,
+  TError,
+  { data: BodyType<DuplicateImportRequest> },
+  TContext
+> => {
+  const mutationKey = ["importDuplicateBatch"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof importDuplicateBatch>>,
+    { data: BodyType<DuplicateImportRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return importDuplicateBatch(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImportDuplicateBatchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof importDuplicateBatch>>
+>;
+export type ImportDuplicateBatchMutationBody = BodyType<DuplicateImportRequest>;
+export type ImportDuplicateBatchMutationError = ErrorType<unknown>;
+
+export const useImportDuplicateBatch = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importDuplicateBatch>>,
+    TError,
+    { data: BodyType<DuplicateImportRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof importDuplicateBatch>>,
+  TError,
+  { data: BodyType<DuplicateImportRequest> },
+  TContext
+> => {
+  return useMutation(getImportDuplicateBatchMutationOptions(options));
+};
+
+export const getGetDuplicateBatchUrl = (id: string) => {
+  return `/api/duplicates/batches/${id}`;
+};
+
+export const getDuplicateBatch = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getGetDuplicateBatchUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDuplicateBatchQueryKey = (id: string) => {
+  return [`/api/duplicates/batches/${id}`] as const;
+};
+
+export const getGetDuplicateBatchQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDuplicateBatch>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateBatch>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDuplicateBatchQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDuplicateBatch>>
+  > = ({ signal }) => getDuplicateBatch(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDuplicateBatch>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDuplicateBatchQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDuplicateBatch>>
+>;
+export type GetDuplicateBatchQueryError = ErrorType<unknown>;
+
+export function useGetDuplicateBatch<
+  TData = Awaited<ReturnType<typeof getDuplicateBatch>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateBatch>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDuplicateBatchQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getPreviewDuplicateBatchUrl = (id: string) => {
+  return `/api/duplicates/batches/${id}/preview`;
+};
+
+export const previewDuplicateBatch = async (
+  id: string,
+  duplicatePreviewRequest: DuplicatePreviewRequest,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getPreviewDuplicateBatchUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(duplicatePreviewRequest),
+  });
+};
+
+export const getPreviewDuplicateBatchMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewDuplicateBatch>>,
+    TError,
+    { id: string; data: BodyType<DuplicatePreviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewDuplicateBatch>>,
+  TError,
+  { id: string; data: BodyType<DuplicatePreviewRequest> },
+  TContext
+> => {
+  const mutationKey = ["previewDuplicateBatch"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewDuplicateBatch>>,
+    { id: string; data: BodyType<DuplicatePreviewRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return previewDuplicateBatch(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewDuplicateBatchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewDuplicateBatch>>
+>;
+export type PreviewDuplicateBatchMutationBody =
+  BodyType<DuplicatePreviewRequest>;
+export type PreviewDuplicateBatchMutationError = ErrorType<unknown>;
+
+export const usePreviewDuplicateBatch = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewDuplicateBatch>>,
+    TError,
+    { id: string; data: BodyType<DuplicatePreviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewDuplicateBatch>>,
+  TError,
+  { id: string; data: BodyType<DuplicatePreviewRequest> },
+  TContext
+> => {
+  return useMutation(getPreviewDuplicateBatchMutationOptions(options));
+};
+
+export const getSetDuplicateDispositionUrl = (id: string) => {
+  return `/api/duplicates/batches/${id}/disposition`;
+};
+
+export const setDuplicateDisposition = async (
+  id: string,
+  duplicateDispositionRequest: DuplicateDispositionRequest,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getSetDuplicateDispositionUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(duplicateDispositionRequest),
+  });
+};
+
+export const getSetDuplicateDispositionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setDuplicateDisposition>>,
+    TError,
+    { id: string; data: BodyType<DuplicateDispositionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setDuplicateDisposition>>,
+  TError,
+  { id: string; data: BodyType<DuplicateDispositionRequest> },
+  TContext
+> => {
+  const mutationKey = ["setDuplicateDisposition"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setDuplicateDisposition>>,
+    { id: string; data: BodyType<DuplicateDispositionRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return setDuplicateDisposition(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetDuplicateDispositionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setDuplicateDisposition>>
+>;
+export type SetDuplicateDispositionMutationBody =
+  BodyType<DuplicateDispositionRequest>;
+export type SetDuplicateDispositionMutationError = ErrorType<unknown>;
+
+export const useSetDuplicateDisposition = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setDuplicateDisposition>>,
+    TError,
+    { id: string; data: BodyType<DuplicateDispositionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setDuplicateDisposition>>,
+  TError,
+  { id: string; data: BodyType<DuplicateDispositionRequest> },
+  TContext
+> => {
+  return useMutation(getSetDuplicateDispositionMutationOptions(options));
+};
+
+export const getGetDuplicateReportUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}`;
+};
+
+export const getDuplicateReport = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getGetDuplicateReportUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDuplicateReportQueryKey = (id: string) => {
+  return [`/api/duplicates/reports/${id}`] as const;
+};
+
+export const getGetDuplicateReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDuplicateReport>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDuplicateReportQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDuplicateReport>>
+  > = ({ signal }) => getDuplicateReport(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDuplicateReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDuplicateReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDuplicateReport>>
+>;
+export type GetDuplicateReportQueryError = ErrorType<unknown>;
+
+export function useGetDuplicateReport<
+  TData = Awaited<ReturnType<typeof getDuplicateReport>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDuplicateReportQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getDownloadDuplicateReportUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}/csv`;
+};
+
+export const downloadDuplicateReport = async (
+  id: string,
+  options?: RequestInit,
+): Promise<string> => {
+  return customFetch<string>(getDownloadDuplicateReportUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getDownloadDuplicateReportQueryKey = (id: string) => {
+  return [`/api/duplicates/reports/${id}/csv`] as const;
+};
+
+export const getDownloadDuplicateReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadDuplicateReport>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadDuplicateReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDownloadDuplicateReportQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof downloadDuplicateReport>>
+  > = ({ signal }) =>
+    downloadDuplicateReport(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof downloadDuplicateReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type DownloadDuplicateReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof downloadDuplicateReport>>
+>;
+export type DownloadDuplicateReportQueryError = ErrorType<unknown>;
+
+export function useDownloadDuplicateReport<
+  TData = Awaited<ReturnType<typeof downloadDuplicateReport>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadDuplicateReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getDownloadDuplicateReportQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getReviewDuplicateReportUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}/review`;
+};
+
+export const reviewDuplicateReport = async (
+  id: string,
+  duplicateReviewRequest: DuplicateReviewRequest,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getReviewDuplicateReportUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(duplicateReviewRequest),
+  });
+};
+
+export const getReviewDuplicateReportMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reviewDuplicateReport>>,
+    TError,
+    { id: string; data: BodyType<DuplicateReviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reviewDuplicateReport>>,
+  TError,
+  { id: string; data: BodyType<DuplicateReviewRequest> },
+  TContext
+> => {
+  const mutationKey = ["reviewDuplicateReport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reviewDuplicateReport>>,
+    { id: string; data: BodyType<DuplicateReviewRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return reviewDuplicateReport(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReviewDuplicateReportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reviewDuplicateReport>>
+>;
+export type ReviewDuplicateReportMutationBody =
+  BodyType<DuplicateReviewRequest>;
+export type ReviewDuplicateReportMutationError = ErrorType<unknown>;
+
+export const useReviewDuplicateReport = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reviewDuplicateReport>>,
+    TError,
+    { id: string; data: BodyType<DuplicateReviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof reviewDuplicateReport>>,
+  TError,
+  { id: string; data: BodyType<DuplicateReviewRequest> },
+  TContext
+> => {
+  return useMutation(getReviewDuplicateReportMutationOptions(options));
+};
+
+export const getGetDuplicateBackupUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}/backup`;
+};
+
+export const getDuplicateBackup = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getGetDuplicateBackupUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDuplicateBackupQueryKey = (id: string) => {
+  return [`/api/duplicates/reports/${id}/backup`] as const;
+};
+
+export const getGetDuplicateBackupQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDuplicateBackup>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateBackup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDuplicateBackupQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDuplicateBackup>>
+  > = ({ signal }) => getDuplicateBackup(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDuplicateBackup>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDuplicateBackupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDuplicateBackup>>
+>;
+export type GetDuplicateBackupQueryError = ErrorType<unknown>;
+
+export function useGetDuplicateBackup<
+  TData = Awaited<ReturnType<typeof getDuplicateBackup>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateBackup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDuplicateBackupQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateDuplicateBackupUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}/backup`;
+};
+
+export const createDuplicateBackup = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getCreateDuplicateBackupUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getCreateDuplicateBackupMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDuplicateBackup>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createDuplicateBackup>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["createDuplicateBackup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createDuplicateBackup>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return createDuplicateBackup(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateDuplicateBackupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createDuplicateBackup>>
+>;
+
+export type CreateDuplicateBackupMutationError = ErrorType<unknown>;
+
+export const useCreateDuplicateBackup = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDuplicateBackup>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createDuplicateBackup>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getCreateDuplicateBackupMutationOptions(options));
+};
+
+export const getExecuteDuplicateReportUrl = (id: string) => {
+  return `/api/duplicates/reports/${id}/execute`;
+};
+
+export const executeDuplicateReport = async (
+  id: string,
+  duplicateExecuteRequest: DuplicateExecuteRequest,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getExecuteDuplicateReportUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(duplicateExecuteRequest),
+  });
+};
+
+export const getExecuteDuplicateReportMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof executeDuplicateReport>>,
+    TError,
+    { id: string; data: BodyType<DuplicateExecuteRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof executeDuplicateReport>>,
+  TError,
+  { id: string; data: BodyType<DuplicateExecuteRequest> },
+  TContext
+> => {
+  const mutationKey = ["executeDuplicateReport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof executeDuplicateReport>>,
+    { id: string; data: BodyType<DuplicateExecuteRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return executeDuplicateReport(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ExecuteDuplicateReportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof executeDuplicateReport>>
+>;
+export type ExecuteDuplicateReportMutationBody =
+  BodyType<DuplicateExecuteRequest>;
+export type ExecuteDuplicateReportMutationError = ErrorType<unknown>;
+
+export const useExecuteDuplicateReport = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof executeDuplicateReport>>,
+    TError,
+    { id: string; data: BodyType<DuplicateExecuteRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof executeDuplicateReport>>,
+  TError,
+  { id: string; data: BodyType<DuplicateExecuteRequest> },
+  TContext
+> => {
+  return useMutation(getExecuteDuplicateReportMutationOptions(options));
+};
+
+export const getListDuplicateOperationsUrl = (
+  params?: ListDuplicateOperationsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/duplicates/operations?${stringifiedParams}`
+    : `/api/duplicates/operations`;
+};
+
+export const listDuplicateOperations = async (
+  params?: ListDuplicateOperationsParams,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getListDuplicateOperationsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListDuplicateOperationsQueryKey = (
+  params?: ListDuplicateOperationsParams,
+) => {
+  return [`/api/duplicates/operations`, ...(params ? [params] : [])] as const;
+};
+
+export const getListDuplicateOperationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDuplicateOperations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDuplicateOperationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDuplicateOperations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListDuplicateOperationsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDuplicateOperations>>
+  > = ({ signal }) =>
+    listDuplicateOperations(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDuplicateOperations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDuplicateOperationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDuplicateOperations>>
+>;
+export type ListDuplicateOperationsQueryError = ErrorType<unknown>;
+
+export function useListDuplicateOperations<
+  TData = Awaited<ReturnType<typeof listDuplicateOperations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDuplicateOperationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDuplicateOperations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDuplicateOperationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetDuplicateOperationUrl = (id: string) => {
+  return `/api/duplicates/operations/${id}`;
+};
+
+export const getDuplicateOperation = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateOperation> => {
+  return customFetch<DuplicateOperation>(getGetDuplicateOperationUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDuplicateOperationQueryKey = (id: string) => {
+  return [`/api/duplicates/operations/${id}`] as const;
+};
+
+export const getGetDuplicateOperationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDuplicateOperation>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateOperation>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDuplicateOperationQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDuplicateOperation>>
+  > = ({ signal }) => getDuplicateOperation(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDuplicateOperation>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDuplicateOperationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDuplicateOperation>>
+>;
+export type GetDuplicateOperationQueryError = ErrorType<unknown>;
+
+export function useGetDuplicateOperation<
+  TData = Awaited<ReturnType<typeof getDuplicateOperation>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateOperation>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDuplicateOperationQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getRetryDuplicateOperationUrl = (id: string) => {
+  return `/api/duplicates/operations/${id}/retry`;
+};
+
+export const retryDuplicateOperation = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateOperation> => {
+  return customFetch<DuplicateOperation>(getRetryDuplicateOperationUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRetryDuplicateOperationMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryDuplicateOperation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryDuplicateOperation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["retryDuplicateOperation"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryDuplicateOperation>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return retryDuplicateOperation(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryDuplicateOperationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryDuplicateOperation>>
+>;
+
+export type RetryDuplicateOperationMutationError = ErrorType<unknown>;
+
+export const useRetryDuplicateOperation = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryDuplicateOperation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryDuplicateOperation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getRetryDuplicateOperationMutationOptions(options));
+};
+
+export const getGetDuplicateMergeAuditUrl = (id: string) => {
+  return `/api/duplicates/operations/${id}/audit`;
+};
+
+export const getDuplicateMergeAudit = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DuplicateDocument> => {
+  return customFetch<DuplicateDocument>(getGetDuplicateMergeAuditUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDuplicateMergeAuditQueryKey = (id: string) => {
+  return [`/api/duplicates/operations/${id}/audit`] as const;
+};
+
+export const getGetDuplicateMergeAuditQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDuplicateMergeAudit>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateMergeAudit>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDuplicateMergeAuditQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDuplicateMergeAudit>>
+  > = ({ signal }) => getDuplicateMergeAudit(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDuplicateMergeAudit>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDuplicateMergeAuditQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDuplicateMergeAudit>>
+>;
+export type GetDuplicateMergeAuditQueryError = ErrorType<unknown>;
+
+export function useGetDuplicateMergeAudit<
+  TData = Awaited<ReturnType<typeof getDuplicateMergeAudit>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDuplicateMergeAudit>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDuplicateMergeAuditQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getAcknowledgeDuplicateRecoveryUrl = (id: string) => {
+  return `/api/duplicates/operations/${id}/recovery`;
+};
+
+export const acknowledgeDuplicateRecovery = async (
+  id: string,
+  duplicateRecoveryRequest: DuplicateRecoveryRequest,
+  options?: RequestInit,
+): Promise<DuplicateOperation> => {
+  return customFetch<DuplicateOperation>(
+    getAcknowledgeDuplicateRecoveryUrl(id),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(duplicateRecoveryRequest),
+    },
+  );
+};
+
+export const getAcknowledgeDuplicateRecoveryMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>,
+    TError,
+    { id: string; data: BodyType<DuplicateRecoveryRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>,
+  TError,
+  { id: string; data: BodyType<DuplicateRecoveryRequest> },
+  TContext
+> => {
+  const mutationKey = ["acknowledgeDuplicateRecovery"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>,
+    { id: string; data: BodyType<DuplicateRecoveryRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return acknowledgeDuplicateRecovery(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AcknowledgeDuplicateRecoveryMutationResult = NonNullable<
+  Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>
+>;
+export type AcknowledgeDuplicateRecoveryMutationBody =
+  BodyType<DuplicateRecoveryRequest>;
+export type AcknowledgeDuplicateRecoveryMutationError = ErrorType<unknown>;
+
+export const useAcknowledgeDuplicateRecovery = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>,
+    TError,
+    { id: string; data: BodyType<DuplicateRecoveryRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof acknowledgeDuplicateRecovery>>,
+  TError,
+  { id: string; data: BodyType<DuplicateRecoveryRequest> },
+  TContext
+> => {
+  return useMutation(getAcknowledgeDuplicateRecoveryMutationOptions(options));
+};
 
 /**
  * @summary Health check

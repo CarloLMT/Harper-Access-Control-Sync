@@ -4,7 +4,28 @@ import { fetchStrictUserInventory } from "./unifi";
 import {
   assessVerificationPolicy,
   resolveVerificationIdentity,
+  shouldQueueReconciliation,
 } from "./console-verification";
+
+test("reconciliation queues only unchanged eligible exact links from complete scans", () => {
+  const input = { complete: true, status: "missing" as const, storedUserId: "remote", eligible: true, unchanged: true };
+  assert.equal(shouldQueueReconciliation(input), true);
+  assert.equal(shouldQueueReconciliation({ ...input, complete: false }), false);
+  assert.equal(shouldQueueReconciliation({ ...input, eligible: false }), false);
+  assert.equal(shouldQueueReconciliation({ ...input, unchanged: false }), false);
+  assert.equal(shouldQueueReconciliation({ ...input, storedUserId: null }), false);
+  for (const status of ["unknown", "identity_unmatched", "pending_changes", "verified"] as const) {
+    assert.equal(shouldQueueReconciliation({ ...input, status }), false);
+  }
+  assert.equal(shouldQueueReconciliation({ ...input, status: "policy_mismatch" }), true);
+});
+
+test("every required site policy must be assigned", () => {
+  assert.equal(assessVerificationPolicy(
+    [{ id: "one", name: "One" }, { id: "two", name: "Two" }],
+    [{ id: "one", name: "One" }],
+  ).status, "policy_mismatch");
+});
 
 // These unit tests use in-memory mocked page payloads only; they never construct
 // a controller client or issue an HTTP request.

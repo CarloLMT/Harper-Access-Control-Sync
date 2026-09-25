@@ -19,8 +19,13 @@ import activityRouter from "./activity";
 import ticketsRouter from "./tickets";
 import tenantsRouter from "./tenants";
 import portalRouter from "./portal";
+import duplicatesRouter from "./duplicates";
+import { duplicateWriteBarrierMiddleware, withDuplicateWriteBarrier } from "../lib/duplicate-write-barrier";
+import { configureBackgroundWriteBarrier } from "../lib/dev-maintenance";
 
 const router: IRouter = Router();
+configureBackgroundWriteBarrier(withDuplicateWriteBarrier);
+router.use(duplicateWriteBarrierMiddleware);
 
 // ─── Public routes (no auth required) ────────────────────────────────────────
 router.use(healthRouter);
@@ -45,6 +50,7 @@ router.use(sitesRouter);
 
 // ─── Staff-only routes ────────────────────────────────────────────────────────
 router.use(requireStaff, dashboardRouter);
+router.use(requireStaff, duplicatesRouter);
 router.use(requireStaff, residentsRouter);
 router.use(requireStaff, vehiclesRouter);
 router.use(requireStaff, credentialsRouter);

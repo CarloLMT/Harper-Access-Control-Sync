@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, pgEnum, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, pgEnum, boolean, integer, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -31,12 +31,14 @@ export const residentsTable = pgTable("residents", {
   hasPendingChanges: boolean("has_pending_changes").notNull().default(false),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
+  mergedInto: integer("merged_into").references((): AnyPgColumn => residentsTable.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
 
 export const insertResidentSchema = createInsertSchema(residentsTable).omit({
   id: true,
+  mergedInto: true,
   unifiUserId: true,
   syncStatus: true,
   syncError: true,

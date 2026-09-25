@@ -5,6 +5,135 @@
  * Resident Access Management System API for UniFi Access integration
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * Staff-only duplicate review document; protected plans and credential snapshots are excluded.
+ */
+export interface DuplicateDocument {
+  [key: string]: unknown;
+}
+
+export type DuplicateOperationStatus =
+  (typeof DuplicateOperationStatus)[keyof typeof DuplicateOperationStatus];
+
+export const DuplicateOperationStatus = {
+  queued: "queued",
+  blocked: "blocked",
+  running: "running",
+  needs_recovery: "needs_recovery",
+  completed: "completed",
+} as const;
+
+export type DuplicateOperationPhase =
+  (typeof DuplicateOperationPhase)[keyof typeof DuplicateOperationPhase];
+
+export const DuplicateOperationPhase = {
+  preflight: "preflight",
+  backup: "backup",
+  remote: "remote",
+  local_commit: "local_commit",
+  done: "done",
+} as const;
+
+export type DuplicateOperationRemoteOutcomesItemStatus =
+  (typeof DuplicateOperationRemoteOutcomesItemStatus)[keyof typeof DuplicateOperationRemoteOutcomesItemStatus];
+
+export const DuplicateOperationRemoteOutcomesItemStatus = {
+  pending: "pending",
+  confirmed: "confirmed",
+  failed: "failed",
+} as const;
+
+export type DuplicateOperationRemoteOutcomesItem = {
+  siteId: number;
+  remoteUserId: string;
+  status: DuplicateOperationRemoteOutcomesItemStatus;
+  detail: string;
+};
+
+export interface DuplicateOperation {
+  id: string;
+  reportId: string;
+  group: string;
+  status: DuplicateOperationStatus;
+  phase: DuplicateOperationPhase;
+  /** @nullable */
+  error?: string | null;
+  /** @nullable */
+  backupReference?: string | null;
+  remoteOutcomes: DuplicateOperationRemoteOutcomesItem[];
+  [key: string]: unknown;
+}
+
+export interface DuplicateImportRequest {
+  /** @maxLength 2000000 */
+  csv?: string;
+  useSupplied?: boolean;
+}
+
+export type DuplicatePreviewRequestPrimaryIds = { [key: string]: number };
+
+export type DuplicatePreviewRequestResolutions = {
+  [key: string]: {
+    identityConfirmed?: boolean;
+    retainPrimaryFields?: string[];
+    /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+    reason: string;
+  };
+};
+
+export interface DuplicatePreviewRequest {
+  primaryIds?: DuplicatePreviewRequestPrimaryIds;
+  resolutions?: DuplicatePreviewRequestResolutions;
+}
+
+export type DuplicateDispositionRequestAction =
+  (typeof DuplicateDispositionRequestAction)[keyof typeof DuplicateDispositionRequestAction];
+
+export const DuplicateDispositionRequestAction = {
+  skip: "skip",
+  not_duplicate: "not_duplicate",
+  review: "review",
+} as const;
+
+export interface DuplicateDispositionRequest {
+  /** @minLength 1 */
+  group: string;
+  action: DuplicateDispositionRequestAction;
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  reason: string;
+}
+
+export interface DuplicateReviewRequest {
+  acknowledged: boolean;
+}
+
+export interface DuplicateRecoveryRequest {
+  acknowledged: boolean;
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  reason: string;
+}
+
+export interface DuplicateExecuteRequest {
+  /** @minLength 1 */
+  reviewToken: string;
+  /**
+   * @minLength 8
+   * @maxLength 120
+   */
+  idempotencyKey: string;
+  group?: string;
+  highOnly?: boolean;
+}
+
 export interface EastGateCatchUpResident {
   id: number;
   firstName: string;
@@ -1638,6 +1767,10 @@ export interface PortalAddVehicleBody {
   /** @nullable */
   year?: string | null;
 }
+
+export type ListDuplicateOperationsParams = {
+  reportId?: string;
+};
 
 export type RegisterTenant201 = {
   ok: boolean;

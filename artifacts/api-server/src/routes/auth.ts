@@ -168,9 +168,9 @@ router.post("/auth/residents/register", async (req, res): Promise<void> => {
 
       const secondaryCreatesRow = !!secFirstName && !!secEmail && secEmail !== email;
       await assertResidentIdentityAvailable(tx, [
-        { firstName, lastName, address, email, role: "resident" },
+        { firstName, lastName, address, email, phone, role: "resident" },
         ...(secondaryCreatesRow
-          ? [{ firstName: secFirstName!, lastName: secLastName ?? "", address: secAddress ?? address, email: secEmail, role: "resident" }]
+          ? [{ firstName: secFirstName!, lastName: secLastName ?? "", address: secAddress ?? address, email: secEmail, phone: secPhone, role: "resident" }]
           : []),
       ]);
 
@@ -541,6 +541,7 @@ router.post(
         lastName,
         address: propertyAddress ?? address,
         email,
+        phone,
         role: "resident",
       }]);
 

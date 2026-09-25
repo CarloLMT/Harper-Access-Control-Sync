@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   PhoneCall,
   Menu,
+  UserRoundSearch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -43,6 +44,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/east-gate-catch-up", label: "East Gate Catch-up", icon: FastForward },
     { href: "/intercom-sync", label: "Intercom Sync", icon: PhoneCall },
     { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/duplicates", label: "Duplicates", icon: UserRoundSearch },
     { href: "/audit", label: "Audit Log", icon: ClipboardList },
     { href: "/tickets", label: "Tickets", icon: Ticket },
     { href: "/pool-registrations", label: "Amenities Registrations", icon: Waves },

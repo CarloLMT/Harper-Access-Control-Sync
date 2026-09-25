@@ -127,6 +127,8 @@ async function pruneOldBackups(): Promise<void> {
 
 export interface CreateBackupOptions {
   purpose?: "standard" | "recovery";
+  /** Server-owned pg_export_snapshot token; caller keeps its transaction open. */
+  snapshot?: string;
 }
 
 export async function createBackup(
@@ -147,7 +149,11 @@ export async function createBackup(
   let sizeBytes: number;
   try {
     await new Promise<void>((resolve, reject) => {
-      const pg = spawn("pg_dump", ["--no-password", "--format=plain", databaseUrl], {
+      if (options.snapshot && !/^[0-9A-Fa-f-]+$/.test(options.snapshot)) {
+        reject(new Error("Invalid exported backup snapshot.")); return;
+      }
+      const pg = spawn("pg_dump", ["--no-password", "--format=plain",
+        ...(options.snapshot ? [`--snapshot=${options.snapshot}`] : []), databaseUrl], {
         stdio: ["ignore", "pipe", "pipe"],
       });
       const gz = createGzip({ level: 6 });

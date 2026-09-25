@@ -13,6 +13,10 @@ import { createSiteClient, isRealEmail } from "./unifi";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
+import { resolveSyncIdentity } from "./sync-identity";
+import { matchesResidentIdentity } from "./resident-identity";
+import { confirmsExpectedPinToken, confirmsExpectedNfcToken } from "./unifi-credential-guards";
+import { assertResidentNotMergeLocked } from "./duplicate-guards";
 import {
   findVehiclePlateConflicts,
   normalizeVehiclePlate,
@@ -105,6 +109,7 @@ async function upsertAccountRow(
   syncError: string | null,
   syncedAt?: Date,
 ) {
+  await assertResidentNotMergeLocked(db, residentId);
   const [existing] = await db
     .select({ id: residentUnifiAccountsTable.id })
     .from(residentUnifiAccountsTable)
@@ -193,13 +198,15 @@ async function syncAndVerifyAccessPolicies(
 
   const sitePolicies = await retryPolicyHttpOperation(
     "fetch site access policies",
-    () => client.fetchPolicies(),
+    () => client.fetchPoliciesStrict(),
     site.slug,
     log,
   );
-  const sitePolicyByName = new Map(
-    sitePolicies.map((policy) => [policy.name.trim().toLowerCase(), policy]),
-  );
+  const sitePolicyByName = new Map<string, typeof sitePolicies[number] | null>();
+  for (const policy of sitePolicies) {
+    const name = policy.name.trim().toLowerCase();
+    sitePolicyByName.set(name, sitePolicyByName.has(name) ? null : policy);
+  }
   const matchingPolicies = [
     ...new Map(
       policyRows
@@ -230,7 +237,7 @@ async function syncAndVerifyAccessPolicies(
   for (let attempt = 1; attempt <= POLICY_SYNC_ATTEMPTS; attempt++) {
     let assignedPolicies;
     try {
-      assignedPolicies = await client.getUserAccessPolicies(unifiUserId);
+      assignedPolicies = await client.getUserAccessPoliciesStrict(unifiUserId);
     } catch (err) {
       if (attempt < POLICY_SYNC_ATTEMPTS && isRetryablePolicyHttpError(err)) {
         log.warn(
@@ -243,11 +250,8 @@ async function syncAndVerifyAccessPolicies(
       throw err;
     }
     const assignedPolicyIds = new Set(assignedPolicies.map((policy) => policy.id).filter(Boolean));
-    const assignedPolicyNames = new Set(
-      assignedPolicies.map((policy) => policy.name.trim().toLowerCase()).filter(Boolean),
-    );
     missingPolicies = matchingPolicies.filter(
-      (policy) => !assignedPolicyIds.has(policy.id) && !assignedPolicyNames.has(policy.name.trim().toLowerCase()),
+      (policy) => !assignedPolicyIds.has(policy.id),
     );
 
     if (missingPolicies.length === 0) break;
@@ -320,8 +324,39 @@ async function syncResidentToSite(
   }
 
   try {
+    // Exact links need only an exact user GET. Unlinked/missing links require
+    // the complete inventory; never multiply a full-gate scan by every linked
+    // resident in a bulk push.
+    await assertResidentNotMergeLocked(db, resident.id);
+    let inventory;
+    if (existing?.unifiUserId) {
+      try {
+        const exact = await client.getUser(existing.unifiUserId);
+        if (!exact || exact.id !== existing.unifiUserId) throw new Error("Exact console user read was malformed; identity cannot be confirmed");
+        inventory = [exact];
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("CODE_USER_ACCOUNT_NOT_EXIST")) throw error;
+        inventory = await client.listUsersStrict();
+      }
+    } else {
+      inventory = await client.listUsersStrict();
+    }
+    const siteAccounts = await db.select().from(residentUnifiAccountsTable)
+      .where(eq(residentUnifiAccountsTable.siteId, site.id));
+    const owners = new Map<string, number[]>();
+    for (const account of siteAccounts) if (account.unifiUserId) {
+      owners.set(account.unifiUserId, [...(owners.get(account.unifiUserId) ?? []), account.residentId]);
+    }
+    const resolvedId = resolveSyncIdentity(resident, existing?.unifiUserId ?? null, inventory, owners);
+    if (!existing?.unifiUserId && resolvedId) {
+      const localResidents = await db.select().from(residentsTable);
+      if (localResidents.some((other) => other.id !== resident.id && matchesResidentIdentity(
+        { ...resident, address: null }, { ...other, address: null },
+      ))) throw new Error("IDENTITY_REVIEW_REQUIRED: Multiple local profiles corroborate this console identity; review duplicates before linking.");
+    }
+    await assertResidentNotMergeLocked(db, resident.id);
     const unifiUserId = await client.syncResident({
-      unifiUserId: existing?.unifiUserId ?? null,
+      unifiUserId: resolvedId,
       firstName: resident.firstName,
       lastName: resident.lastName,
       email: resident.email ?? "",
@@ -395,6 +430,28 @@ async function syncResidentToSite(
       // mobile_app credentials are tracked in ResiSync but cannot be provisioned via the
       // Developer API on this firmware (touch_pass endpoint does not exist). Staff must send
       // the Endpoint app invite manually from the UniFi dashboard for these residents.
+    }
+
+    // Successful writes alone are not proof of the full credential set. In
+    // particular, multiple PIN writes may silently replace the previous PIN.
+    if (creds.length > 0) {
+      try {
+        const current = await client.getUser(unifiUserId);
+        const envelope = { code: "SUCCESS", data: current };
+        for (const credential of creds) {
+          if (credential.type === "pin" && !confirmsExpectedPinToken(envelope, unifiUserId, credential.pinValue ?? "")) {
+            requiredFailures.push("PIN: full credential set was not confirmed by read-back");
+          }
+          if (credential.type === "nfc" && !confirmsExpectedNfcToken(envelope, unifiUserId, credential.nfcToken ?? "")) {
+            requiredFailures.push("NFC: full credential set was not confirmed by read-back");
+          }
+          if (credential.type === "mobile_app") {
+            requiredFailures.push("Mobile app: provisioning and credential ownership verification are unsupported; staff review required");
+          }
+        }
+      } catch (error) {
+        requiredFailures.push(`Credential read-back failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
 
     // EZ-TAG is not live yet: retain vehicle tags, but do not convert, validate,
@@ -478,6 +535,7 @@ export async function syncResidentFull(
   siteIds?: number[],
   observer?: SyncResidentObserver,
 ): Promise<ResidentSyncResult> {
+  await assertResidentNotMergeLocked(db, residentId);
   const [resident] = await db
     .select()
     .from(residentsTable)
@@ -669,6 +727,7 @@ export async function syncResidentFull(
   const overallStatus = allActiveSitesSynced ? "synced" : "error";
   const overallError = activeSiteFailures.length > 0 ? activeSiteFailures.join("; ") : null;
 
+  await assertResidentNotMergeLocked(db, residentId);
   await db
     .update(residentsTable)
     .set({

@@ -7,6 +7,264 @@
  */
 import * as zod from "zod";
 
+export const ListDuplicateBatchesResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const importDuplicateBatchBodyCsvMax = 2000000;
+
+export const ImportDuplicateBatchBody = zod.object({
+  csv: zod.string().max(importDuplicateBatchBodyCsvMax).optional(),
+  useSupplied: zod.boolean().optional(),
+});
+
+export const ImportDuplicateBatchResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const GetDuplicateBatchParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDuplicateBatchResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const PreviewDuplicateBatchParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const previewDuplicateBatchBodyResolutionsReasonMax = 2000;
+
+export const PreviewDuplicateBatchBody = zod.object({
+  primaryIds: zod.record(zod.string(), zod.number().min(1)).optional(),
+  resolutions: zod
+    .record(
+      zod.string(),
+      zod.object({
+        identityConfirmed: zod.boolean().optional(),
+        retainPrimaryFields: zod.array(zod.string()).optional(),
+        reason: zod
+          .string()
+          .min(1)
+          .max(previewDuplicateBatchBodyResolutionsReasonMax),
+      }),
+    )
+    .optional(),
+});
+
+export const PreviewDuplicateBatchResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const SetDuplicateDispositionParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const setDuplicateDispositionBodyReasonMax = 2000;
+
+export const SetDuplicateDispositionBody = zod.object({
+  group: zod.string().min(1),
+  action: zod.enum(["skip", "not_duplicate", "review"]),
+  reason: zod.string().min(1).max(setDuplicateDispositionBodyReasonMax),
+});
+
+export const SetDuplicateDispositionResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const GetDuplicateReportParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDuplicateReportResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const DownloadDuplicateReportParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const ReviewDuplicateReportParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const ReviewDuplicateReportBody = zod.object({
+  acknowledged: zod.literal(true),
+});
+
+export const ReviewDuplicateReportResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const GetDuplicateBackupParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDuplicateBackupResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const CreateDuplicateBackupParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const CreateDuplicateBackupResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const ExecuteDuplicateReportParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const executeDuplicateReportBodyIdempotencyKeyMin = 8;
+export const executeDuplicateReportBodyIdempotencyKeyMax = 120;
+
+export const ExecuteDuplicateReportBody = zod.object({
+  reviewToken: zod.string().min(1),
+  idempotencyKey: zod
+    .string()
+    .min(executeDuplicateReportBodyIdempotencyKeyMin)
+    .max(executeDuplicateReportBodyIdempotencyKeyMax),
+  group: zod.string().optional(),
+  highOnly: zod.boolean().optional(),
+});
+
+export const ExecuteDuplicateReportResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const ListDuplicateOperationsQueryParams = zod.object({
+  reportId: zod.coerce.string().optional(),
+});
+
+export const ListDuplicateOperationsResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const GetDuplicateOperationParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDuplicateOperationResponse = zod.object({
+  id: zod.string(),
+  reportId: zod.string(),
+  group: zod.string(),
+  status: zod.enum([
+    "queued",
+    "blocked",
+    "running",
+    "needs_recovery",
+    "completed",
+  ]),
+  phase: zod.enum(["preflight", "backup", "remote", "local_commit", "done"]),
+  error: zod.string().nullish(),
+  backupReference: zod.string().nullish(),
+  remoteOutcomes: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      remoteUserId: zod.string(),
+      status: zod.enum(["pending", "confirmed", "failed"]),
+      detail: zod.string(),
+    }),
+  ),
+});
+
+export const RetryDuplicateOperationParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const RetryDuplicateOperationResponse = zod.object({
+  id: zod.string(),
+  reportId: zod.string(),
+  group: zod.string(),
+  status: zod.enum([
+    "queued",
+    "blocked",
+    "running",
+    "needs_recovery",
+    "completed",
+  ]),
+  phase: zod.enum(["preflight", "backup", "remote", "local_commit", "done"]),
+  error: zod.string().nullish(),
+  backupReference: zod.string().nullish(),
+  remoteOutcomes: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      remoteUserId: zod.string(),
+      status: zod.enum(["pending", "confirmed", "failed"]),
+      detail: zod.string(),
+    }),
+  ),
+});
+
+export const GetDuplicateMergeAuditParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDuplicateMergeAuditResponse = zod
+  .record(zod.string(), zod.unknown())
+  .describe(
+    "Staff-only duplicate review document; protected plans and credential snapshots are excluded.",
+  );
+
+export const AcknowledgeDuplicateRecoveryParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const acknowledgeDuplicateRecoveryBodyReasonMax = 2000;
+
+export const AcknowledgeDuplicateRecoveryBody = zod.object({
+  acknowledged: zod.literal(true),
+  reason: zod.string().min(1).max(acknowledgeDuplicateRecoveryBodyReasonMax),
+});
+
+export const AcknowledgeDuplicateRecoveryResponse = zod.object({
+  id: zod.string(),
+  reportId: zod.string(),
+  group: zod.string(),
+  status: zod.enum([
+    "queued",
+    "blocked",
+    "running",
+    "needs_recovery",
+    "completed",
+  ]),
+  phase: zod.enum(["preflight", "backup", "remote", "local_commit", "done"]),
+  error: zod.string().nullish(),
+  backupReference: zod.string().nullish(),
+  remoteOutcomes: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      remoteUserId: zod.string(),
+      status: zod.enum(["pending", "confirmed", "failed"]),
+      detail: zod.string(),
+    }),
+  ),
+});
+
 /**
  * @summary Health check
  */

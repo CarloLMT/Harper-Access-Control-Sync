@@ -8,6 +8,13 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+// The application router installs its cross-process merge barrier at startup.
+// Keeping registration separate allows the maintenance unit to remain pure.
+let backgroundWriteBarrier: (<T>(task: () => Promise<T>) => Promise<T | undefined>) | undefined;
+export function configureBackgroundWriteBarrier(barrier: <T>(task: () => Promise<T>) => Promise<T | undefined>): void {
+  backgroundWriteBarrier = barrier;
+}
+
 const REQUEST_DRAIN_TIMEOUT_MS = 30_000;
 const MAINTENANCE_ALLOWLIST = new Set([
   "/api/backup/restore-status",
@@ -172,7 +179,7 @@ export async function runBackgroundOperation<T>(
 
   activeBackgroundOperations.set(name, (activeBackgroundOperations.get(name) ?? 0) + 1);
   try {
-    return await task();
+    return await (backgroundWriteBarrier ? backgroundWriteBarrier(task) : task());
   } finally {
     const remaining = (activeBackgroundOperations.get(name) ?? 1) - 1;
     if (remaining === 0) activeBackgroundOperations.delete(name);
