@@ -1,20 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, residentsTable, vehiclesTable, unifiSitesTable, residentUnifiAccountsTable,
   duplicateResidentLocksTable, activityLogsTable } from "@workspace/db";
-import { platePriorityManifest } from "./plate-priority-manifest";
+import { plateResidentCohort } from "./plate-priority-manifest";
 import { normalizeVehiclePlate } from "./vehicle-plate-normalization";
 import { EAST_GATE_SLUG, WEST_GATE_SLUG } from "./east-gate-catch-up";
 import { acquireBulkOperationLock } from "./bulk-operation-lock";
 import { acquireDuplicateWriteBarrier } from "./duplicate-write-barrier";
 import { createSiteClient, type UnifiSiteClient } from "./unifi";
 import { readUserPlateInventory } from "./unifi-license-plates";
-import { nameKey, selectedPlateKeys, summarizePlateRun, plateBlockers, type PlateRow, type PlateRun } from "./plate-push-safety";
+import { nameKey, reconcilePlateMembership, selectedPlateKeys, summarizePlateRun, plateBlockers, type PlateRow, type PlateRun } from "./plate-push-safety";
 import { logger } from "./logger";
 
-const manifest: readonly { rowKey: string; residentId: number; siteLabel: "East" | "West"; batch: string;
-  reason: string; csvName: string; csvPlates: readonly string[]; hasBadPlate: boolean }[] = platePriorityManifest;
-const knownKeys = new Set(manifest.map(r => r.rowKey));
+const targets = plateResidentCohort.flatMap(r => (["East", "West"] as const).map(siteLabel => ({
+  ...r, siteLabel, rowKey: `${siteLabel.toLowerCase()}:${r.residentId}`,
+})));
+const knownKeys = new Set(targets.map(r => r.rowKey));
 const auditName = "Plate-only priority run";
 const cancelAuditName = "Plate-only cancellation request";
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -22,16 +23,12 @@ const siteSlugs = { East: EAST_GATE_SLUG, West: WEST_GATE_SLUG };
 // These configured NVRs run the Access developer service via their gate bridge.
 // This is NOT the Protect recognition API. Unknown sites are never adapted by guessing.
 const supportedSlugs = new Set([EAST_GATE_SLUG, WEST_GATE_SLUG]);
-export const manifestSummary = Object.freeze({
-  totalRows: manifest.length, distinctResidents: new Set(manifest.map(r => r.residentId)).size,
-  nowRows: manifest.filter(r => r.batch === "NOW").length,
-  laterRows: manifest.filter(r => r.batch === "LATER").length,
-  badPlateRows: manifest.filter(r => r.hasBadPlate).length,
-});
+export const manifestSummary = Object.freeze({ requested: plateResidentCohort.length, verified: plateResidentCohort.length, unresolved: 0 });
 
 export async function loadPlateRows() {
   const [residents, vehicles, sites, accounts, locks] = await Promise.all([
     db.select({ id: residentsTable.id, firstName: residentsTable.firstName, lastName: residentsTable.lastName,
+      createdAt: sql<string>`to_char(${residentsTable.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
       archivedAt: residentsTable.archivedAt, mergedInto: residentsTable.mergedInto }).from(residentsTable),
     db.select({ residentId: vehiclesTable.residentId, licensePlate: vehiclesTable.licensePlate }).from(vehiclesTable),
     db.select().from(unifiSitesTable),
@@ -51,16 +48,17 @@ export async function loadPlateRows() {
   for (const r of residents.filter(r => !r.archivedAt)) {
     const key = nameKey(`${r.firstName} ${r.lastName}`); names.set(key, (names.get(key) ?? 0) + 1);
   }
-  const rows: PlateRow[] = manifest.map(ref => {
-    const r = residentMap.get(ref.residentId);
+  const membership = reconcilePlateMembership(plateResidentCohort, residents);
+  const matchedIds = new Set(membership.matchedIds);
+  const rows: PlateRow[] = targets.filter(ref => matchedIds.has(ref.residentId)).map(ref => {
+    const r = residentMap.get(ref.residentId)!;
     const currentName = r ? `${r.firstName} ${r.lastName}`.trim() : null;
     const site = sites.find(s => s.slug === siteSlugs[ref.siteLabel]);
     const mappings = accounts.filter(a => a.residentId === ref.residentId && a.siteId === site?.id);
     const mappedUserId = mappings.length === 1 ? mappings[0].unifiUserId : null;
     const currentPlates = [...new Set(plates.get(ref.residentId) ?? [])].sort();
     const blockedReasons = plateBlockers({
-      residentPresent: !!r, archived: !!(r?.archivedAt || r?.mergedInto), currentName, csvName: ref.csvName,
-      batch: ref.batch, hasBadPlate: ref.hasBadPlate, siteActive: !!site?.isActive,
+      residentPresent: !!r, archived: !!(r?.archivedAt || r?.mergedInto), siteActive: !!site?.isActive,
       supported: !!site && supportedSlugs.has(site.slug) && !!site.bridgeHost,
       authenticated: !!site && !!process.env[site.tokenEnvKey], mappedUserId, mappingCount: mappings.length,
       sharedAccount: !!mappedUserId && accounts.some(a => a.siteId === site?.id && a.unifiUserId === mappedUserId && a.residentId !== ref.residentId),
@@ -68,12 +66,13 @@ export async function loadPlateRows() {
       mergeLocked: locks.some(l => l.residentId === ref.residentId), currentPlates,
       sharedPlate: currentPlates.some(p => (owners.get(p)?.size ?? 0) > 1),
     });
-    return { ...ref, currentName, currentPlates, archived: !!(r?.archivedAt || r?.mergedInto),
+    return { rowKey: ref.rowKey, residentId: ref.residentId, siteLabel: ref.siteLabel, currentName, currentPlates, archived: !!(r?.archivedAt || r?.mergedInto),
       siteId: site?.id ?? null, siteSlug: site?.slug ?? null, siteName: site?.name ?? null, mappedUserId,
       eligible: blockedReasons.length === 0, blockedReasons };
   });
   // Configuration is part of approval, but secrets and connection details never leave this module.
-  return { rows, sites, snapshot: fingerprint({ rows, sites: sites.map(s => ({
+  return { rows, sites, cohort: { ...manifestSummary, matched: membership.matchedIds.length,
+    missing: membership.missing, mismatched: membership.mismatched }, snapshot: fingerprint({ rows, sites: sites.map(s => ({
     id: s.id, slug: s.slug, host: s.host, port: s.port, bridgeHost: s.bridgeHost,
     active: s.isActive, tokenEnvKey: s.tokenEnvKey,
   })) }) };
@@ -83,16 +82,18 @@ const previews = new Map<string, { actor: number; keys: string[]; snapshot: stri
 export async function previewPlatePush(input: unknown, actor: number) {
   const keys = selectedPlateKeys(input, knownKeys);
   const loaded = await loadPlateRows();
-  const rows = keys.map(k => loaded.rows.find(r => r.rowKey === k)!);
+  const rows = keys.map(k => loaded.rows.find(r => r.rowKey === k));
+  if (rows.some(r => !r)) throw new Error("Select residents present in this database with verified cohort identity");
+  const presentRows = rows as PlateRow[];
   for (const [key, p] of previews) if (p.expires < Date.now()) previews.delete(key);
   if (previews.size >= 100) throw new Error("Too many pending previews; wait for an existing preview to expire");
   const previewToken = randomUUID();
   const expires = Date.now() + 10 * 60_000;
   previews.set(previewToken, { actor, keys, snapshot: loaded.snapshot, expires });
   const gateCounts: Record<string, number> = {};
-  rows.filter(r => r.eligible).forEach(r => { gateCounts[r.siteLabel] = (gateCounts[r.siteLabel] ?? 0) + 1; });
-  return { previewToken, expiresAt: new Date(expires).toISOString(), rows,
-    eligibleCount: rows.filter(r => r.eligible).length, blockedCount: rows.filter(r => !r.eligible).length, gateCounts };
+  presentRows.filter(r => r.eligible).forEach(r => { gateCounts[r.siteLabel] = (gateCounts[r.siteLabel] ?? 0) + 1; });
+  return { previewToken, expiresAt: new Date(expires).toISOString(), rows: presentRows,
+    eligibleCount: presentRows.filter(r => r.eligible).length, blockedCount: presentRows.filter(r => !r.eligible).length, gateCounts };
 }
 
 let active: PlateRun | null = null;
@@ -171,7 +172,7 @@ export async function startPlatePush(input: unknown, token: unknown, actorId: nu
     const loaded = await loadPlateRows();
     if (loaded.snapshot !== approval.snapshot) throw new Error("Database or gate configuration changed since preview; preview again");
     const rows = keys.map(k => loaded.rows.find(r => r.rowKey === k)!);
-    if (rows.some(r => !r.eligible)) throw new Error("Selection includes blocked rows; select only eligible NOW rows");
+    if (rows.some(r => !r?.eligible)) throw new Error("Selection includes missing or blocked residents; select only ready residents");
     const pairs = new Set<string>();
     for (const row of rows) {
       const pair = `${row.residentId}:${row.siteId}`;

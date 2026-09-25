@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { manifestSummary, pushPlateRow, type PlateClient } from "./plate-push";
-import { selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
-import { platePriorityManifest } from "./plate-priority-manifest";
+import { reconcilePlateMembership, selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
+import { plateResidentCohort } from "./plate-priority-manifest";
 
-const row: PlateRow = { rowKey: "east:1:1", residentId: 1, siteLabel: "East", batch: "NOW", reason: "",
-  csvName: "Test Person", csvPlates: ["UNTRUSTED"], hasBadPlate: false, currentName: "Test Person",
+const row: PlateRow = { rowKey: "east:1", residentId: 1, siteLabel: "East", currentName: "Test Person",
   currentPlates: ["ABC123", "XYZ789"], archived: false, siteId: 1, siteSlug: "east-gate-nvr",
   siteName: "East", mappedUserId: "account-1", eligible: true, blockedReasons: [] };
 const result = (): PlateResult => ({ rowKey: row.rowKey, residentId: 1, siteLabel: "East", status: "running", added: 0, alreadyPresent: 0, error: null });
@@ -21,12 +20,18 @@ function fake(initial: string[] = []) {
   };
   return { client, plates, calls, user };
 }
-test("manifest preserves every site row without CSV remote authority", () => {
-  assert.deepEqual(manifestSummary, { totalRows: 4142, distinctResidents: 2071, nowRows: 3450, laterRows: 692, badPlateRows: 36 });
-  assert.equal(new Set(platePriorityManifest.map(r => r.rowKey)).size, 4142);
-  assert.equal(platePriorityManifest.filter(r => r.siteLabel === "East").length, 2071);
-  assert.ok(platePriorityManifest.every(r => Number.isSafeInteger(r.residentId)));
-  assert.ok(!JSON.stringify(platePriorityManifest).includes("unifiUserId"));
+test("cohort contains 2071 verified immutable identities, no CSV readiness or credential data", () => {
+  assert.deepEqual(manifestSummary, { requested: 2071, verified: 2071, unresolved: 0 });
+  assert.equal(new Set(plateResidentCohort.map(r => r.residentId)).size, 2071);
+  assert.ok(plateResidentCohort.every(r => Object.keys(r).sort().join() === "createdAt,residentId"));
+});
+test("membership survives renamed residents but rejects reused IDs and missing records", () => {
+  const cohort = [{ residentId: 1, createdAt: "2026-05-15T18:24:28.2831+00:00" },
+    { residentId: 2, createdAt: "2026-05-15T18:24:28.2831+00:00" },
+    { residentId: 3, createdAt: "2026-05-15T18:24:28.2831+00:00" }];
+  const residents = [{ id: 1, createdAt: "2026-05-15T18:24:28.283100", firstName: "Renamed" },
+    { id: 2, createdAt: "2026-05-15T18:24:28.283101", firstName: "Wrong person" }];
+  assert.deepEqual(reconcilePlateMembership(cohort, residents), { matchedIds: [1], missing: 1, mismatched: 1 });
 });
 test("selection rejects invalid/unbounded keys and deduplicates exact rows", () => {
   const known = new Set(["east", "west"]);
@@ -41,8 +46,8 @@ test("local eligibility fails closed for every conservative selection rule", () 
     mappedUserId: "account-1", mappingCount: 1, sharedAccount: false, duplicateName: false,
     mergeLocked: false, currentPlates: ["ABC123"], sharedPlate: false };
   assert.deepEqual(plateBlockers(safe), []);
-  const cases = [{ residentPresent: false }, { archived: true }, { currentName: "Different Person" },
-    { batch: "LATER" }, { hasBadPlate: true }, { siteActive: false }, { supported: false },
+  assert.deepEqual(plateBlockers({ ...safe, currentName: "Renamed Person", batch: "LATER", hasBadPlate: true, currentPlates: ["NEW123"] } as typeof safe), []);
+  const cases = [{ residentPresent: false }, { archived: true }, { siteActive: false }, { supported: false },
     { authenticated: false }, { mappedUserId: null }, { mappingCount: 2 }, { sharedAccount: true },
     { duplicateName: true }, { mergeLocked: true }, { currentPlates: [] },
     { currentPlates: ["INVALID!"] }, { sharedPlate: true }];

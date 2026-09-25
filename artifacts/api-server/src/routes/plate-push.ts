@@ -1,9 +1,11 @@
 import { Router, type IRouter } from "express";
-import { loadPlateRows, manifestSummary, previewPlatePush, startPlatePush, plateProgress, cancelPlatePush } from "../lib/plate-push";
+import { loadPlateRows, previewPlatePush, startPlatePush, plateProgress, cancelPlatePush } from "../lib/plate-push";
 const router: IRouter = Router();
-router.get("/plate-push", async (_req, res): Promise<void> => {
-  const { rows } = await loadPlateRows();
-  res.json({ manifest: manifestSummary, rows, checkedAt: new Date().toISOString() });
+router.get("/plate-push", async (req, res): Promise<void> => {
+  const gate = req.query.gate ?? "East";
+  if (gate !== "East" && gate !== "West") { res.status(400).json({ error: "Choose East or West gate" }); return; }
+  const { rows, cohort } = await loadPlateRows();
+  res.json({ cohort, rows: rows.filter(row => row.siteLabel === gate), checkedAt: new Date().toISOString() });
 });
 router.get("/plate-push/progress", async (_req, res): Promise<void> => { res.json(await plateProgress()); });
 router.post("/plate-push/preview", async (req, res): Promise<void> => {

@@ -3,31 +3,30 @@ import test from "node:test";
 import { failedPlateRowKeys, filterPlateRows, type PlateRow, type PlateRun } from "./plate-push";
 
 const row = (changes: Partial<PlateRow>): PlateRow => ({
-  rowKey: "east:1", residentId: 1, siteLabel: "East", batch: "NOW", reason: "CSV reference reason",
-  csvName: "Reference Name", csvPlates: ["REFERENCE1"], hasBadPlate: false, currentName: "Current Name",
+  rowKey: "east:1", residentId: 1, siteLabel: "East", currentName: "Current Name",
   currentPlates: ["CURRENT1"], archived: false, siteId: 1, siteSlug: "east", siteName: "East",
   mappedUserId: "existing-user", eligible: true, blockedReasons: [], ...changes,
 });
 const rows = [
   row({}),
   row({ rowKey: "west:1", siteLabel: "West" }),
-  row({ rowKey: "east:2", residentId: 2, batch: "LATER", eligible: false, blockedReasons: ["LATER review required"] }),
-  row({ rowKey: "west:3", residentId: 3, siteLabel: "West", currentName: null, eligible: false, blockedReasons: ["Missing resident"] }),
+  row({ rowKey: "east:2", residentId: 2, currentName: "Other Person", currentPlates: [], eligible: false, blockedReasons: ["No current plates"] }),
 ];
-test("all batches / both gates retains every reference row including blocked and missing residents", () => {
-  assert.deepEqual(filterPlateRows(rows, "all", "all", ""), rows);
-  assert.equal(filterPlateRows(rows, "all", "LATER", "").length, 1);
+test("chosen gate shows every current resident once including those needing attention", () => {
+  const east = filterPlateRows(rows, "East", "");
+  assert.equal(east.length, 2);
+  assert.equal(new Set(east.map(r => r.residentId)).size, east.length);
 });
-test("gate and priority filters do not expand selection to another gate", () => {
-  assert.deepEqual(filterPlateRows(rows, "East", "NOW", "").map(r => r.rowKey), ["east:1"]);
-  assert.deepEqual(filterPlateRows(rows, "West", "NOW", "").filter(r => r.eligible).map(r => r.rowKey), ["west:1"]);
+test("gate selection does not expand to another gate", () => {
+  assert.deepEqual(filterPlateRows(rows, "East", "").filter(r => r.eligible).map(r => r.rowKey), ["east:1"]);
+  assert.deepEqual(filterPlateRows(rows, "West", "").filter(r => r.eligible).map(r => r.rowKey), ["west:1"]);
 });
-test("search supports ID, current name and plate plus CSV reference name and plate", () => {
-  for (const search of ["current name", " current1 ", "reference name", "reference1"]) {
-    assert.equal(filterPlateRows(rows, "East", "NOW", search).length, 1);
+test("search uses only current database names, IDs and plates", () => {
+  for (const search of ["current name", " current1 "]) {
+    assert.equal(filterPlateRows(rows, "East", search).length, 1);
   }
-  assert.deepEqual(filterPlateRows(rows, "all", "all", "3").map(r => r.rowKey), ["west:3"]);
-  assert.equal(filterPlateRows(rows, "all", "all", "not found").length, 0);
+  assert.deepEqual(filterPlateRows(rows, "East", "2").map(r => r.rowKey), ["east:2"]);
+  assert.equal(filterPlateRows(rows, "East", "reference name").length, 0);
 });
 test("retry includes failed row/site keys only and never running, successful, pending or cancelled records", () => {
   const result = (rowKey: string, status: PlateRun["results"][number]["status"]) => ({

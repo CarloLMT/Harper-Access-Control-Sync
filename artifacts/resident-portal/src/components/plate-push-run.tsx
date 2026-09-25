@@ -16,7 +16,7 @@ export function PlatePushRun({ run, onCancel, onRetry, busy }: {
       <div><h2 className="font-semibold">Latest plate-only run <Badge variant="outline">{run.status}</Badge></h2>
         <p className="text-xs text-muted-foreground">{new Date(run.startedAt).toLocaleString()} · {run.id}</p></div>
       {run.status === "running" ? <Button data-testid="cancel-plate-run" variant="destructive" disabled={busy || run.cancelRequested} onClick={onCancel}>{run.cancelRequested ? "Cancellation requested" : "Cancel remaining work"}</Button>
-        : <Button data-testid="retry-failed-plates" variant="outline" disabled={busy || failed.length === 0} onClick={() => onRetry(failed)}>Preview failed rows only ({failed.length})</Button>}
+        : <Button data-testid="retry-failed-plates" variant="outline" disabled={busy || failed.length === 0} onClick={() => onRetry(failed)}>Retry failed only ({failed.length})</Button>}
     </div>
     <p role="status" data-testid="plate-run-counts" className="text-sm">{run.completed} / {run.total} site records processed · {run.added} plates added · {run.alreadyPresent} plates already present · {run.failed} failed site records</p>
     <p className="text-xs text-muted-foreground">Cancellation does not roll back additions; an in-flight operation may finish. Plate completion is not a full resident sync. Reloading restores the latest saved results.</p>

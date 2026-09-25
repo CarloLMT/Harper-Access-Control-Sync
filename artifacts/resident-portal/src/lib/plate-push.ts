@@ -1,13 +1,8 @@
-// Staff API contract: .local/plate-push-contract.md. CSV fields are references, never write inputs.
+// Admin-only plate push. Cohort identities are private; rows are current database records.
 export interface PlateRow {
   rowKey: string;
   residentId: number;
   siteLabel: "East" | "West";
-  batch: string;
-  reason: string;
-  csvName: string;
-  csvPlates: string[];
-  hasBadPlate: boolean;
   currentName: string | null;
   currentPlates: string[];
   archived: boolean;
@@ -19,7 +14,7 @@ export interface PlateRow {
   blockedReasons: string[];
 }
 export interface PlateList {
-  manifest: { totalRows: number; distinctResidents: number; nowRows: number; laterRows: number; badPlateRows: number };
+  cohort: { requested: number; verified: number; unresolved: number; matched: number; missing: number; mismatched: number };
   rows: PlateRow[];
   checkedAt: string;
 }
@@ -56,11 +51,10 @@ export async function plateRequest<T>(path: string, body?: unknown, signal?: Abo
   return data as T;
 }
 
-export function filterPlateRows(rows: PlateRow[], site: string, batch: string, search: string) {
+export function filterPlateRows(rows: PlateRow[], site: string, search: string) {
   const query = search.trim().toLowerCase();
   return rows.filter(row => (site === "all" || row.siteLabel === site)
-    && (batch === "all" || row.batch === batch)
-    && (!query || [row.residentId, row.currentName, row.csvName, ...row.currentPlates, ...row.csvPlates].join(" ").toLowerCase().includes(query)));
+    && (!query || [row.residentId, row.currentName, ...row.currentPlates].join(" ").toLowerCase().includes(query)));
 }
 
 export function failedPlateRowKeys(run: PlateRun): string[] {
@@ -69,8 +63,8 @@ export function failedPlateRowKeys(run: PlateRun): string[] {
 }
 
 export function exportPlateRows(rows: PlateRow[]) {
-  const fields = ["rowKey", "residentId", "siteLabel", "batch", "reason", "csvName", "csvPlates", "hasBadPlate", "currentName", "currentPlates", "archived", "siteId", "siteSlug", "siteName", "mappedUserId", "eligible", "blockedReasons"] as const;
-  // Prevent spreadsheet formula execution while retaining every reference row.
+  const fields = ["residentId", "siteLabel", "currentName", "currentPlates", "eligible", "blockedReasons"] as const;
+  // Prevent spreadsheet formula execution in current-record exports.
   const cell = (value: unknown) => {
     const text = Array.isArray(value) ? value.join(" | ") : String(value ?? "");
     return `"${(/^[=+\-@\t\r]/.test(text) ? "'" + text : text).replaceAll('"', '""')}"`;
