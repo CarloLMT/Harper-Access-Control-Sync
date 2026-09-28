@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
+import { getGetRecentActivityQueryKey, useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock, Shield, Waves, Copy, Check, ClipboardList, ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+import { useAuth } from "@/contexts/auth-context";
 
 function CopyLinkButton({ path, label, icon: Icon, color }: {
   path: string; label: string; icon: React.ElementType; color: string;
@@ -39,8 +40,13 @@ function CopyLinkButton({ path, label, icon: Icon, color }: {
 }
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const showRecentActivity = user?.isAdmin === true;
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
-  const { data: activity, isLoading: activityLoading } = useGetRecentActivity({ limit: 5 });
+  const { data: activity, isLoading: activityLoading } = useGetRecentActivity(
+    { limit: 5 },
+    { query: { enabled: showRecentActivity, queryKey: getGetRecentActivityQueryKey({ limit: 5 }) } },
+  );
   const { data: health, isLoading: healthLoading } = useHealthCheck();
 
   const isHealthy = health?.status === "ok";
@@ -165,7 +171,7 @@ export default function Dashboard() {
         </Card>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-          <Card className="col-span-4">
+          <Card className={showRecentActivity ? "md:col-span-2 lg:col-span-4" : "md:col-span-2 lg:col-span-7"}>
             <CardHeader>
               <CardTitle>Role Distribution</CardTitle>
               <CardDescription>Non-archived profiles by role (not unique people)</CardDescription>
@@ -193,7 +199,7 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <Card className="col-span-3">
+          {showRecentActivity && <Card className="md:col-span-2 lg:col-span-3">
             <CardHeader>
               <CardTitle>Recent Activity</CardTitle>
               <CardDescription>Latest system events</CardDescription>
@@ -238,7 +244,7 @@ export default function Dashboard() {
                 </div>
               )}
             </CardContent>
-          </Card>
+          </Card>}
         </div>
       </div>
     </Layout>

@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { adminPaths, canAccessPath } from "./admin-access";
 import { readSession, watchSession } from "./auth-session";
+
+test("dashboard recent activity is queried and rendered only for server-issued admin capability", () => {
+  const dashboard = readFileSync("src/pages/dashboard.tsx", "utf8");
+  assert.match(dashboard, /const showRecentActivity = user\?\.isAdmin === true/);
+  assert.match(dashboard, /useGetRecentActivity\([\s\S]*?\{ query: \{ enabled: showRecentActivity, queryKey: getGetRecentActivityQueryKey\(\{ limit: 5 \}\) \} \}/);
+  assert.match(dashboard, /\{showRecentActivity && <Card[\s\S]*?Recent Activity/);
+  assert.match(dashboard, /showRecentActivity \? "md:col-span-2 lg:col-span-4" : "md:col-span-2 lg:col-span-7"/);
+});
 
 test("all restricted sidebar paths and direct child routes require server-issued admin capability", () => {
   assert.equal(adminPaths.length, 14);

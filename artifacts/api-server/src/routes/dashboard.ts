@@ -1,8 +1,9 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, isNull } from "drizzle-orm";
 import { db, residentsTable, vehiclesTable, credentialsTable, residentAccessPoliciesTable, activityLogsTable } from "@workspace/db";
 import { GetRecentActivityQueryParams } from "@workspace/api-zod";
 import { sql } from "drizzle-orm";
+import { isBuiltinAdmin } from "../lib/admin-access";
 
 const router: IRouter = Router();
 
@@ -64,12 +65,28 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
   });
 });
 
-router.get("/dashboard/activity", async (req, res): Promise<void> => {
-  const parsed = GetRecentActivityQueryParams.safeParse(req.query);
-  const limit = parsed.success ? (parsed.data.limit ?? 20) : 20;
+type ActivityLog = typeof activityLogsTable.$inferSelect;
 
-  const logs = await db.select().from(activityLogsTable).orderBy(desc(activityLogsTable.createdAt)).limit(limit);
-  res.json(logs);
-});
+export function createDashboardActivityHandler(
+  loadActivity: (limit: number) => Promise<ActivityLog[]> = (limit) =>
+    db.select().from(activityLogsTable).orderBy(desc(activityLogsTable.createdAt)).limit(limit),
+) {
+  return async (req: Request, res: Response): Promise<void> => {
+    if (!req.authUser) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+    if (!isBuiltinAdmin(req.authUser)) {
+      res.json([]);
+      return;
+    }
+
+    const parsed = GetRecentActivityQueryParams.safeParse(req.query);
+    const limit = parsed.success ? (parsed.data.limit ?? 20) : 20;
+    res.json(await loadActivity(limit));
+  };
+}
+
+router.get("/dashboard/activity", createDashboardActivityHandler());
 
 export default router;
