@@ -46,3 +46,13 @@ reachability alone does not establish that larger pages are safe.
 **How to apply:** Choose a conservative size before page one for slow controllers.
 If size must change, restart the inventory from page one rather than continuing
 with the old page number. Preserve duplicate and total-count validation.
+
+Do not block inventory scan completion on per-account credential enrichment.
+
+**Why:** Credential fields can be omitted from list records. Treating every omission
+as a reason for a detail request caused thousands of sequential requests after the
+account counter stopped advancing, making completed inventory scans appear stuck.
+
+**How to apply:** Complete preview from list inventory and label omitted export
+fields unavailable. Any future full-detail export needs a separate user-initiated,
+bounded job with its own progress, cancellation, and request budget.

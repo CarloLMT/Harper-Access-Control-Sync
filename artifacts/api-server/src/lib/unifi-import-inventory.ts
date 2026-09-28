@@ -13,6 +13,20 @@ export type ImportCredentialInventory = {
   inactiveLicensePlates: string[] | null;
 };
 
+export type ImportPreviewUser = {
+  unifiUserId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  groups: string[];
+  credentialCount: number;
+  licensePlateCount: number;
+  alreadyImported: boolean;
+  existingResidentId: number | null;
+  nfcTokens: string[];
+  credentialInventory: ImportCredentialInventory;
+};
+
 function tokens(cards: unknown): string[] | null {
   if (!Array.isArray(cards)) return null;
   if (cards.some(card => !card || typeof card !== "object" ||
@@ -59,8 +73,23 @@ export function projectImportCredentialInventory(user: UnifiUser): ImportCredent
   };
 }
 
-export function inventoryNeedsDetail(user: UnifiUser): boolean {
-  const inventory = projectImportCredentialInventory(user);
-  return inventory.nfcTokens === null || !inventory.pinAvailable || !inventory.touchPassAvailable ||
-    inventory.licensePlates === null;
+/** Project a completed list inventory without any per-user controller reads. */
+export function projectListedImportUsers(users: UnifiUser[]): ImportPreviewUser[] {
+  return users.map((listed) => {
+    const inventory = projectImportCredentialInventory(listed);
+    return {
+      unifiUserId: listed.id,
+      firstName: listed.first_name ?? "",
+      lastName: listed.last_name ?? "",
+      email: listed.user_email || listed.email || "",
+      nfcTokens: inventory.nfcTokens ?? [],
+      credentialInventory: inventory,
+      groups: (listed.groups ?? []).map((g) => g.name),
+      credentialCount: (inventory.nfcTokens?.length ?? 0) +
+        (inventory.pinToken ? 1 : 0) + (inventory.touchPassStatus === "ACTIVE" && inventory.touchPassId ? 1 : 0),
+      licensePlateCount: inventory.licensePlates?.length ?? 0,
+      alreadyImported: false,
+      existingResidentId: null,
+    };
+  });
 }

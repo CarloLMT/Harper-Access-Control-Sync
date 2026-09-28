@@ -37,23 +37,9 @@ import {
   type ImportAccountRecord,
   type ImportResidentRecord,
 } from "../lib/unifi-import-resolution";
-import { inventoryNeedsDetail, projectImportCredentialInventory, type ImportCredentialInventory } from "../lib/unifi-import-inventory";
+import { projectListedImportUsers, type ImportPreviewUser } from "../lib/unifi-import-inventory";
 
 const router: IRouter = Router();
-
-type ImportPreviewUser = {
-  unifiUserId: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  groups: string[];
-  credentialCount: number;
-  licensePlateCount: number;
-  alreadyImported: boolean;
-  existingResidentId: number | null;
-  nfcTokens: string[];
-  credentialInventory: ImportCredentialInventory;
-};
 
 type ImportPreviewSite = typeof unifiSitesTable.$inferSelect;
 const importPreviewJobs = new ImportPreviewJobCache<ImportPreviewSite, ImportPreviewUser>();
@@ -319,47 +305,10 @@ router.get("/import/preview", async (req, res): Promise<void> => {
       const users = await client.listUsersStrict((inventoryCount) => {
         onProgress(inventoryCount);
       });
-      const projected: ImportPreviewUser[] = [];
-      for (const listed of users) {
-        // List responses may omit credentials, especially plate inventory.
-        // Read only users with incomplete fields, sequentially via the site's
-        // throttled client; a failed read never proves an empty inventory.
-        let u = listed;
-        if (inventoryNeedsDetail(listed)) {
-          try {
-            u = await client.getUserStrict(listed.id);
-          } catch {
-            // Preserve fields present in the list and mark the rest unavailable.
-          }
-        }
-        const fromList = projectImportCredentialInventory(listed);
-        const fromDetail = projectImportCredentialInventory(u);
-        const inventory: ImportCredentialInventory = {
-          nfcTokens: fromDetail.nfcTokens ?? fromList.nfcTokens,
-          pinToken: fromDetail.pinAvailable ? fromDetail.pinToken : fromList.pinToken,
-          pinAvailable: fromDetail.pinAvailable || fromList.pinAvailable,
-          touchPassId: fromDetail.touchPassAvailable ? fromDetail.touchPassId : fromList.touchPassId,
-          touchPassStatus: fromDetail.touchPassAvailable ? fromDetail.touchPassStatus : fromList.touchPassStatus,
-          touchPassAvailable: fromDetail.touchPassAvailable || fromList.touchPassAvailable,
-          licensePlates: fromDetail.licensePlates ?? fromList.licensePlates,
-          inactiveLicensePlates: fromDetail.inactiveLicensePlates ?? fromList.inactiveLicensePlates,
-        };
-        projected.push({
-          unifiUserId: listed.id,
-          firstName: listed.first_name ?? "",
-          lastName: listed.last_name ?? "",
-          email: listed.user_email || listed.email || "",
-          nfcTokens: inventory.nfcTokens ?? [],
-          credentialInventory: inventory,
-          groups: (listed.groups ?? []).map((g) => g.name),
-          credentialCount: (inventory.nfcTokens?.length ?? 0) +
-            (inventory.pinToken ? 1 : 0) + (inventory.touchPassStatus === "ACTIVE" && inventory.touchPassId ? 1 : 0),
-          licensePlateCount: inventory.licensePlates?.length ?? 0,
-          alreadyImported: false,
-          existingResidentId: null,
-        });
-      }
-      return projected;
+      // Inventory pages alone define scan completion. Missing credential fields
+      // must not trigger thousands of serial user-detail requests after the last
+      // page (with no visible progress). Export marks omitted fields unavailable.
+      return projectListedImportUsers(users);
     },
   );
 
