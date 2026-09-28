@@ -53,6 +53,125 @@ test("new identity creates once; subsequent sync updates exact exclusively owned
   await allocateSyncIdentity(resident, h.adapter);
   assert.deepEqual(h.counts(), { created: 1, updated: 1 });
 });
+
+test("credential discovery links a renamed manual account and repeats exact updates without inventory", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["TX ABC-123"], pins: ["4826"], nfc: ["aabb"] };
+  h.setInventory([{ ...remote, first_name: "Changed", user_email: "", email: resident.email }]);
+  h.adapter.getUser = async () => ({
+    ...remote, first_name: "Changed", user_email: "", email: resident.email,
+    license_plates: ["ABC123"], pin_code: { token: "4826" }, nfc_cards: [{ token: "AABB" }],
+  } as UnifiUser);
+  await allocateSyncIdentity(resident, h.adapter);
+  h.adapter.listUsersStrict = async () => { throw new Error("must not scan a verified mapping"); };
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 0, updated: 2 });
+});
+
+test("opaque PINs and omitted plate details fail closed without creation or leaked values", async () => {
+  for (const pin of ["********", "$hash-secret", undefined]) {
+    const h = harness();
+    h.adapter.credentials = { plates: ["ABC123"], pins: ["4826"], nfc: [] };
+    h.setInventory([{ ...remote, pin_code: pin ? { token: pin } : undefined } as UnifiUser]);
+    await assert.rejects(allocateSyncIdentity(resident, h.adapter), (error: Error) =>
+      /NEW_ACCOUNT_REVIEW_REQUIRED/.test(error.message) && !error.message.includes("4826") &&
+      !error.message.includes("$hash-secret"));
+    assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+  }
+});
+
+test("plate A versus PIN B cannot create or choose either account", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["ABC123"], pins: ["4826"], nfc: [] };
+  h.setInventory([
+    { ...remote, license_plates: ["ABC123"], pin_code: null },
+    { id: "other", first_name: "Bob", last_name: "Jones", license_plates: [], pin_code: { token: "4826" } } as UnifiUser,
+  ]);
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /IDENTITY_REVIEW_REQUIRED/);
+  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+});
+
+test("credential alone requires corroboration; shared local PIN and archived claims reserve ownership", async () => {
+  for (const mode of ["alone", "shared", "claimed"]) {
+    const h = harness();
+    h.adapter.credentials = { plates: [], pins: ["4826"], nfc: [] };
+    h.setInventory([{ ...remote, ...(mode === "alone" ? {
+      first_name: "Other", last_name: "Person", phone: "", user_email: "",
+    } : {}), pin_code: { token: "4826" } } as UnifiUser]);
+    if (mode === "shared") h.adapter.localCredentials = new Map([[2, { plates: [], pins: ["4826"], nfc: [] }]]);
+    if (mode === "claimed") h.adapter.owners.set(remote.id, [2]);
+    await assert.rejects(allocateSyncIdentity(resident, h.adapter), /IDENTITY_REVIEW_REQUIRED/);
+    assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+  }
+});
+
+test("two independent credentials corroborate without contact; NFC matching ignores case", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: [], pins: ["4826"], nfc: ["aabb"] };
+  h.setInventory([{ id: "remote", first_name: "Changed", last_name: "Name",
+    pin_code: { token: "4826" }, nfc_cards: [{ token: "AABB" }] } as UnifiUser]);
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 0, updated: 1 });
+});
+
+test("failed detail read is sanitized and never creates", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["ABC123"], pins: [], nfc: [] };
+  h.setInventory([remote]);
+  h.adapter.getUser = async () => { throw new Error("private provider response"); };
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), (error: Error) =>
+    /NEW_ACCOUNT_REVIEW_REQUIRED/.test(error.message) && !error.message.includes("private"));
+  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+});
+
+test("secondary contact corroborates plate ownership and secondary household overlap blocks", async () => {
+  const person = { ...resident, email: null, phone: null, secEmail: resident.email };
+  const h = harness();
+  h.adapter.residents = [person];
+  h.adapter.credentials = { plates: ["ABC123"], pins: [], nfc: [] };
+  h.setInventory([{ ...remote, first_name: "Changed", license_plates: [
+    { credential: "ABC123", credential_type: "license", credential_status: "active" },
+  ] }]);
+  await allocateSyncIdentity(person, h.adapter);
+  assert.deepEqual(h.counts(), { created: 0, updated: 1 });
+  const shared = harness();
+  shared.adapter.residents.push({ ...resident, id: 2, firstName: "Other", email: null,
+    phone: null, secEmail: resident.email });
+  shared.setInventory([remote]);
+  await assert.rejects(allocateSyncIdentity(resident, shared.adapter), /shares this name or contact/);
+  assert.equal(shared.counts().created, 0);
+});
+
+test("late inventory credential candidates cannot be missed after a page-sized prefix", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["ABC123"], pins: [], nfc: [] };
+  h.setInventory([
+    ...Array.from({ length: 205 }, (_, i) => ({
+      id: `other-${i}`, first_name: `Other${i}`, last_name: "Person", license_plates: [],
+    })),
+    { ...remote, license_plates: ["ABC123"] },
+  ]);
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 0, updated: 1 });
+});
+
+test("PIN-only opaque inventory is not proof of absence even with a unique contact", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: [], pins: ["4826"], nfc: [] };
+  h.setInventory([{ ...remote, pin_code: { token: "sha256:opaque" } } as UnifiUser]);
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /masked\/hashed PINs/);
+  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+});
+
+test("complete credential inventory with no candidate preserves journaled creation", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["ABC123"], pins: ["4826"], nfc: ["aabb"] };
+  h.setInventory([{ id: "other", first_name: "Other", last_name: "Person",
+    license_plates: [], pin_code: null, nfc_cards: [] }]);
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 1, updated: 0 });
+  assert.equal(h.adapter.attempts[0]?.state, "confirmed");
+});
 test("incomplete inventory and malformed exact read cannot create", async () => {
   const h = harness();
   h.adapter.listUsersStrict = async () => { throw new Error("page 2 failed"); };

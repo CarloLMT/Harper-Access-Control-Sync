@@ -16,6 +16,7 @@ import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
 import { allocateSyncIdentity } from "./sync-allocation";
+import type { IdentityCredentials } from "./sync-credential-identity";
 import { withSyncSiteLock } from "./sync-site-lock";
 import { confirmsExpectedPinToken, confirmsExpectedNfcToken } from "./unifi-credential-guards";
 import { assertResidentNotMergeLocked } from "./duplicate-guards";
@@ -359,7 +360,27 @@ async function syncResidentToSite(
     for (const claim of claims) {
       owners.set(claim.unifiUserId, [...new Set([...(owners.get(claim.unifiUserId) ?? []), claim.residentId])]);
     }
+    const identityCredentials: IdentityCredentials = {
+      plates: vehicles.map((v) => v.licensePlate),
+      pins: creds.filter((c) => c.type === "pin" && c.pinValue).map((c) => c.pinValue!),
+      nfc: creds.filter((c) => c.type === "nfc" && c.nfcToken).map((c) => c.nfcToken!),
+    };
+    const localCredentials = new Map<number, IdentityCredentials>();
+    if (!existing?.unifiUserId) {
+      const add = (id: number) => {
+        if (!localCredentials.has(id)) localCredentials.set(id, { plates: [], pins: [], nfc: [] });
+        return localCredentials.get(id)!;
+      };
+      // Includes archived profiles: their claims are not free credentials.
+      for (const vehicle of await db.select().from(vehiclesTable)) add(vehicle.residentId).plates.push(vehicle.licensePlate);
+      for (const credential of await db.select().from(credentialsTable)) {
+        if (credential.type === "pin" && credential.pinValue) add(credential.residentId).pins.push(credential.pinValue);
+        if (credential.type === "nfc" && credential.nfcToken) add(credential.residentId).nfc.push(credential.nfcToken);
+      }
+    }
     const unifiUserId = await allocateSyncIdentity(resident, {
+      credentials: identityCredentials,
+      localCredentials,
       storedId: existing?.unifiUserId ?? null,
       owners,
       residents: localResidents,

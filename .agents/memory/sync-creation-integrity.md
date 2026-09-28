@@ -20,3 +20,9 @@ UniFi employee-number metadata is not a verified portal resident-ID namespace.
 **Why:** The controllers may use that field for unrelated HR data. Treating it as our ID risks false matches; rejecting every populated value blocks independently corroborated existing users.
 
 **How to apply:** Neither stamp nor interpret it without explicit capability/namespace verification. Base automatic matching on independent identity evidence.
+
+Credential evidence must be used before creating an unlinked resident account, but a single shared credential must not establish identity.
+
+**Why:** The user manually entered accounts in UniFi and explicitly requested plate, PIN, email and name matching to link those existing accounts instead of duplicating them. Shared household credentials can point to different people.
+
+**How to apply:** Require corroboration and stop on conflicting account candidates. Never interpret masked or hashed PINs as plaintext or treat unavailable credential inventories as proof of absence. Keep credential values out of diagnostic errors and logs.

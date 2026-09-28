@@ -1,6 +1,15 @@
 import type { UnifiUser } from "./unifi";
 import { normalizeResidentName, normalizeResidentPhone, type ResidentIdentityCandidate } from "./resident-identity";
 
+export type SyncIdentityCandidate = ResidentIdentityCandidate & {
+  secEmail?: string | null;
+  secPhone?: string | null;
+};
+export const identityEmails = (person: SyncIdentityCandidate) =>
+  [...new Set([identityEmail(person.email), identityEmail(person.secEmail)].filter(Boolean))];
+export const identityPhones = (person: SyncIdentityCandidate) =>
+  [...new Set([identityPhone(person.phone), identityPhone(person.secPhone)].filter(Boolean))];
+
 export function identityEmail(value: string | null | undefined): string {
   const email = (value ?? "").trim().toLowerCase();
   const blockedDomains = ["email.com", "example.com", "test.com", "example.org", "example.net", "placeholder.local"];
@@ -12,12 +21,11 @@ export function identityPhone(value: string | null | undefined): string {
   return phone.length >= 7 && phone.length <= 15 ? phone : "";
 }
 
-export function plausibleLocalIdentity(a: ResidentIdentityCandidate, b: ResidentIdentityCandidate): boolean {
+export function plausibleLocalIdentity(a: SyncIdentityCandidate, b: SyncIdentityCandidate): boolean {
   const name = normalizeResidentName(a.firstName, a.lastName);
-  const email = identityEmail(a.email);
-  const phone = identityPhone(a.phone);
   return Boolean((name && name === normalizeResidentName(b.firstName, b.lastName)) ||
-    (email && email === identityEmail(b.email)) || (phone && phone === identityPhone(b.phone)));
+    identityEmails(a).some((email) => identityEmails(b).includes(email)) ||
+    identityPhones(a).some((phone) => identityPhones(b).includes(phone)));
 }
 
 /**
@@ -26,7 +34,7 @@ export function plausibleLocalIdentity(a: ResidentIdentityCandidate, b: Resident
  * go to review, not create a second user or steal the first one's credentials.
  */
 export function resolveSyncIdentity(
-  resident: ResidentIdentityCandidate & { id: number },
+  resident: SyncIdentityCandidate & { id: number },
   storedId: string | null,
   users: UnifiUser[],
   owners: Map<string, number[]>,
@@ -40,13 +48,13 @@ export function resolveSyncIdentity(
   // A deleted formerly-linked account is never permission to recreate.
   if (storedId) return review();
   const name = normalizeResidentName(resident.firstName, resident.lastName);
-  const email = identityEmail(resident.email);
-  const phone = identityPhone(resident.phone);
+  const localEmails = identityEmails(resident);
+  const localPhones = identityPhones(resident);
   const emails = (u: UnifiUser) => [identityEmail(u.user_email), identityEmail(u.email)].filter(Boolean);
   const candidates = users.filter((u) =>
     (name && normalizeResidentName(u.first_name, u.last_name) === name) ||
-    (email && emails(u).includes(email)) ||
-    (phone && identityPhone(u.phone) === phone));
+    localEmails.some((email) => emails(u).includes(email)) ||
+    localPhones.includes(identityPhone(u.phone)));
   if (candidates.length === 0) return null;
   if (candidates.length !== 1) return review();
   const user = candidates[0]!;
@@ -55,12 +63,14 @@ export function resolveSyncIdentity(
   // firmware. Never interpret a numeric employee number as our database ID.
   const remoteEmails = emails(user);
   const remotePhone = identityPhone(user.phone);
+  const email = localEmails.find((value) => remoteEmails.includes(value));
+  const phone = localPhones.find((value) => value === remotePhone);
   // Employee numbers are unrelated HR metadata, not our Resident ID namespace.
   // They neither authorize a link nor veto independently corroborated identity.
   if (user.employee_number?.trim() && !(email && remoteEmails.includes(email) &&
     ((name && name === normalizeResidentName(user.first_name, user.last_name)) || (phone && phone === remotePhone)))) return review();
   if (!(email && remoteEmails.includes(email)) && !(phone && phone === remotePhone)) return review();
-  if (email && remoteEmails.length && !remoteEmails.includes(email)) return review();
-  if (phone && remotePhone && phone !== remotePhone) return review();
+  if (localEmails.length && remoteEmails.length && !email) return review();
+  if (localPhones.length && remotePhone && !phone) return review();
   return user.id;
 }

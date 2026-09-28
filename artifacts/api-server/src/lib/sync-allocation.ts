@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import type { UnifiUser } from "./unifi";
-import type { ResidentIdentityCandidate } from "./resident-identity";
 import { normalizeResidentName } from "./resident-identity";
-import { identityEmail, identityPhone, plausibleLocalIdentity, resolveSyncIdentity } from "./sync-identity";
+import { identityEmail, identityPhone, identityEmails, identityPhones, plausibleLocalIdentity, resolveSyncIdentity, type SyncIdentityCandidate } from "./sync-identity";
+import { discoverIdentityCredentials, resolveCredentialIdentity, sharedIdentityCredentials, type IdentityCredentials } from "./sync-credential-identity";
 
-type Resident = ResidentIdentityCandidate & { id: number; mergedInto?: number | null; archivedAt?: Date | null };
+type Resident = SyncIdentityCandidate & { id: number; mergedInto?: number | null; archivedAt?: Date | null };
 export interface CreationAttempt {
   residentId: number;
   fingerprint: string;
@@ -13,6 +13,8 @@ export interface CreationAttempt {
   unifiUserId: string | null;
 }
 export interface AllocationAdapter {
+  credentials?: IdentityCredentials;
+  localCredentials?: Map<number, IdentityCredentials>;
   storedId: string | null;
   owners: Map<string, number[]>;
   residents: Resident[];
@@ -31,6 +33,8 @@ export function creationIdentity(resident: Resident) {
     `name:${normalizeResidentName(resident.firstName, resident.lastName)}`,
     identityEmail(resident.email) && `email:${identityEmail(resident.email)}`,
     identityPhone(resident.phone) && `phone:${identityPhone(resident.phone)}`,
+    identityEmail(resident.secEmail) && `email:${identityEmail(resident.secEmail)}`,
+    identityPhone(resident.secPhone) && `phone:${identityPhone(resident.secPhone)}`,
   ].filter(Boolean).map(hash).sort();
   return { identityKeys, fingerprint: hash(identityKeys.join("|")) };
 }
@@ -89,12 +93,22 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
       return review("Another local profile shares this name or contact information");
     }
+    if (adapter.credentials) {
+      for (const [id, credentials] of adapter.localCredentials ?? []) {
+        if (id !== resident.id && sharedIdentityCredentials(adapter.credentials, credentials)) {
+          return review("Another local profile shares plate, PIN or NFC ownership");
+        }
+      }
+      inventory = await discoverIdentityCredentials(inventory, adapter.credentials, adapter.getUser);
+    }
   }
-  let resolvedId = resolveSyncIdentity(resident, storedId, inventory, adapter.owners);
+  let resolvedId = !storedId && adapter.credentials
+    ? resolveCredentialIdentity(resident, adapter.credentials, inventory, adapter.owners)
+    : resolveSyncIdentity(resident, storedId, inventory, adapter.owners);
   let finalAttempt = attempt;
   if (!resolvedId) {
     if (attempt) return review("An earlier creation outcome is unknown and no unique console match was found; no second account was created");
-    if (!identityEmail(resident.email) && !identityPhone(resident.phone)) {
+    if (!identityEmails(resident).length && !identityPhones(resident).length) {
       throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Add a verified unique email or phone and review the console before creating a new account.");
     }
     const pending: CreationAttempt = { ...identity, residentId: resident.id, state: "pending", unifiUserId: null };
