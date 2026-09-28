@@ -1,5 +1,44 @@
 import type { pool } from "@workspace/db";
 import { CONTACT_FIELDS, type Row } from "./duplicate-planner";
+import { normalizeVehiclePlate } from "./vehicle-plate-normalization";
+
+export async function assertDuplicateDistinctIdentity(tx: Pick<typeof pool, "query">, ids: number[]): Promise<number[]> {
+  const sources = await tx.query(`WITH RECURSIVE sources AS (
+    SELECT id FROM residents WHERE id=ANY($1::int[])
+    UNION SELECT r.id FROM residents r JOIN sources s ON r.merged_into=s.id WHERE r.archived_at IS NOT NULL
+  ) SELECT id FROM sources`, [ids]);
+  const evidenceIds = sources.rows.map(r => Number(r.id));
+  const distinct = await tx.query(`SELECT 1 FROM duplicate_distinct_pairs
+    WHERE resident_low=ANY($1::int[]) AND resident_high=ANY($1::int[])`, [evidenceIds]);
+  if (distinct.rows.length) throw new Error("Different-person disposition blocks merge.");
+  return evidenceIds;
+}
+
+/** Local ownership is authoritative even when another owner is not yet synced. */
+export async function assertDuplicateCredentialOwnership(tx: Pick<typeof pool, "query">, ids: number[]) {
+  const credentials = await tx.query("SELECT resident_id,type,pin_value,nfc_token FROM credentials");
+  const vehicles = await tx.query("SELECT resident_id,license_plate,nfc_card FROM vehicles");
+  if (duplicateCredentialCollision(ids, credentials.rows, vehicles.rows))
+    throw new Error("LOCAL_CREDENTIAL_COLLISION: a required credential belongs to a resident outside this reviewed group.");
+}
+export function duplicateCredentialCollision(ids: number[], credentials: Row[], vehicles: Row[]): boolean {
+  const owners = new Map<string, Set<number>>();
+  const add = (kind: string, value: unknown, resident: number) => {
+    if (typeof value !== "string" || !value.trim()) return;
+    const key = `${kind}:${kind === "plate" ? normalizeVehiclePlate(value).licensePlate : kind === "nfc" ? value.trim().toLowerCase() : value.trim()}`;
+    const set = owners.get(key) ?? new Set<number>();
+    set.add(resident); owners.set(key, set);
+  };
+  for (const c of credentials) {
+    if (c.type === "pin") add("pin", c.pin_value, c.resident_id);
+    if (c.type === "nfc") add("nfc", c.nfc_token, c.resident_id);
+  }
+  for (const v of vehicles) {
+    add("plate", v.license_plate, v.resident_id);
+    add("nfc", v.nfc_card, v.resident_id);
+  }
+  return [...owners.values()].some(set => [...set].some(id => ids.includes(id)) && [...set].some(id => !ids.includes(id)));
+}
 
 /** Only the reviewed merge's verified remote targets may change reservation
  * ownership. Keep source journal PKs/fingerprints as immutable provenance:
@@ -22,8 +61,8 @@ export async function transferDuplicateSyncReservations(
       WHERE r.archived_at IS NOT NULL
     ) SELECT id FROM merged_sources`, [ids]);
   const provenanceIds = new Set<number>(provenance.rows.map(row => row.id));
-  const claims = await tx.query("SELECT * FROM sync_account_claims WHERE resident_id=ANY($1::int[]) OR site_id=ANY($2::int[]) FOR UPDATE", [ids, siteIds]);
-  const attempts = await tx.query("SELECT * FROM sync_creation_attempts WHERE resident_id=ANY($1::int[]) OR site_id=ANY($2::int[]) FOR UPDATE", [ids, siteIds]);
+  const claims = await tx.query("SELECT * FROM sync_account_claims WHERE resident_id=ANY($1::int[]) OR site_id=ANY($2::int[]) FOR UPDATE", [[...provenanceIds], siteIds]);
+  const attempts = await tx.query("SELECT * FROM sync_creation_attempts WHERE resident_id=ANY($1::int[]) OR site_id=ANY($2::int[]) FOR UPDATE", [[...provenanceIds], siteIds]);
   for (const row of [...claims.rows, ...attempts.rows]) {
     const target = targetFor(row.site_id);
     if (provenanceIds.has(row.resident_id)) {
@@ -42,9 +81,11 @@ export async function transferDuplicateSyncReservations(
     if (!ids.includes(row.id) || !remoteIds.includes(row.unifi_user_id)) review();
   }
   for (const target of targets) {
-    await tx.query(`INSERT INTO sync_account_claims(site_id,unifi_user_id,resident_id)
-      VALUES($1,$2,$3) ON CONFLICT(site_id,unifi_user_id) DO UPDATE SET resident_id=EXCLUDED.resident_id`,
-    [target.site.id, target.remoteUserId, primary]);
+    const claimed = await tx.query(`INSERT INTO sync_account_claims(site_id,unifi_user_id,resident_id)
+      VALUES($1,$2,$3) ON CONFLICT(site_id,unifi_user_id) DO UPDATE SET resident_id=EXCLUDED.resident_id
+      WHERE sync_account_claims.resident_id=ANY($4::int[]) RETURNING resident_id`,
+    [target.site.id, target.remoteUserId, primary, [...provenanceIds]]);
+    if (!claimed.rows.length) review();
   }
   // Verified readback settles only known-ID attempts. Never move/delete their
   // original resident IDs or fingerprints; archive tombstones remain durable.
@@ -60,6 +101,16 @@ export async function transferDuplicateLocalRows(
 ) {
   const { id, actor, primary, ids, tables, targets, fieldFills } = input;
   const secondaries = ids.filter(v => v !== primary);
+  await assertDuplicateCredentialOwnership(tx, ids);
+  const evidenceIds = await assertDuplicateDistinctIdentity(tx, ids);
+  // Preserve negative identity evidence on the surviving profile, not just an
+  // archived secondary that future discovery excludes. Keep original evidence.
+  await tx.query(`INSERT INTO duplicate_distinct_pairs(resident_low,resident_high,actor_id,reason,batch_id)
+    SELECT LEAST($1,other_id),GREATEST($1,other_id),actor_id,reason,batch_id FROM (
+      SELECT CASE WHEN resident_low=ANY($2::int[]) THEN resident_high ELSE resident_low END AS other_id,
+        actor_id,reason,batch_id FROM duplicate_distinct_pairs
+      WHERE resident_low=ANY($2::int[]) OR resident_high=ANY($2::int[])
+    ) evidence WHERE other_id<>$1 ON CONFLICT DO NOTHING`, [primary, evidenceIds]);
   await transferDuplicateSyncReservations(tx, primary, ids, targets);
   for (const table of ["credentials", "vehicles", "resident_access_policies", "tickets", "tenant_registrations"])
     await tx.query(`UPDATE "${table}" SET resident_id=$1 WHERE resident_id=ANY($2::int[])`, [primary, secondaries]);

@@ -4,7 +4,8 @@ import { adminPaths, canAccessPath } from "./admin-access";
 import { readSession, watchSession } from "./auth-session";
 
 test("all restricted sidebar paths and direct child routes require server-issued admin capability", () => {
-  assert.equal(adminPaths.length, 15);
+  assert.equal(adminPaths.length, 14);
+  assert.equal(adminPaths.includes("/duplicates" as typeof adminPaths[number]), false);
   for (const path of adminPaths) {
     assert.equal(canAccessPath({ isAdmin: false }, path), false);
     assert.equal(canAccessPath(null, path), false);
@@ -80,4 +81,38 @@ test("session refresh never derives admin from display name, role or username", 
   assert.equal(user?.isAdmin, false);
   assert.equal(canAccessPath(user, "/users"), false);
   assert.equal(await readSession(async () => new Response(null, { status: 401 })), null);
+});
+
+test("periodic 401 clears an existing admin session and removes management capability", async () => {
+  const windowTarget = new EventTarget();
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  let authorized = true;
+  let requests = 0;
+  const fetcher: typeof fetch = async () => {
+    requests++;
+    return authorized
+      ? new Response(JSON.stringify({ userId: 1, role: "staff", isAdmin: true }))
+      : new Response(null, { status: 401 });
+  };
+  let user = await readSession(fetcher);
+  let pending = Promise.resolve();
+  let tick = () => {};
+  const stop = watchSession(() => {
+    pending = readSession(fetcher).then(next => { user = next; });
+  }, windowTarget, documentTarget, () => user !== null, callback => {
+    tick = callback;
+    return () => {};
+  });
+  await pending;
+  assert.equal(canAccessPath(user, "/users"), true);
+  authorized = false;
+  tick();
+  await pending;
+  assert.equal(user, null);
+  assert.equal(canAccessPath(user, "/users"), false);
+  const signedOutRequests = requests;
+  tick();
+  await pending;
+  assert.equal(requests, signedOutRequests, "signed-out sessions are not kept alive by polling");
+  stop();
 });

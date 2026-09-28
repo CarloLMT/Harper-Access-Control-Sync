@@ -78,6 +78,19 @@ test("strict user inventory fetches complete multi-page import inventory in 100-
   assert.equal(users[204].id, "u-204");
 });
 
+test("strict inventory retains earlier totals when later pages omit them", async () => {
+  await assert.rejects(fetchStrictUserInventory(async (page) => page === 1
+    ? { total: 205, data: Array.from({ length: 100 }, (_, i) => ({ id: `u-${i}` })) }
+    : { data: [] }), /Truncated/);
+});
+
+test("strict inventory refuses a changing total rather than declaring premature completeness", async () => {
+  await assert.rejects(fetchStrictUserInventory(async (page) => ({
+    total: page === 1 ? 300 : 200,
+    data: Array.from({ length: 100 }, (_, i) => ({ id: `u-${page}-${i}` })),
+  })), /total changed/);
+});
+
 test("strict import inventory retries the same timed-out page twice with production backoff", async () => {
   const requests: number[] = [];
   const delays: number[] = [];

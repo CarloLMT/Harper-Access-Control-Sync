@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { db, residentsTable, vehiclesTable, unifiSitesTable, residentUnifiAccountsTable,
+import { db, pool, residentsTable, vehiclesTable, unifiSitesTable, residentUnifiAccountsTable,
   duplicateResidentLocksTable, activityLogsTable } from "@workspace/db";
 import { plateResidentCohort } from "./plate-priority-manifest";
 import { normalizeVehiclePlate } from "./vehicle-plate-normalization";
@@ -11,6 +11,7 @@ import { createSiteClient, type UnifiSiteClient } from "./unifi";
 import { readUserPlateInventory } from "./unifi-license-plates";
 import { nameKey, reconcilePlateMembership, selectedPlateKeys, summarizePlateRun, plateBlockers, platePreviewSelection, plateSchemaUnavailable, type PlateRow, type PlateRun } from "./plate-push-safety";
 import { logger } from "./logger";
+import { consumePlateApproval, matchesPlateApproval, type PlateApproval } from "./plate-push-approval";
 
 const targets = plateResidentCohort.flatMap(r => (["East", "West"] as const).map(siteLabel => ({
   ...r, siteLabel, rowKey: `${siteLabel.toLowerCase()}:${r.residentId}`,
@@ -85,23 +86,32 @@ async function loadPlateRowsWithGuards() {
   })) }) };
 }
 
-const previews = new Map<string, { actor: number; keys: string[]; snapshot: string; expires: number }>();
 export async function previewPlatePush(input: unknown, actor: number) {
   const keys = selectedPlateKeys(input, knownKeys);
   const loaded = await loadPlateRows();
   const rows = keys.map(k => loaded.rows.find(r => r.rowKey === k));
   if (rows.some(r => !r)) throw new Error("Select residents present in this database with verified cohort identity");
   const presentRows = rows as PlateRow[];
-  for (const [key, p] of previews) if (p.expires < Date.now()) previews.delete(key);
-  if (previews.size >= 100) throw new Error("Too many pending previews; wait for an existing preview to expire");
   const previewToken = randomUUID();
   const expires = Date.now() + 10 * 60_000;
   const selection = platePreviewSelection(presentRows);
-  previews.set(previewToken, { actor, keys: selection.executableKeys, snapshot: loaded.snapshot, expires });
+  // Existing protected document store: approvals survive autoscaling/restarts.
+  const tx = await pool.connect();
+  try {
+    await tx.query("BEGIN");
+    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`plate-previews:${actor}`]);
+    await tx.query(`DELETE FROM duplicate_documents WHERE kind='plate_preview'
+      AND (payload->>'expires')::bigint <= (extract(epoch FROM clock_timestamp())*1000)`);
+    const count = await tx.query("SELECT count(*)::int AS n FROM duplicate_documents WHERE kind='plate_preview' AND actor_id=$1", [actor]);
+    if (count.rows[0].n >= 100) throw new Error("Too many pending previews; wait for an existing preview to expire");
+    await tx.query(`INSERT INTO duplicate_documents(id,kind,actor_id,payload) VALUES($1,'plate_preview',$2,$3)`,
+      [previewToken, actor, JSON.stringify({ version: 1, keys: selection.executableKeys, snapshot: loaded.snapshot, expires })]);
+    await tx.query("COMMIT");
+  } catch (error) { await tx.query("ROLLBACK"); throw error; }
+  finally { tx.release(); }
   return { previewToken, expiresAt: new Date(expires).toISOString(), ...selection };
 }
 
-let active: PlateRun | null = null;
 async function saveRun(run: PlateRun, actor: string, auditId?: number): Promise<number> {
   const values = { entityType: "vehicle" as const, entityId: 0, entityName: auditName,
     action: "updated" as const, status: "info" as const, performedBy: actor, message: JSON.stringify(run) };
@@ -148,7 +158,8 @@ export async function pushPlateRow(
     await beforeWrite();
     const identity = await client.getUserStrict(uid);
     if (identity.id !== uid || nameKey(`${identity.first_name} ${identity.last_name}`) !== nameKey(row.currentName)
-      || (identity.employee_number && identity.employee_number !== String(row.residentId)))
+      || (identity.employee_number && identity.employee_number !== String(row.residentId))
+      || (identity.status && !["ACTIVE", "active"].includes(identity.status)))
       throw new Error("Remote identity changed before plate assignment");
     try {
       await client.assignLicensePlates(uid, [plate]);
@@ -166,9 +177,11 @@ export async function pushPlateRow(
 
 export async function startPlatePush(input: unknown, token: unknown, actorId: number, actor: string) {
   const keys = selectedPlateKeys(input, knownKeys);
-  const approval = typeof token === "string" ? previews.get(token) : undefined;
-  if (!approval || approval.actor !== actorId || approval.expires < Date.now()
-    || JSON.stringify(approval.keys) !== JSON.stringify(keys)) throw new Error("Preview is missing, expired, or does not match this selection");
+  const documents = typeof token === "string"
+    ? await pool.query("SELECT payload FROM duplicate_documents WHERE id=$1 AND kind='plate_preview' AND actor_id=$2", [token, actorId])
+    : { rows: [] };
+  const approval = documents.rows[0]?.payload as PlateApproval | undefined;
+  if (!approval || !matchesPlateApproval(approval, keys)) throw new Error("Preview is missing, expired, or does not match this selection");
   const releaseBulk = await acquireBulkOperationLock();
   let releaseBarrier: Awaited<ReturnType<typeof acquireDuplicateWriteBarrier>> | undefined;
   let launched = false;
@@ -188,9 +201,19 @@ export async function startPlatePush(input: unknown, token: unknown, actorId: nu
       finishedAt: null, total: rows.length, completed: 0, added: 0, alreadyPresent: 0, failed: 0, cancelRequested: false,
       results: rows.map(r => ({ rowKey: r.rowKey, residentId: r.residentId, siteLabel: r.siteLabel,
         status: "pending", added: 0, alreadyPresent: 0, error: null })) };
-    const auditId = await saveRun(run, actor);
-    active = run;
-    previews.delete(token as string);
+    // Consume approval and record intent atomically. Neither another worker nor
+    // a replay after a crash may reuse an already accepted authorization.
+    const tx = await pool.connect();
+    let auditId: number;
+    try {
+      await tx.query("BEGIN");
+      await consumePlateApproval(tx, token as string, actorId, approval);
+      const saved = await tx.query(`INSERT INTO activity_logs(entity_type,entity_id,entity_name,action,status,performed_by,message)
+        VALUES('vehicle',0,$1,'updated','info',$2,$3) RETURNING id`, [auditName, actor, JSON.stringify(run)]);
+      auditId = saved.rows[0].id;
+      await tx.query("COMMIT");
+    } catch (error) { await tx.query("ROLLBACK"); throw error; }
+    finally { tx.release(); }
     const barrier = releaseBarrier;
     launched = true;
     void (async () => {
@@ -245,28 +268,37 @@ export async function startPlatePush(input: unknown, token: unknown, actorId: nu
 }
 
 export async function plateProgress() {
-  const logs = await db.select({ message: activityLogsTable.message }).from(activityLogsTable)
+  const logs = await db.select({ id: activityLogsTable.id, performedBy: activityLogsTable.performedBy, message: activityLogsTable.message }).from(activityLogsTable)
     .where(and(eq(activityLogsTable.entityName, auditName), eq(activityLogsTable.entityId, 0)))
     .orderBy(desc(activityLogsTable.id)).limit(20);
   const history = logs.map(log => JSON.parse(log.message!) as PlateRun);
-  let anotherWorkerMayBeRunning = false;
-  if (history.some(run => run.status === "running" && run.id !== active?.id)) {
-    try { const release = await acquireBulkOperationLock(); await release(); }
-    catch { anotherWorkerMayBeRunning = true; }
+  let release: Awaited<ReturnType<typeof acquireBulkOperationLock>> | undefined;
+  if (history.some(run => run.status === "running")) {
+    try { release = await acquireBulkOperationLock(); }
+    catch { /* Busy or unavailable is never proof of an interrupted worker. */ }
   }
-  for (const run of history) {
-    if (run.id === active?.id) Object.assign(run, active);
-    // A durable running intent is not proof of a failed write or permission to replay.
-    else if (run.status === "running" && !anotherWorkerMayBeRunning) {
+  try {
+    for (const [index, run] of history.entries()) {
+      await refreshCancellation(run);
+      if (run.status !== "running" || !release) continue;
+      // Re-read while holding the fence: the worker may have completed between
+      // our first read and lock acquisition. Never overwrite a terminal record.
+      const [latest] = await db.select({ message: activityLogsTable.message }).from(activityLogsTable)
+        .where(eq(activityLogsTable.id, logs[index].id));
+      Object.assign(run, JSON.parse(latest.message!) as PlateRun);
+      if (run.status !== "running") continue;
+      await refreshCancellation(run);
       run.status = "interrupted";
+      run.finishedAt = new Date().toISOString();
       for (const result of run.results.filter(r => r.status === "running" || r.status === "pending")) {
         result.status = "failed";
         result.error = "Worker interrupted; outcome unknown. A fresh preview and readback are required before any retry";
       }
       summarizePlateRun(run);
+      await saveRun(run, logs[index].performedBy ?? "system", logs[index].id);
     }
-  }
-  return { run: active?.status === "running" ? active : history[0] ?? null, history };
+  } finally { if (release) await release(); }
+  return { run: history[0] ?? null, history };
 }
 async function refreshCancellation(run: PlateRun): Promise<void> {
   const [cancel] = await db.select({ id: activityLogsTable.id }).from(activityLogsTable)
@@ -279,6 +311,5 @@ export async function cancelPlatePush(actor: string) {
   await db.insert(activityLogsTable).values({ entityType: "vehicle", entityId: 0, entityName: cancelAuditName,
     action: "updated", status: "info", performedBy: actor, message: run.id });
   run.cancelRequested = true;
-  if (active?.id === run.id) active.cancelRequested = true;
   return { run };
 }

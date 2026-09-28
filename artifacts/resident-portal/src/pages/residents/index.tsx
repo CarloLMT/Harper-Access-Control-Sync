@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { isImportedFromUniFi, loadResidentList, residentListScope, siteStatusLabel, type ResidentView } from "@/lib/resident-list-request";
 import { residentExportBody, residentsForSiteView } from "@/lib/resident-export-selection";
+import { retainVisibleSelection } from "@/lib/review-safety";
 import { Link } from "wouter";
 import {
   useListResidents,
@@ -199,21 +200,25 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, pageSize, selectedSiteSlug]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters, showArchived, selfRegisteredOnly, pageSize, selectedSiteSlug]);
 
   // Clear selection when any filter changes (avoids stale selections from a different result set)
   useEffect(() => {
     setCheckedIds(new Set());
-  }, [role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters.size, showArchived, selfRegisteredOnly, selectedSiteSlug]);
+    setShowExportConfirm(false);
+    setShowBulkDeleteConfirm(false);
+    setShowBulkAssignPolicies(false);
+    setShowBulkRemovePolicies(false);
+    setShowBulkAssignGroups(false);
+    setShowSyncPicker(false);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters, showArchived, selfRegisteredOnly, selectedSiteSlug]);
 
   // Prune selected IDs that no longer appear in the current result set
   useEffect(() => {
-    if (!residents || residents.length === 0) return;
+    if (!residents) return;
     setCheckedIds((prev) => {
       if (prev.size === 0) return prev;
-      const validIds = new Set(residents.map((r) => r.id));
-      const next = new Set([...prev].filter((id) => validIds.has(id)));
-      return next.size === prev.size ? prev : next;
+      return retainVisibleSelection(prev, residents.map((r) => r.id));
     });
   }, [residents]);
 
@@ -447,7 +452,7 @@ export default function Residents() {
   };
 
   const handleExport = async () => {
-    if (!residents?.length || isLoading || isExporting) return;
+    if (!residents?.length || isLoading || residentsError || isExporting) return;
     setIsExporting(true);
     try {
       const response = await fetch(`${BASE}/api/residents/export`, {
@@ -666,7 +671,7 @@ export default function Residents() {
               variant="outline"
               size="sm"
               onClick={() => setShowExportConfirm(true)}
-              disabled={isLoading || !residents?.length || isExporting}
+              disabled={isLoading || residentsError || !residents?.length || isExporting}
               title={`Export every filtered resident from ${exportScope}, across all pages`}
               data-testid="button-export-filtered-residents"
             >
@@ -1080,8 +1085,6 @@ export default function Residents() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <span data-testid="text-filtered-profile-count">
               Showing {pageStart}–{pageEnd} of {totalResidents} profiles (not verified unique people)
-              {" · "}
-              <Link href="/duplicates" className="text-primary underline-offset-2 hover:underline" data-testid="link-review-duplicates">Review duplicates</Link>
             </span>
             {selectedSite && (
               <span data-testid="text-site-status-source">
@@ -1490,7 +1493,7 @@ export default function Residents() {
                 event.preventDefault();
                 void handleExport();
               }}
-              disabled={isExporting || isLoading || !residents?.length}
+              disabled={isExporting || isLoading || residentsError || !residents?.length}
               data-testid="button-confirm-resident-export"
             >
               <Download className="mr-2 h-4 w-4" />

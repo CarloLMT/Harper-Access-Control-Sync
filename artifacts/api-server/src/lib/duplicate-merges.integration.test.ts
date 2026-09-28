@@ -3,7 +3,8 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { DatabaseClient, pool } from "@workspace/db";
-import { transferDuplicateLocalRows, transferDuplicateSyncReservations } from "./duplicate-local-transfer";
+import { assertDuplicateDistinctIdentity, transferDuplicateLocalRows, transferDuplicateSyncReservations } from "./duplicate-local-transfer";
+import { consumePlateApproval } from "./plate-push-approval";
 
 // Independently confirmed through the DEVELOPMENT database tool. Never run on
 // a production or unrecognized cluster; no API, scheduler or controller imports.
@@ -48,6 +49,28 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
     for (const name of ["duplicate_documents", "duplicate_distinct_pairs", "duplicate_resident_locks"])
       assert.equal((await db.query("SELECT to_regclass($1) AS name", [`public.${name}`])).rows[0].name, name);
 
+    const approval = { version: 1 as const, keys: ["east:1"], snapshot: "synthetic", expires: Date.now() + 60_000 };
+    await db.query("INSERT INTO duplicate_documents(id,kind,actor_id,payload) VALUES('plate-test','plate_preview',7,$1)", [JSON.stringify(approval)]);
+    await assert.rejects(consumePlateApproval(db, "plate-test", 8, approval), /Preview/);
+    await assert.rejects(consumePlateApproval(db, "plate-test", 7, { ...approval, snapshot: "changed" }), /Preview/);
+    await db.query("BEGIN");
+    await consumePlateApproval(db, "plate-test", 7, approval);
+    await db.query("ROLLBACK"); // lost/failed initial intent must not consume approval
+    const otherWorker = new DatabaseClient({ connectionString: target.toString() });
+    await otherWorker.connect();
+    try {
+      const raced = await Promise.allSettled([
+        consumePlateApproval(db, "plate-test", 7, approval),
+        consumePlateApproval(otherWorker, "plate-test", 7, approval),
+      ]);
+      assert.equal(raced.filter(r => r.status === "fulfilled").length, 1, "exactly one worker consumes approval");
+    } finally { await otherWorker.end(); }
+    await assert.rejects(consumePlateApproval(db, "plate-test", 7, approval), /Preview/);
+    const expired = { ...approval, expires: Date.now() - 1 };
+    await db.query("INSERT INTO duplicate_documents(id,kind,actor_id,payload) VALUES('plate-test','plate_preview',7,$1)", [JSON.stringify(expired)]);
+    await assert.rejects(consumePlateApproval(db, "plate-test", 7, expired), /Preview/);
+    await db.query("DELETE FROM duplicate_documents WHERE id='plate-test'");
+
     await db.query(`INSERT INTO residents(id,first_name,last_name,email,phone) VALUES
       (1,'Synthetic','Resident','retained@example.invalid',NULL),
       (2,'Synthetic','Resident','alternative@example.invalid','5550100');
@@ -88,6 +111,21 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
       return output;
     };
     const initial = await snapshot();
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("INSERT INTO residents(id,first_name,last_name) VALUES(3,'Different','Person')");
+    await db.query("INSERT INTO duplicate_distinct_pairs(resident_low,resident_high,actor_id,reason,batch_id) VALUES(2,3,7,'Reviewed distinct identities','synthetic')");
+    await transferDuplicateLocalRows(db, input);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM duplicate_distinct_pairs WHERE resident_low=1 AND resident_high=3")).rows[0].n, 1);
+    await db.query("ROLLBACK");
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("INSERT INTO duplicate_distinct_pairs(resident_low,resident_high,actor_id,reason,batch_id) VALUES(1,2,7,'Different people','synthetic')");
+    await assert.rejects(transferDuplicateLocalRows(db, input), /Different-person/);
+    await db.query("ROLLBACK");
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("INSERT INTO residents(id,first_name,last_name) VALUES(3,'Different','Owner')");
+    await db.query("INSERT INTO vehicles(resident_id,license_plate) VALUES(3,'TEST1')");
+    await assert.rejects(transferDuplicateLocalRows(db, input), /LOCAL_CREDENTIAL_COLLISION/);
+    await db.query("ROLLBACK");
     // Unrelated owners (including archive tombstones) cannot be overridden by
     // a reviewed merge whose authorized resident set excludes them.
     await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
@@ -148,6 +186,14 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
     assert.deepEqual((await db.query("SELECT resident_id FROM sync_account_claims WHERE site_id IN (1,2) ORDER BY site_id")).rows,
       [{ resident_id: 3 }, { resident_id: 3 }]);
     assert.equal((await db.query("SELECT resident_id FROM sync_creation_attempts WHERE fingerprint='original-secondary'")).rows[0].resident_id, 2);
+    await db.query("ROLLBACK");
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("INSERT INTO residents(id,first_name,last_name) VALUES(3,'Synthetic','Survivor')");
+    await db.query("INSERT INTO duplicate_distinct_pairs(resident_low,resident_high,actor_id,reason,batch_id) VALUES(2,3,7,'Earlier source differs','synthetic')");
+    await assert.rejects(assertDuplicateDistinctIdentity(db, [1, 3]), /Different-person/);
+    await db.query("DELETE FROM duplicate_distinct_pairs WHERE resident_low=2 AND resident_high=3");
+    await db.query("INSERT INTO sync_creation_attempts(site_id,resident_id,fingerprint,identity_keys,state) VALUES(88,2,'ancestral-unknown',ARRAY['unknown'],'unknown')");
+    await assert.rejects(transferDuplicateSyncReservations(db, 3, [1, 3], input.targets), /IDENTITY_REVIEW_REQUIRED/);
     await db.query("ROLLBACK");
     await assert.rejects(db.query("DELETE FROM residents WHERE id=1"), /foreign key/);
     assert.deepEqual(await sourceDigest(), original, "original development data must remain unchanged");

@@ -62,8 +62,29 @@ test("navigation and direct route guard share restrictions including child URLs"
   assert.doesNotMatch(app, /sessionStorage\.getItem\("backupRestoreJobId"\)/);
   assert.match(layout, /\.filter\(item => canAccessPath\(user, item.href\)\)/);
   assert.equal((layout.match(/navItems\.map/g) ?? []).length, 2);
+  assert.doesNotMatch(layout, /href: "\/duplicates"/, "shared desktop/mobile navigation excludes duplicates");
+  assert.doesNotMatch(app, /path="\/duplicates"|DuplicatesPage/, "old URL reaches NotFound, not the removed page");
+  const residents = readFileSync("../resident-portal/src/pages/residents/index.tsx", "utf8");
+  assert.doesNotMatch(residents, /href="\/duplicates"/);
   assert.ok(routes.indexOf("router.use(adminManagementGuard)") < routes.indexOf("router.use(authRouter)"));
   const me = authRoutes.slice(authRoutes.indexOf('router.get("/auth/me"'), authRoutes.indexOf("// ─── User management"));
   assert.match(me, /isAdmin: isBuiltinAdmin\(u\)/, "legacy tokens get a freshly derived capability");
   assert.match(me, /Cache-Control", "no-store"/);
+});
+
+test("background authentication cannot overwrite a newer session cookie or cache principal-scoped responses", () => {
+  const middleware = readFileSync("src/middleware/auth.ts", "utf8");
+  assert.doesNotMatch(middleware, /res\.cookie\(/, "only explicit login/setup may write the session cookie");
+  assert.match(middleware, /Cache-Control", "no-store"/);
+});
+
+test("setup rechecks under a table lock and the only administrator cannot be removed", () => {
+  const authRoutes = readFileSync("src/routes/auth.ts", "utf8");
+  const setup = authRoutes.slice(authRoutes.indexOf('router.post("/auth/setup"'), authRoutes.indexOf('// POST /auth/login'));
+  assert.match(setup, /db\.transaction/);
+  assert.match(setup, /LOCK TABLE .* IN EXCLUSIVE MODE/);
+  assert.match(setup, /currentCount > 0/);
+  assert.ok(setup.indexOf("currentCount > 0") < setup.indexOf("tx.insert(usersTable)"));
+  assert.match(authRoutes, /The built-in administrator cannot be deactivated/);
+  assert.match(authRoutes, /The built-in administrator cannot be deleted/);
 });

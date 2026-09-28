@@ -8,8 +8,12 @@ export interface IdentityCredentials {
   nfc: string[];
 }
 // Mirrors the database plate normalization without importing a database client.
-export const identityPlate = (value: string) =>
-  value.trim().toUpperCase().replace(/^TX(?:\s*-\s*|\s+)/, "").replace(/[\s-]+/g, "");
+export const identityPlate = (value: string) => {
+  const upper = value.trim().toUpperCase();
+  const prefix = upper.match(/^TX(?:\s*-\s*|\s+)(.+)$/);
+  const plate = (prefix?.[1]?.trim() || upper).replace(/[\s-]+/g, "");
+  return /^[A-Z0-9]+$/.test(plate) ? plate : "";
+};
 const plainPin = (value: unknown): value is string => typeof value === "string" && /^\d{4,8}$/.test(value);
 const cardKey = (value: string) => value.toLocaleLowerCase("en-US");
 
@@ -17,9 +21,9 @@ function credentialInventory(user: UnifiUser) {
   const plates: string[] = [];
   let plateComplete = Array.isArray(user.license_plates);
   if (Array.isArray(user.license_plates)) for (const entry of user.license_plates) {
-    if (typeof entry === "string" && entry.trim()) plates.push(identityPlate(entry));
+    if (typeof entry === "string" && identityPlate(entry)) plates.push(identityPlate(entry));
     else if (entry && typeof entry === "object" && typeof entry.credential === "string" &&
-      entry.credential_type === "license" && ["active", "deactivate"].includes(entry.credential_status)) {
+      identityPlate(entry.credential) && entry.credential_type === "license" && ["active", "deactivate"].includes(entry.credential_status)) {
       // Inactive credentials still reserve ownership; never create around them.
       plates.push(identityPlate(entry.credential));
     } else plateComplete = false;
@@ -68,7 +72,7 @@ export async function discoverIdentityCredentials(
 }
 
 export function sharedIdentityCredentials(a: IdentityCredentials, b: IdentityCredentials): boolean {
-  return a.plates.some((v) => b.plates.map(identityPlate).includes(identityPlate(v))) ||
+  return a.plates.some((v) => Boolean(identityPlate(v)) && b.plates.map(identityPlate).includes(identityPlate(v))) ||
     a.pins.some((v) => b.pins.includes(v)) ||
     a.nfc.some((v) => b.nfc.map(cardKey).includes(cardKey(v)));
 }
@@ -87,7 +91,7 @@ export function resolveCredentialIdentity(
     incomplete ||= Boolean((expected.plates.length && !inv.plateComplete) ||
       (expected.pins.length && !inv.pinComplete) || (expected.nfc.length && !inv.nfcComplete));
     const signals: string[] = [];
-    if (expected.plates.some((v) => inv.plates.includes(identityPlate(v)))) signals.push("plate");
+    if (expected.plates.some((v) => Boolean(identityPlate(v)) && inv.plates.includes(identityPlate(v)))) signals.push("plate");
     if (expected.pins.some((v) => plainPin(v) && inv.pins.includes(v))) signals.push("PIN");
     if (expected.nfc.some((v) => inv.nfc.includes(cardKey(v)))) signals.push("NFC");
     const credentials = signals.length;
@@ -107,6 +111,11 @@ export function resolveCredentialIdentity(
   if (incomplete) throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Console plate, PIN or NFC inventory is incomplete or opaque; masked/hashed PINs cannot verify identity. Review ownership before linking or creating.");
   if (!candidate) return null;
   if (candidate.credentials) {
+    const remoteEmails = [identityEmail(candidate.user.email), identityEmail(candidate.user.user_email)].filter(Boolean);
+    const remotePhone = identityPhone(candidate.user.phone);
+    // A credential plus name must not override contradictory contact evidence.
+    if (emails.length && remoteEmails.length && !emails.some((email) => remoteEmails.includes(email))) return review();
+    if (phones.length && remotePhone && !phones.includes(remotePhone)) return review();
     if (candidate.signals.length < 2) return review();
     return candidate.user.id;
   }

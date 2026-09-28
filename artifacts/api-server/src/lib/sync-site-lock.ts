@@ -16,7 +16,14 @@ export async function withSyncSiteLock<T>(
   session.on("end", () => { lost = true; });
   const assertHeld = async () => {
     if (lost || !locked) throw new Error("IDENTITY_REVIEW_REQUIRED: Site allocation lock connection was lost; sync stopped.");
-    await session.query("SELECT 1");
+    try {
+      await session.query("SELECT 1");
+    } catch (error) {
+      // A failed health check (including a client-side timeout) is not proof
+      // that the lock still belongs to this session. Never resume this job.
+      lost = true;
+      throw error;
+    }
     if (lost) throw new Error("IDENTITY_REVIEW_REQUIRED: Site allocation lock connection was lost; sync stopped.");
   };
   try {

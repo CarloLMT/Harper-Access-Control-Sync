@@ -19,11 +19,11 @@ import {
   ClipboardCheck,
   PhoneCall,
   Menu,
-  UserRoundSearch,
   Car,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
+import { useToast } from "@/hooks/use-toast";
 import { canAccessPath } from "@/lib/admin-access";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetHeader, SheetDescription } from "@/components/ui/sheet";
@@ -33,6 +33,7 @@ interface LayoutProps {
 }
 
 export function Layout({ children }: LayoutProps) {
+  const { toast } = useToast();
   const [location, navigate] = useLocation();
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -47,7 +48,6 @@ export function Layout({ children }: LayoutProps) {
     { href: "/plate-push", label: "Plate Push", icon: Car },
     { href: "/intercom-sync", label: "Intercom Sync", icon: PhoneCall },
     { href: "/reports", label: "Reports", icon: BarChart3 },
-    { href: "/duplicates", label: "Duplicates", icon: UserRoundSearch },
     { href: "/audit", label: "Audit Log", icon: ClipboardList },
     { href: "/tickets", label: "Tickets", icon: Ticket },
     { href: "/pool-registrations", label: "Amenities Registrations", icon: Waves },
@@ -59,8 +59,12 @@ export function Layout({ children }: LayoutProps) {
   ].filter(item => canAccessPath(user, item.href));
 
   async function handleLogout() {
-    await logout();
-    navigate("/login");
+    try {
+      await logout();
+      navigate("/login");
+    } catch (error) {
+      toast({ title: "Logout could not be confirmed", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" });
+    }
   }
 
   return (

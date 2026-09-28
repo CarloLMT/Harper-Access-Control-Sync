@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allocateSyncIdentity, type AllocationAdapter, type CreationAttempt } from "./sync-allocation";
+import { allocateSyncIdentity, creationIdentity, hasUnresolvedImportReservation, type AllocationAdapter, type CreationAttempt } from "./sync-allocation";
 import { createSiteClient, type UnifiUser } from "./unifi";
 import { withSyncSiteLock } from "./sync-site-lock";
 
 const resident = { id: 1, firstName: "Alice", lastName: "Smith", email: "alice@resident.test", phone: "5551234567", address: null };
 const remote = { id: "remote", first_name: "Alice", last_name: "Smith", user_email: resident.email, phone: resident.phone };
+test("imports cannot allocate around an unresolved creation journal without a claim", () => {
+  const attempt: CreationAttempt = { ...creationIdentity(resident), residentId: resident.id,
+    state: "pending", unifiUserId: remote.id };
+  const renamed = { ...resident, firstName: "Changed", lastName: "Identity", email: "", phone: "" };
+  assert.equal(hasUnresolvedImportReservation(renamed, remote.id, null, [attempt]), true);
+  assert.equal(hasUnresolvedImportReservation(resident, remote.id, resident.id, [attempt]), false);
+  assert.equal(hasUnresolvedImportReservation(resident, "different-account", resident.id, [attempt]), true);
+  assert.equal(hasUnresolvedImportReservation(resident, remote.id, 2, [attempt]), true);
+  assert.equal(hasUnresolvedImportReservation(resident, remote.id, null,
+    [{ ...attempt, state: "unknown", unifiUserId: null }]), true);
+  assert.equal(hasUnresolvedImportReservation(renamed, "unrelated", null, [attempt]), false);
+});
 function harness() {
   let created = 0;
   let updated = 0;
@@ -212,6 +224,41 @@ test("remote success plus atomic finalization failure recovers pending journal I
   assert.equal(h.adapter.storedId, remote.id);
   assert.equal(h.adapter.attempts[0]?.state, "confirmed");
 });
+test("failed acknowledgement of returned-ID journal write never erases recovery ID", async () => {
+  const h = harness();
+  const save = h.adapter.saveAttempt;
+  let fail = true;
+  h.adapter.saveAttempt = async (attempt) => {
+    await save(attempt);
+    if (attempt.unifiUserId && fail) {
+      fail = false;
+      throw new Error("commit acknowledgement lost");
+    }
+  };
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /creation outcome is uncertain/);
+  assert.equal(h.adapter.attempts[0]?.unifiUserId, remote.id);
+  h.adapter.listUsersStrict = async () => { throw new Error("recovery must use exact ID"); };
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 1, updated: 1 });
+});
+
+test("credential and name cannot override contradictory remote contacts", async () => {
+  for (const conflict of [{ user_email: "other@resident.test" }, { phone: "5559999999" }]) {
+    const h = harness();
+    h.adapter.credentials = { plates: ["ABC123"], pins: [], nfc: [] };
+    h.setInventory([{ ...remote, ...conflict, license_plates: ["ABC123"] }]);
+    await assert.rejects(allocateSyncIdentity(resident, h.adapter), /IDENTITY_REVIEW_REQUIRED/);
+    assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+  }
+});
+
+test("empty normalized plate credentials are incomplete, not identity evidence", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: ["---"], pins: [], nfc: [] };
+  h.setInventory([{ ...remote, license_plates: ["---"] }]);
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /NEW_ACCOUNT_REVIEW_REQUIRED/);
+  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+});
 test("older confirmed creation journal with missing mapping still recovers", async () => {
   const h = harness();
   h.failPersist(true);
@@ -353,4 +400,22 @@ test("lost session fences further work and finally releases even on error", asyn
     await assertHeld();
   }, locks.factory), /lock connection was lost/);
   assert.ok(locks.sessions[0]!.released);
+});
+
+test("failed lock health check permanently fences the operation even without an error event", async () => {
+  let reads = 0;
+  const factory = () => ({
+    on: () => {},
+    connect: async () => {},
+    query: async (sql: string) => {
+      if (sql === "SELECT 1" && reads++ === 0) throw new Error("query timeout");
+      return { rows: [] };
+    },
+    end: async () => {},
+  }) as never;
+  await withSyncSiteLock(1, async (assertHeld) => {
+    await assert.rejects(assertHeld(), /query timeout/);
+    await assert.rejects(assertHeld(), /lock connection was lost/);
+  }, factory);
+  assert.equal(reads, 1);
 });

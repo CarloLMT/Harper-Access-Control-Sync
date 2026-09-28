@@ -1,6 +1,6 @@
 export const adminPaths = [
   "/access-policies", "/sync", "/east-gate-catch-up", "/plate-push",
-  "/intercom-sync", "/reports", "/duplicates", "/audit", "/tickets",
+  "/intercom-sync", "/reports", "/audit", "/tickets",
   "/pool-registrations", "/tenants", "/import", "/bridge-setup", "/backups", "/users",
 ] as const;
 

@@ -667,10 +667,21 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
   }
 
   const passwordHash = await hashPassword(password);
-  const [user] = await db
-    .insert(usersTable)
-    .values({ username, passwordHash, role: "staff", displayName })
-    .returning();
+  const user = await db.transaction(async (tx) => {
+    // The first check is only a fast rejection. Serialize the authoritative
+    // empty-table check with the insert so concurrent setup requests cannot
+    // create multiple initial accounts.
+    await tx.execute(sql`LOCK TABLE ${usersTable} IN EXCLUSIVE MODE`);
+    const [{ count: currentCount }] = await tx.select({ count: sql<number>`COUNT(*)::int` }).from(usersTable);
+    if (currentCount > 0) return null;
+    const [created] = await tx.insert(usersTable)
+      .values({ username, passwordHash, role: "staff", displayName }).returning();
+    return created;
+  });
+  if (!user) {
+    res.status(409).json({ error: "Setup already completed" });
+    return;
+  }
 
   const token = createToken(user);
   res.cookie(COOKIE_NAME, token, cookieOpts(TOKEN_EXPIRY_MS));
@@ -822,6 +833,10 @@ router.patch("/auth/users/:id", requireStaff, async (req, res): Promise<void> =>
   }
 
   const { password, displayName, isActive } = parsed.data;
+  if (isActive === false && id === req.authUser?.userId && isBuiltinAdmin(req.authUser)) {
+    res.status(409).json({ error: "The built-in administrator cannot be deactivated" });
+    return;
+  }
   if (password === undefined && displayName === undefined && isActive === undefined) {
     res.status(400).json({ error: "At least one field required" });
     return;
@@ -873,6 +888,10 @@ router.delete("/auth/users/:id", requireStaff, async (req, res): Promise<void> =
   const id = Number(req.params["id"]);
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid user ID" });
+    return;
+  }
+  if (id === req.authUser?.userId && isBuiltinAdmin(req.authUser)) {
+    res.status(409).json({ error: "The built-in administrator cannot be deleted" });
     return;
   }
 

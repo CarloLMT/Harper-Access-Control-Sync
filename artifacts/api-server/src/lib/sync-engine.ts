@@ -16,6 +16,7 @@ import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
 import { allocateSyncIdentity } from "./sync-allocation";
+import { syncIdentityContacts } from "./sync-identity";
 import type { IdentityCredentials } from "./sync-credential-identity";
 import { withSyncSiteLock } from "./sync-site-lock";
 import { confirmsExpectedPinToken, confirmsExpectedNfcToken } from "./unifi-credential-guards";
@@ -189,7 +190,7 @@ async function retryPolicyHttpOperation<T>(
     : new Error(`${operationName} failed after ${POLICY_SYNC_ATTEMPTS} attempts`);
 }
 
-async function syncAndVerifyAccessPolicies(
+export async function syncAndVerifyAccessPolicies(
   client: ReturnType<typeof createSiteClient>,
   unifiUserId: string,
   site: SiteRow,
@@ -210,6 +211,12 @@ async function syncAndVerifyAccessPolicies(
   for (const policy of sitePolicies) {
     const name = policy.name.trim().toLowerCase();
     sitePolicyByName.set(name, sitePolicyByName.has(name) ? null : policy);
+  }
+  const unmatchedNames = policyRows
+    .filter((row) => !sitePolicyByName.get(row.policy.name.trim().toLowerCase()))
+    .map((row) => row.policy.name);
+  if (unmatchedNames.length) {
+    throw new Error(`Access policies missing or ambiguous on ${site.name}: ${unmatchedNames.join(", ")}`);
   }
   const matchingPolicies = [
     ...new Map(
@@ -432,8 +439,7 @@ async function syncResidentToSite(
         unifiUserId: id,
         firstName: resident.firstName,
         lastName: resident.lastName,
-        email: resident.email ?? "",
-        phone: resident.phone ?? "",
+        ...syncIdentityContacts(resident),
         role: resident.role,
       }),
     });
@@ -720,16 +726,6 @@ export async function syncResidentFull(
     return { success: false, residentId, unifiUserId: null, message: msg, syncedAt, siteResults: [] };
   }
 
-  const [vehicles, creds, policyRows] = await Promise.all([
-    db.select({ licensePlate: vehiclesTable.licensePlate, rfidTag: vehiclesTable.rfidTag }).from(vehiclesTable).where(eq(vehiclesTable.residentId, residentId)),
-    db.select().from(credentialsTable).where(eq(credentialsTable.residentId, residentId)),
-    db
-      .select({ policy: accessPoliciesTable })
-      .from(residentAccessPoliciesTable)
-      .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
-      .where(eq(residentAccessPoliciesTable.residentId, residentId)),
-  ]);
-
   // ── Sequential site sync — one site at a time to avoid flooding the UniFi
   // console with parallel API calls across multiple bridges simultaneously.
   const siteResults: SiteSyncOutcome[] = [];
@@ -759,6 +755,20 @@ export async function syncResidentFull(
         // not from another queued full-sync invocation's stale snapshot.
         const [current] = await db.select().from(residentsTable).where(eq(residentsTable.id, resident.id));
         if (!current || current.archivedAt) throw new Error("Resident is missing or archived — sync stopped.");
+        if (current.residentType === "tenant" && (!current.leaseExpiresAt || current.leaseExpiresAt <= new Date())) {
+          throw new Error("Tenant lease is unapproved or expired — sync stopped.");
+        }
+        // Credentials and policies can change while this job waits for the
+        // site lock. Do not provision the earlier, possibly revoked snapshot.
+        const [vehicles, creds, policyRows] = await Promise.all([
+          db.select({ licensePlate: vehiclesTable.licensePlate, rfidTag: vehiclesTable.rfidTag }).from(vehiclesTable).where(eq(vehiclesTable.residentId, residentId)),
+          db.select().from(credentialsTable).where(eq(credentialsTable.residentId, residentId)),
+          db.select({ policy: accessPoliciesTable }).from(residentAccessPoliciesTable)
+            .innerJoin(accessPoliciesTable, eq(residentAccessPoliciesTable.policyId, accessPoliciesTable.id))
+            .where(eq(residentAccessPoliciesTable.residentId, residentId)),
+        ]);
+        const conflict = await findResidentPlateSyncConflict(residentId);
+        if (conflict) throw conflict;
         return syncResidentToSite(current, site, vehicles, creds, policyRows, log, assertHeld);
       });
     } catch (err) {

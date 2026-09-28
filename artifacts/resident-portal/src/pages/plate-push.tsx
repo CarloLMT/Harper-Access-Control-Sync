@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Car, Download, RefreshCw, ShieldCheck } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PlatePushTable } from "@/components/plate-push-table";
 import { PlatePushRun } from "@/components/plate-push-run";
 import { useAuth } from "@/contexts/auth-context";
+import { isFutureExpiry } from "@/lib/review-safety";
 import { exportPlateRows, filterPlateRows, paginatePlateRows, allFilteredPlateKeys, plateRequest, type PlateList, type PlatePreview, type PlateRun } from "@/lib/plate-push";
 
 export default function PlatePush() {
@@ -25,6 +26,7 @@ export default function PlatePush() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<PlatePreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const run = progress.data?.run;
@@ -53,16 +55,21 @@ export default function PlatePush() {
     });
   }
   async function makePreview(keys: string[]) {
-    if (!keys.length || disabled) return;
+    if (!keys.length || disabled || actionLock.current) return;
+    actionLock.current = true;
     setError(""); setBusy(true); setPreview(null);
     try {
       const result = await plateRequest<PlatePreview>("/preview", { rowKeys: keys });
       setPreview(result);
     } catch (e) { setError(e instanceof Error ? e.message : "Preview failed."); }
-    finally { setBusy(false); }
+    finally { actionLock.current = false; setBusy(false); }
   }
   async function start() {
-    if (!preview || !preview.eligibleCount || disabled) return;
+    if (!preview || !preview.eligibleCount || disabled || actionLock.current) return;
+    if (!isFutureExpiry(preview.expiresAt)) {
+      setPreview(null); setError("Preview expired. Review the selection again before starting."); return;
+    }
+    actionLock.current = true;
     setBusy(true); setError("");
     try {
       const response = await plateRequest<{ run: PlateRun }>("/start", { rowKeys: preview.executableKeys, previewToken: preview.previewToken });
@@ -73,13 +80,15 @@ export default function PlatePush() {
       setError(`${e instanceof Error ? e.message : "Start failed."} Refresh progress before preparing another run.`);
       setPreview(null); setUncertain(true);
       void progress.refetch();
-    } finally { setBusy(false); }
+    } finally { actionLock.current = false; setBusy(false); }
   }
   async function cancel() {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setBusy(true); setError("");
     try { await plateRequest("/cancel", {}); await progress.refetch(); }
     catch (e) { setError(e instanceof Error ? e.message : "Cancellation failed. Check progress before retrying."); }
-    finally { setBusy(false); }
+    finally { actionLock.current = false; setBusy(false); }
   }
   async function refresh() {
     const result = await progress.refetch();

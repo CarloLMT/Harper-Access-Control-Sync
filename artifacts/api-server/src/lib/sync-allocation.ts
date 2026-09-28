@@ -39,6 +39,25 @@ export function creationIdentity(resident: Resident) {
   return { identityKeys, fingerprint: hash(identityKeys.join("|")) };
 }
 
+/** Import must respect durable, not-yet-finalized POST reservations too. A
+ * claim does not exist yet if creation succeeded but finalization failed.
+ */
+export function hasUnresolvedImportReservation(
+  incoming: Resident,
+  unifiUserId: string,
+  resolvedResidentId: number | null,
+  attempts: CreationAttempt[],
+): boolean {
+  const { identityKeys } = creationIdentity(incoming);
+  return attempts.some((attempt) => {
+    if (attempt.state === "confirmed") return false;
+    if (attempt.residentId === resolvedResidentId) {
+      return Boolean(attempt.unifiUserId && attempt.unifiUserId !== unifiUserId);
+    }
+    return attempt.unifiUserId === unifiUserId || attempt.identityKeys.some((key) => identityKeys.includes(key));
+  });
+}
+
 /** Caller holds a cross-process SITE allocation lock throughout, including persist.
  * A durable pending intent is committed BEFORE POST, not in a rollbackable transaction.
  */
@@ -122,7 +141,9 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
       await adapter.saveAttempt(finalAttempt);
     } catch {
       // Never delete a pending intent, even when recording 'unknown' fails.
-      await adapter.saveAttempt({ ...pending, state: "unknown" }).catch(() => undefined);
+      // A failed acknowledgement of saveAttempt may still have committed. Do
+      // not overwrite a returned remote ID with null on the recovery write.
+      await adapter.saveAttempt({ ...(finalAttempt ?? pending), state: "unknown" }).catch(() => undefined);
       throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
     }
   } else {

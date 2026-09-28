@@ -10,6 +10,13 @@ export const identityEmails = (person: SyncIdentityCandidate) =>
 export const identityPhones = (person: SyncIdentityCandidate) =>
   [...new Set([identityPhone(person.phone), identityPhone(person.secPhone)].filter(Boolean))];
 
+/** Write the same usable contacts that authorized allocation, including when
+ * only a secondary contact is present. Never write a placeholder primary over it.
+ */
+export function syncIdentityContacts(person: SyncIdentityCandidate) {
+  return { email: identityEmails(person)[0] ?? "", phone: identityPhones(person)[0] ?? "" };
+}
+
 export function identityEmail(value: string | null | undefined): string {
   const email = (value ?? "").trim().toLowerCase();
   const blockedDomains = ["email.com", "example.com", "test.com", "example.org", "example.net", "placeholder.local"];

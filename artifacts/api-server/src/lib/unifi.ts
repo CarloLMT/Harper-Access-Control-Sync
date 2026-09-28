@@ -88,6 +88,7 @@ export async function fetchStrictUserInventory(
   }
   const all: UnifiUser[] = [];
   const seenUserIds = new Set<string>();
+  let expectedTotal: number | null = null;
   for (let page = 1; page <= STRICT_USER_LIST_MAX_PAGES; page++) {
     const raw = await fetchStrictInventoryPage(fetchPage, page, delay, pageSize,
       options.retryDelaysMs ?? STRICT_USER_LIST_RETRY_DELAYS_MS);
@@ -110,10 +111,16 @@ export async function fetchStrictUserInventory(
     }
     await onPage?.(all.length, page);
     const total = inventoryTotal(raw);
-    if (total !== null && (all.length > total || (users.length < pageSize && all.length < total))) {
-      throw new Error(`Truncated UniFi user inventory page ${page}; controller reports ${total} total users`);
+    if (total !== null) {
+      if (expectedTotal !== null && total !== expectedTotal) {
+        throw new Error("UniFi user inventory total changed during pagination; inventory is incomplete");
+      }
+      expectedTotal = total;
     }
-    if ((total !== null && all.length === total) || users.length < pageSize) return all;
+    if (expectedTotal !== null && (all.length > expectedTotal || (users.length < pageSize && all.length < expectedTotal))) {
+      throw new Error(`Truncated UniFi user inventory page ${page}; controller reports ${expectedTotal} total users`);
+    }
+    if ((expectedTotal !== null && all.length === expectedTotal) || users.length < pageSize) return all;
     if (options.interPageDelayMs) await delay(options.interPageDelayMs);
   }
   throw new Error(`UniFi user inventory exceeded ${STRICT_USER_LIST_MAX_PAGES} pages`);

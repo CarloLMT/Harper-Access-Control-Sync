@@ -12,6 +12,7 @@ import {
   accessPoliciesTable,
   residentAccessPoliciesTable,
   syncAccountClaimsTable,
+  syncCreationAttemptsTable,
 } from "@workspace/db";
 import { createSiteClient, type UnifiUser, type UnifiSiteClient } from "../lib/unifi";
 import {
@@ -29,6 +30,7 @@ import {
 } from "../lib/import-residents-job";
 import { runBackgroundOperation } from "../lib/dev-maintenance";
 import { logger } from "../lib/logger";
+import { hasUnresolvedImportReservation } from "../lib/sync-allocation";
 import {
   fillMissingResidentFields,
   UnifiImportResolutionIndex,
@@ -465,6 +467,7 @@ async function runImportResidents(
       const currentResidents = await tx.select().from(residentsTable) as ImportResidentRecord[];
       const currentAccounts = await tx.select().from(residentUnifiAccountsTable) as ImportAccountRecord[];
       const allocationClaims = await tx.select().from(syncAccountClaimsTable);
+      const creationAttempts = await tx.select().from(syncCreationAttemptsTable);
        const currentCredentials = await tx.select({
          residentId: credentialsTable.residentId, type: credentialsTable.type, nfcToken: credentialsTable.nfcToken,
        }).from(credentialsTable).where(eq(credentialsTable.type, "nfc"));
@@ -485,7 +488,12 @@ async function runImportResidents(
            nfcTokens: cached?.nfcTokens };
          const resolution = identityIndex.resolve(identity);
          const claim = allocationClaims.find((c) => c.siteId === entry.siteId && c.unifiUserId === entry.unifiUserId);
-         if (claim && claim.residentId !== resolution.residentId) {
+         if ((claim && claim.residentId !== resolution.residentId) || hasUnresolvedImportReservation(
+           { ...identity, id: resolution.residentId ?? 0 },
+           entry.unifiUserId,
+           resolution.residentId,
+           creationAttempts.filter((attempt) => attempt.siteId === entry.siteId),
+         )) {
            needsReview++;
            skipped++;
            errors.push(`${entry.firstName} ${entry.lastName}: IDENTITY_REVIEW_REQUIRED: console account is reserved for another profile; review its sync creation record.`);

@@ -8,7 +8,7 @@ import { resolveVerificationIdentity } from "./console-verification";
 import { readUserPlateInventory } from "./unifi-license-plates";
 import { createVerifiedMergeBackup } from "./duplicate-backup";
 import { applyMergeRemoteTarget } from "./duplicate-remote-stage";
-import { transferDuplicateLocalRows } from "./duplicate-local-transfer";
+import { assertDuplicateCredentialOwnership, assertDuplicateDistinctIdentity, transferDuplicateLocalRows } from "./duplicate-local-transfer";
 import { acquireDuplicateWriteBarrier, type DuplicateBarrierRelease } from "./duplicate-write-barrier";
 import { runBackgroundOperation } from "./dev-maintenance";
 import { CONTACT_FIELDS, distinctCredentialCount, executionBlocker, fingerprint, parseCandidateCsv, planLocal, recommendPrimary, sameIdentity,
@@ -338,11 +338,19 @@ export async function previewBatch(batchId: string, body: Row, actor: number, re
     if (resolution && (!resolution.reason?.trim() || (resolution.retainPrimaryFields ?? []).some(f => !CONTACT_FIELDS.includes(f))))
       throw new DuplicateError("Manual resolution requires a reason and valid contact fields.", 400);
     const planned = planLocal(group, tables, output, primaryId, resolution);
+    try { await assertDuplicateCredentialOwnership(pool, group.rows.map(r => r.id)); }
+    catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("LOCAL_CREDENTIAL_COLLISION:")) throw error;
+      planned.blockers.push(error.message);
+    }
     if (!sites.length) planned.blockers.push("No active gates configured; access cannot be verified.");
     // Controlled sync membership is permanent history. Never transfer or clear
     // it to make a merge possible; the global write barrier excludes active jobs.
-    const distinct = await pool.query(`SELECT 1 FROM duplicate_distinct_pairs WHERE resident_low=ANY($1::int[]) AND resident_high=ANY($1::int[])`, [group.rows.map(r => r.id)]);
-    if (distinct.rows.length) planned.blockers.push("NOT_DUPLICATE: a persistent different-person decision exists.");
+    try { await assertDuplicateDistinctIdentity(pool, group.rows.map(r => r.id)); }
+    catch (error) {
+      if (!(error instanceof Error) || error.message !== "Different-person disposition blocks merge.") throw error;
+      planned.blockers.push("NOT_DUPLICATE: a persistent different-person decision exists.");
+    }
     // Group membership API is unsupported: preserve existing assignments, never claim new ones.
     if (tables.resident_groups!.length) planned.blockers.push("GROUP_TRANSFER_UNSUPPORTED: group membership write/readback contract is not supported by this firmware.");
     planned.eligibleHigh = planned.eligibleHigh && !planned.blockers.length && requestedPrimary === undefined;
@@ -457,13 +465,13 @@ async function assertUnchanged(report: Row, group: Row, plan: Row, tx: Queryable
   if (!currentGroup || currentGroup.disposition !== "review" || fingerprint(currentGroup.rows.map((r: Row) => r.id)) !== fingerprint(group.rows.map((r: Row) => r.id)))
     throw new DuplicateError("Group membership or disposition changed; generate a new report.");
   const tables = await snapshot(group.rows.map((r: Row) => r.id), tx);
+  await assertDuplicateCredentialOwnership(tx, group.rows.map((r: Row) => r.id));
   if (fingerprint(tables) !== fingerprint(plan.tables)) throw new DuplicateError("Resident or related records changed after preview; generate a new report.");
   if (tables.residents!.some(r => r.archived_at || r.merged_into ||
     r.resident_type === "tenant" && !r.lease_expires_at ||
     r.lease_expires_at && new Date(r.lease_expires_at).getTime() <= Date.now()))
     throw new DuplicateError("A source profile is no longer eligible for access; merging cannot extend or approve its entitlement.");
-  if ((await tx.query("SELECT 1 FROM duplicate_distinct_pairs WHERE resident_low=ANY($1::int[]) AND resident_high=ANY($1::int[])",
-    [group.rows.map((r: Row) => r.id)])).rows.length) throw new DuplicateError("Different-person disposition blocks merge.");
+  await assertDuplicateDistinctIdentity(tx, group.rows.map((r: Row) => r.id));
   for (const target of plan.privateSites) {
     const externalOwner = await tx.query(`SELECT 1 FROM resident_unifi_accounts
       WHERE site_id=$1 AND unifi_user_id=$2 AND NOT(resident_id=ANY($3::int[]))`,

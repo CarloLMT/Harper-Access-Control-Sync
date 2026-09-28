@@ -8,6 +8,26 @@ import type { UnifiSiteClient, UnifiUser } from "./unifi";
 import { BackupSequenceManifest } from "./duplicate-backup-manifest";
 import { discoverDuplicates, readDiscoveryInventory } from "./duplicate-discovery";
 import { ScanDuplicateDatabaseBody, ScanDuplicateDatabaseResponse } from "@workspace/api-zod";
+import { duplicateCredentialCollision } from "./duplicate-local-transfer";
+
+test("merge blocks local credential collisions outside the reviewed group including unsynced owners", () => {
+  assert.equal(duplicateCredentialCollision([1, 2], [
+    { resident_id: 1, type: "pin", pin_value: "0123" },
+    { resident_id: 3, type: "pin", pin_value: "0123" },
+  ], []), true);
+  assert.equal(duplicateCredentialCollision([1, 2], [
+    { resident_id: 1, type: "nfc", nfc_token: "ABC" },
+  ], [{ resident_id: 3, nfc_card: "abc" }]), true);
+  assert.equal(duplicateCredentialCollision([1, 2], [], [
+    { resident_id: 1, license_plate: "TX ABC-123" },
+    { resident_id: 3, license_plate: "ABC123" },
+  ]), true);
+  assert.equal(duplicateCredentialCollision([1, 2], [
+    { resident_id: 1, type: "pin", pin_value: "0123" },
+    { resident_id: 2, type: "pin", pin_value: "0123" },
+    { resident_id: 3, type: "pin", pin_value: "123" },
+  ], []), false);
+});
 
 test("database scan API contract validates server counts and strict initial-scan flag", () => {
   assert.equal(ScanDuplicateDatabaseBody.parse({ onlyIfMissing: true }).onlyIfMissing, true);
@@ -72,16 +92,6 @@ test("different apartment units and invalid short phones do not corroborate iden
   assert.equal(sameIdentity(resident(1, { email: null, phone: "+1 (555) 123-4567" }),
     resident(2, { email: null, phone: "5551234567" })), true);
 });
-test("duplicates UI starts with database scan, clears review state, and labels CSV history", () => {
-  const page = readFileSync(resolve(process.cwd(), "../resident-portal/src/pages/duplicates.tsx"), "utf8");
-  assert.ok(page.includes("scan.mutate(true)"));
-  assert.ok(page.includes("scan.mutate(false)"));
-  assert.ok(page.includes('data-testid="button-scan-database"'));
-  assert.ok(page.includes("Historical CSV reference"));
-  assert.ok(!page.includes("BatchImport") && !page.includes("localStorage.getItem"));
-  assert.match(page, /const rescan = \(\) => \{[\s\S]*?setReportId\(null\); setToken\(null\)/);
-});
-
 const resident = (id: number, overrides: Row = {}) => ({
   id, first_name: "Test", last_name: "Resident", email: "synthetic@example.test",
   phone: null, address: null, created_at: "2020-01-01T00:00:00Z", role: "resident",

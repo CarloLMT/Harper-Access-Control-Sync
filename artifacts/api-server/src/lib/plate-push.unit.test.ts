@@ -4,6 +4,17 @@ import { readFileSync } from "node:fs";
 import { manifestSummary, pushPlateRow, type PlateClient } from "./plate-push";
 import { reconcilePlateMembership, selectedPlateKeys, validPlate, summarizePlateRun, plateBlockers, platePreviewSelection, plateSchemaUnavailable, type PlateRow, type PlateResult, type PlateRun } from "./plate-push-safety";
 import { plateResidentCohort } from "./plate-priority-manifest";
+import { matchesPlateApproval } from "./plate-push-approval";
+
+test("durable approval authorizes exactly its executable subset, version and expiry", () => {
+  const approval = { version: 1 as const, keys: ["east:1", "west:1"], snapshot: "db-version", expires: 100 };
+  assert.equal(matchesPlateApproval(approval, ["east:1", "west:1"], 99), true);
+  assert.equal(matchesPlateApproval(approval, ["east:1"], 99), false);
+  assert.equal(matchesPlateApproval(approval, ["east:1", "west:1", "west:2"], 99), false);
+  assert.equal(matchesPlateApproval(approval, approval.keys, 100), false);
+  assert.equal(matchesPlateApproval({ ...approval, expires: NaN }, approval.keys, 99), false);
+  assert.equal(matchesPlateApproval({ ...approval, version: 2 } as never, approval.keys, 99), false);
+});
 
 const row: PlateRow = { rowKey: "east:1", residentId: 1, siteLabel: "East", currentName: "Test Person",
   currentPlates: ["ABC123", "XYZ789"], archived: false, siteId: 1, siteSlug: "east-gate-nvr",
@@ -138,6 +149,13 @@ test("a changing remote identity between inventory and write is blocked", async 
 test("cooperative cancellation stops before next write", async () => {
   const f = fake();
   await assert.rejects(pushPlateRow(row, f.client, result(), async () => { throw Error("Cancelled"); }), /Cancelled/);
+  assert.ok(!f.calls.some(c => c.startsWith("plate:")));
+});
+test("a remote account deactivated after inventory cannot receive plates", async () => {
+  const f = fake();
+  let reads = 0;
+  f.client.getUserStrict = async () => ({ ...f.user(), status: ++reads === 1 ? "ACTIVE" : "INACTIVE" });
+  await assert.rejects(pushPlateRow(row, f.client, result(), async () => {}), /identity changed/);
   assert.ok(!f.calls.some(c => c.startsWith("plate:")));
 });
 test("summary distinguishes failed partial work from full success", () => {

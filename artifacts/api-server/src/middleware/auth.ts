@@ -4,9 +4,7 @@ import { db, usersTable } from "@workspace/db";
 export { requireAdmin, adminManagementGuard } from "./admin";
 import {
   verifyToken,
-  createToken,
   COOKIE_NAME,
-  TOKEN_EXPIRY_MS,
   type TokenPayload,
 } from "../lib/auth-utils";
 
@@ -19,23 +17,16 @@ declare global {
   }
 }
 
-function cookieOpts(maxAge: number) {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env["NODE_ENV"] === "production",
-    maxAge,
-  };
-}
-
 /**
  * Attach authUser to req if a valid token cookie exists. Does not block.
  * - Validates token signature and expiry.
  * - Re-checks the DB on every request so deactivated accounts are blocked immediately.
- * - Implements rolling inactivity timeout: issues a fresh token on each request,
- *   resetting the 8-hour idle window.
+ * - Cookies are issued only by explicit login/setup. Background responses must
+ *   never overwrite a newer login or resurrect a cookie after logout.
  */
 export async function attachUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+  // API payloads may vary by principal even at the same URL (e.g. site lookups).
+  res.setHeader("Cache-Control", "no-store");
   const raw = req.cookies as Record<string, string | undefined>;
   const token = raw[COOKIE_NAME];
   if (token) {
@@ -51,14 +42,6 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
         // Use DB role in case it was changed after the token was issued
         req.authUser = { ...payload, role: dbUser.role, username: dbUser.username, displayName: dbUser.displayName };
 
-        // Roll the session: issue a new token so the 8h window resets on activity
-        const refreshed = createToken({
-          id: payload.userId,
-          role: dbUser.role,
-          username: dbUser.username,
-          displayName: dbUser.displayName,
-        });
-        res.cookie(COOKIE_NAME, refreshed, cookieOpts(TOKEN_EXPIRY_MS));
       }
       // If dbUser is missing or isActive=false, authUser stays undefined → 401 on protected routes
     }
