@@ -620,6 +620,10 @@ export async function runOperation(id: string, actor: number) {
     op.phase = "local_commit"; await saveOp();
     await worker.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
     try {
+      // Same site fence as full-sync allocation, always before resident rows.
+      for (const siteId of [...new Set<number>(plan.privateSites.map((target: Row) => Number(target.site.id)))].sort((a, b) => a - b)) {
+        await worker.query("SELECT pg_advisory_xact_lock(1937337955, $1)", [siteId]);
+      }
       await worker.query("SELECT id FROM residents WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE", [ids]);
       await assertUnchanged(report, group, plan, worker);
       await transferDuplicateLocalRows(worker, { id, actor, primary: group.primaryId, ids,

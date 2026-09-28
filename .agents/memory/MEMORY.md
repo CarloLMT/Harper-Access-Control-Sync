@@ -16,3 +16,4 @@
 - [Duplicate merge safety](duplicate-merge-safety.md) — unsupported transfers stay blocked; remote writes require recovery, not a claimed database rollback.
 - [Plate-only priority safety](plate-only-priority-safety.md) — CSVs prioritize, database identities authorize; development and production IDs are not identity-equivalent.
 - [Admin management boundary](admin-management-boundary.md) — management pages belong to the one verified admin principal, not every staff account.
+- [Sync creation integrity](sync-creation-integrity.md) — uncertain creates must reconcile, not retry; verified merges transfer ownership while preserving original creation history.

@@ -1,0 +1,121 @@
+import { createHash } from "node:crypto";
+import type { UnifiUser } from "./unifi";
+import type { ResidentIdentityCandidate } from "./resident-identity";
+import { normalizeResidentName } from "./resident-identity";
+import { identityEmail, identityPhone, plausibleLocalIdentity, resolveSyncIdentity } from "./sync-identity";
+
+type Resident = ResidentIdentityCandidate & { id: number; mergedInto?: number | null; archivedAt?: Date | null };
+export interface CreationAttempt {
+  residentId: number;
+  fingerprint: string;
+  identityKeys: string[];
+  state: "pending" | "unknown" | "confirmed";
+  unifiUserId: string | null;
+}
+export interface AllocationAdapter {
+  storedId: string | null;
+  owners: Map<string, number[]>;
+  residents: Resident[];
+  attempts: CreationAttempt[];
+  getUser(id: string): Promise<UnifiUser>;
+  listUsersStrict(): Promise<UnifiUser[]>;
+  saveAttempt(attempt: CreationAttempt): Promise<void>;
+  /** Atomic claim + mapping + confirmed journal, under the caller's site lock. */
+  finalize(id: string, attempt?: CreationAttempt): Promise<void>;
+  sync(id: string | null): Promise<string>;
+}
+
+export function creationIdentity(resident: Resident) {
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const identityKeys = [
+    `name:${normalizeResidentName(resident.firstName, resident.lastName)}`,
+    identityEmail(resident.email) && `email:${identityEmail(resident.email)}`,
+    identityPhone(resident.phone) && `phone:${identityPhone(resident.phone)}`,
+  ].filter(Boolean).map(hash).sort();
+  return { identityKeys, fingerprint: hash(identityKeys.join("|")) };
+}
+
+/** Caller holds a cross-process SITE allocation lock throughout, including persist.
+ * A durable pending intent is committed BEFORE POST, not in a rollbackable transaction.
+ */
+export async function allocateSyncIdentity(resident: Resident, adapter: AllocationAdapter): Promise<string> {
+  const review = (reason: string): never => { throw new Error(`IDENTITY_REVIEW_REQUIRED: ${reason}; staff must review console account links before retrying.`); };
+  const identity = creationIdentity(resident);
+  const attempt = adapter.attempts.find((a) => a.residentId === resident.id);
+  const storedId = adapter.storedId ?? attempt?.unifiUserId ?? null;
+  if (adapter.storedId && attempt?.unifiUserId && adapter.storedId !== attempt.unifiUserId) {
+    return review("The stored account conflicts with its creation history");
+  }
+  if (attempt && attempt.fingerprint !== identity.fingerprint && !adapter.storedId) {
+    return review("An earlier creation attempt used different identity details");
+  }
+  const isReviewedMergeHistory = (a: CreationAttempt) => {
+    // Keep original creation provenance on the archived source; exempt it only
+    // for the verified account now exclusively claimed by its merge survivor.
+    if (!storedId || a.unifiUserId !== storedId || a.state !== "confirmed" ||
+        adapter.owners.get(storedId)?.length !== 1 || adapter.owners.get(storedId)?.[0] !== resident.id) return false;
+    const visited = new Set<number>();
+    let source = adapter.residents.find((r) => r.id === a.residentId);
+    while (source?.archivedAt && source.mergedInto && !visited.has(source.id)) {
+      visited.add(source.id);
+      if (source.mergedInto === resident.id) return true;
+      source = adapter.residents.find((r) => r.id === source!.mergedInto);
+    }
+    return false;
+  };
+  if (adapter.attempts.some((a) => a.residentId !== resident.id && !isReviewedMergeHistory(a) &&
+    a.identityKeys.some((key) => identity.identityKeys.includes(key)))) {
+    return review("Another profile has a creation record for overlapping identity details");
+  }
+  let inventory: UnifiUser[];
+  if (storedId) {
+    // Ownership is checked before even updating the remote profile.
+    const owners = adapter.owners.get(storedId) ?? [];
+    if (owners.some((id) => id !== resident.id)) return review("Console account is owned by another profile");
+    try {
+      const exact = await adapter.getUser(storedId);
+      if (!exact || exact.id !== storedId) return review("Exact console user read was malformed");
+      inventory = [exact];
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("CODE_USER_ACCOUNT_NOT_EXIST")) throw error;
+      await adapter.listUsersStrict(); // Must be complete even for disappeared links.
+      return review("Previously linked console account is missing; automatic recreation is disabled");
+    }
+    // A journal's confirmed ID is authoritative recovery evidence, but still
+    // requires exact existence and an exclusive claim before any credentials.
+    if (!adapter.storedId && attempt?.unifiUserId) adapter.owners.set(storedId, [resident.id]);
+  } else {
+    inventory = await adapter.listUsersStrict();
+    if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
+      return review("Another local profile shares this name or contact information");
+    }
+  }
+  let resolvedId = resolveSyncIdentity(resident, storedId, inventory, adapter.owners);
+  let finalAttempt = attempt;
+  if (!resolvedId) {
+    if (attempt) return review("An earlier creation outcome is unknown and no unique console match was found; no second account was created");
+    if (!identityEmail(resident.email) && !identityPhone(resident.phone)) {
+      throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Add a verified unique email or phone and review the console before creating a new account.");
+    }
+    const pending: CreationAttempt = { ...identity, residentId: resident.id, state: "pending", unifiUserId: null };
+    await adapter.saveAttempt(pending);
+    try {
+      resolvedId = await adapter.sync(null);
+      if (!resolvedId?.trim()) throw new Error("Console creation returned no valid identity");
+      // Retain the returned ID durably while still pending. Confirmation,
+      // exclusive claim, and local mapping then commit in one transaction.
+      finalAttempt = { ...pending, unifiUserId: resolvedId };
+      await adapter.saveAttempt(finalAttempt);
+    } catch {
+      // Never delete a pending intent, even when recording 'unknown' fails.
+      await adapter.saveAttempt({ ...pending, state: "unknown" }).catch(() => undefined);
+      throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
+    }
+  } else {
+    await adapter.finalize(resolvedId, attempt ? { ...attempt, state: "confirmed", unifiUserId: resolvedId } : undefined);
+    await adapter.sync(resolvedId); // update only; missing-user errors cannot create
+    return resolvedId;
+  }
+  await adapter.finalize(resolvedId, finalAttempt ? { ...finalAttempt, state: "confirmed", unifiUserId: resolvedId } : undefined);
+  return resolvedId;
+}

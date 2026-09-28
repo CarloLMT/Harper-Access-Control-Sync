@@ -3,7 +3,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { DatabaseClient, pool } from "@workspace/db";
-import { transferDuplicateLocalRows } from "./duplicate-local-transfer";
+import { transferDuplicateLocalRows, transferDuplicateSyncReservations } from "./duplicate-local-transfer";
 
 // Independently confirmed through the DEVELOPMENT database tool. Never run on
 // a production or unrecognized cluster; no API, scheduler or controller imports.
@@ -19,7 +19,8 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
   let db: InstanceType<typeof DatabaseClient> | undefined;
   const sourceDigest = async () => {
     const output = [];
-    for (const table of ["residents", "credentials", "vehicles", "duplicate_documents", "duplicate_resident_locks", "duplicate_distinct_pairs"]) {
+    for (const table of ["residents", "credentials", "vehicles", "duplicate_documents", "duplicate_resident_locks", "duplicate_distinct_pairs",
+      "sync_account_claims", "sync_creation_attempts"]) {
       const result = await admin.query(`SELECT count(*)::text AS count,
         md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' ORDER BY to_jsonb(t)::text),'')) AS digest FROM public."${table}" t`);
       output.push({ table, ...result.rows[0] });
@@ -60,6 +61,14 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
       (2,'Synthetic B','synthetic-b','invalid.invalid','UNCONFIGURED_TEST_ONLY');
       INSERT INTO resident_unifi_accounts(resident_id,site_id,unifi_user_id) VALUES
       (1,1,'synthetic-a'),(2,1,'synthetic-a'),(2,2,'synthetic-b');
+      UPDATE residents SET unifi_user_id='synthetic-b' WHERE id=2;
+      INSERT INTO sync_account_claims(site_id,unifi_user_id,resident_id) VALUES
+      (1,'synthetic-a',2),(2,'synthetic-b',2),(99,'archived-unrelated',99);
+      INSERT INTO sync_creation_attempts(site_id,resident_id,fingerprint,identity_keys,state,unifi_user_id) VALUES
+      (1,1,'original-primary',ARRAY['primary-key'],'confirmed','synthetic-a'),
+      (1,2,'original-secondary',ARRAY['secondary-key'],'confirmed','synthetic-a'),
+      (2,2,'original-secondary-site2',ARRAY['secondary-key'],'pending','synthetic-b'),
+      (99,99,'archived-unrelated',ARRAY['unrelated-key'],'unknown',NULL);
       INSERT INTO activity_logs(entity_type,entity_id,entity_name,action) VALUES('resident',2,'Synthetic Resident','created');
       INSERT INTO duplicate_documents(id,kind,actor_id,payload) VALUES('synthetic-op','operation',7,'{"status":"running"}');
       INSERT INTO duplicate_resident_locks(resident_id,operation_id) VALUES(1,'synthetic-op'),(2,'synthetic-op');
@@ -74,11 +83,23 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
     const snapshot = async () => {
       const output = [];
       for (const table of ["residents", "credentials", "vehicles", "resident_access_policies", "resident_unifi_accounts",
-        "activity_logs", "duplicate_documents", "duplicate_resident_locks"])
+        "activity_logs", "duplicate_documents", "duplicate_resident_locks", "sync_account_claims", "sync_creation_attempts"])
         output.push((await db!.query(`SELECT to_jsonb(t) AS row FROM "${table}" t ORDER BY to_jsonb(t)::text`)).rows);
       return output;
     };
     const initial = await snapshot();
+    // Unrelated owners (including archive tombstones) cannot be overridden by
+    // a reviewed merge whose authorized resident set excludes them.
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("UPDATE sync_account_claims SET resident_id=99 WHERE site_id=1");
+    await assert.rejects(transferDuplicateSyncReservations(db, 1, [1, 2], input.targets), /IDENTITY_REVIEW_REQUIRED/);
+    await db.query("ROLLBACK");
+    assert.deepEqual(await snapshot(), initial);
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("UPDATE sync_creation_attempts SET unifi_user_id=NULL,state='unknown' WHERE resident_id=2 AND site_id=2");
+    await assert.rejects(transferDuplicateSyncReservations(db, 1, [1, 2], input.targets), /IDENTITY_REVIEW_REQUIRED/);
+    await db.query("ROLLBACK");
+    assert.deepEqual(await snapshot(), initial);
     // Execute the exact production transfer helper, then a real SQL FK error.
     await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
     await transferDuplicateLocalRows(db, input);
@@ -99,6 +120,16 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
     assert.equal(residents[0].phone, "5550100");
     assert.equal(residents[1].merged_into, 1);
     assert.ok(residents[1].archived_at);
+    assert.equal(residents[1].unifi_user_id, null, "verified legacy secondary link no longer conflicts with the survivor");
+    assert.deepEqual((await db.query("SELECT resident_id FROM sync_account_claims WHERE site_id IN (1,2) ORDER BY site_id")).rows,
+      [{ resident_id: 1 }, { resident_id: 1 }]);
+    assert.deepEqual((await db.query("SELECT resident_id,site_id,fingerprint,state FROM sync_creation_attempts WHERE site_id IN (1,2) ORDER BY site_id,resident_id")).rows, [
+      { resident_id: 1, site_id: 1, fingerprint: "original-primary", state: "confirmed" },
+      { resident_id: 2, site_id: 1, fingerprint: "original-secondary", state: "confirmed" },
+      { resident_id: 2, site_id: 2, fingerprint: "original-secondary-site2", state: "confirmed" },
+    ], "journal provenance survives resident/site PK collisions without deletion or reparenting");
+    assert.equal((await db.query("SELECT resident_id FROM sync_account_claims WHERE site_id=99")).rows[0].resident_id, 99);
+    assert.equal((await db.query("SELECT state FROM sync_creation_attempts WHERE site_id=99")).rows[0].state, "unknown");
     for (const table of ["credentials", "vehicles", "resident_access_policies"])
       assert.deepEqual((await db.query(`SELECT resident_id FROM "${table}" ORDER BY id`)).rows, [{ resident_id: 1 }, { resident_id: 1 }]);
     assert.deepEqual((await db.query("SELECT rfid_tag,toll_tag_number,nfc_card FROM vehicles WHERE license_plate='TEST-2'")).rows[0],
@@ -109,6 +140,15 @@ test("actual schema: local union/archive commit, durable metadata and rollback",
     assert.equal((await db.query("SELECT entity_id FROM activity_logs WHERE action='created'")).rows[0].entity_id, 2);
     assert.equal((await db.query("SELECT payload->>'status' AS status FROM duplicate_documents")).rows[0].status, "completed");
     assert.equal((await db.query("SELECT count(*)::int AS n FROM duplicate_resident_locks")).rows[0].n, 0);
+    // A later reviewed merge carries earlier journal provenance forward via
+    // archived merged_into ancestry, without reparenting the old attempt rows.
+    await db.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await db.query("INSERT INTO residents(id,first_name,last_name,email) VALUES(3,'Synthetic','Survivor','survivor@example.invalid')");
+    await transferDuplicateSyncReservations(db, 3, [1, 3], input.targets);
+    assert.deepEqual((await db.query("SELECT resident_id FROM sync_account_claims WHERE site_id IN (1,2) ORDER BY site_id")).rows,
+      [{ resident_id: 3 }, { resident_id: 3 }]);
+    assert.equal((await db.query("SELECT resident_id FROM sync_creation_attempts WHERE fingerprint='original-secondary'")).rows[0].resident_id, 2);
+    await db.query("ROLLBACK");
     await assert.rejects(db.query("DELETE FROM residents WHERE id=1"), /foreign key/);
     assert.deepEqual(await sourceDigest(), original, "original development data must remain unchanged");
   } finally {

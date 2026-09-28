@@ -11,6 +11,7 @@ import {
   credentialsTable,
   accessPoliciesTable,
   residentAccessPoliciesTable,
+  syncAccountClaimsTable,
 } from "@workspace/db";
 import { createSiteClient, type UnifiUser, type UnifiSiteClient } from "../lib/unifi";
 import {
@@ -451,6 +452,11 @@ async function runImportResidents(
       // All import requests serialize, while the regular identity locks below
       // also serialize against portal create/edit operations.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('unifi-resident-import', 0))`);
+      // Mapping imports and full sync allocations share the same site fence.
+      // Acquire sites in sorted order before identity/row locks to avoid cycles.
+      for (const siteId of [...new Set(residents.map((entry) => entry.siteId))].sort((a, b) => a - b)) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(1937337955, ${siteId})`);
+      }
       await acquireResidentIdentityLocks(tx, residents.map((entry) => ({
         address: entry.unitNumber || entry.address,
         email: entry.email,
@@ -458,6 +464,7 @@ async function runImportResidents(
 
       const currentResidents = await tx.select().from(residentsTable) as ImportResidentRecord[];
       const currentAccounts = await tx.select().from(residentUnifiAccountsTable) as ImportAccountRecord[];
+      const allocationClaims = await tx.select().from(syncAccountClaimsTable);
        const currentCredentials = await tx.select({
          residentId: credentialsTable.residentId, type: credentialsTable.type, nfcToken: credentialsTable.nfcToken,
        }).from(credentialsTable).where(eq(credentialsTable.type, "nfc"));
@@ -477,6 +484,13 @@ async function runImportResidents(
            lastName: cached?.lastName ?? entry.lastName, email: cached?.email ?? entry.email,
            nfcTokens: cached?.nfcTokens };
          const resolution = identityIndex.resolve(identity);
+         const claim = allocationClaims.find((c) => c.siteId === entry.siteId && c.unifiUserId === entry.unifiUserId);
+         if (claim && claim.residentId !== resolution.residentId) {
+           needsReview++;
+           skipped++;
+           errors.push(`${entry.firstName} ${entry.lastName}: IDENTITY_REVIEW_REQUIRED: console account is reserved for another profile; review its sync creation record.`);
+           continue;
+         }
         if (resolution.status === "review" || resolution.residentId === null && resolution.status !== "new") {
           needsReview++;
           skipped++;

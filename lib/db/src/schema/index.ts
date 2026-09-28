@@ -16,3 +16,4 @@ export * from "./sync-batches";
 export * from "./sync-sessions";
 export * from "./console-verification";
 export * from "./duplicate-merges";
+export * from "./sync-identity-safety";

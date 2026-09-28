@@ -8,13 +8,15 @@ import {
   accessPoliciesTable,
   unifiSitesTable,
   residentUnifiAccountsTable,
+  syncAccountClaimsTable,
+  syncCreationAttemptsTable,
 } from "@workspace/db";
 import { createSiteClient, isRealEmail } from "./unifi";
 import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
-import { resolveSyncIdentity } from "./sync-identity";
-import { matchesResidentIdentity } from "./resident-identity";
+import { allocateSyncIdentity } from "./sync-allocation";
+import { withSyncSiteLock } from "./sync-site-lock";
 import { confirmsExpectedPinToken, confirmsExpectedNfcToken } from "./unifi-credential-guards";
 import { assertResidentNotMergeLocked } from "./duplicate-guards";
 import {
@@ -108,9 +110,10 @@ async function upsertAccountRow(
   status: "synced" | "error" | "not_synced" | "pending",
   syncError: string | null,
   syncedAt?: Date,
+  executor: Pick<typeof db, "select" | "update" | "insert" | "execute"> = db,
 ) {
-  await assertResidentNotMergeLocked(db, residentId);
-  const [existing] = await db
+  await assertResidentNotMergeLocked(executor, residentId);
+  const [existing] = await executor
     .select({ id: residentUnifiAccountsTable.id })
     .from(residentUnifiAccountsTable)
     .where(
@@ -121,7 +124,7 @@ async function upsertAccountRow(
     );
 
   if (existing) {
-    await db
+    await executor
       .update(residentUnifiAccountsTable)
       .set({
         ...(unifiUserId !== null ? { unifiUserId } : {}),
@@ -131,7 +134,7 @@ async function upsertAccountRow(
       })
       .where(eq(residentUnifiAccountsTable.id, existing.id));
   } else {
-    await db.insert(residentUnifiAccountsTable).values({
+    await executor.insert(residentUnifiAccountsTable).values({
       residentId,
       siteId,
       ...(unifiUserId !== null ? { unifiUserId } : {}),
@@ -288,6 +291,7 @@ async function syncResidentToSite(
   creds: { type: string; pinValue: string | null; nfcToken: string | null }[],
   policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
   log: Logger,
+  assertHeld: () => Promise<void>,
 ): Promise<SiteSyncOutcome> {
   const token = process.env[site.tokenEnvKey];
 
@@ -297,7 +301,20 @@ async function syncResidentToSite(
     return { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errorMsg };
   }
 
-  const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined);
+  const rawClient = createSiteClient(site.slug, token, site.bridgeHost ?? undefined, assertHeld);
+  // Fence every controller operation, including nested syncResident calls.
+  const client = new Proxy(rawClient, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof value !== "function") return value;
+      return async (...args: unknown[]) => {
+        await assertHeld();
+        const result = await value.apply(receiver, args);
+        await assertHeld();
+        return result;
+      };
+    },
+  });
 
   // Look up existing per-site account (never fall back to resident.unifiUserId — that's legacy)
   const [existing] = await db
@@ -328,43 +345,79 @@ async function syncResidentToSite(
     // the complete inventory; never multiply a full-gate scan by every linked
     // resident in a bulk push.
     await assertResidentNotMergeLocked(db, resident.id);
-    let inventory;
-    if (existing?.unifiUserId) {
-      try {
-        const exact = await client.getUser(existing.unifiUserId);
-        if (!exact || exact.id !== existing.unifiUserId) throw new Error("Exact console user read was malformed; identity cannot be confirmed");
-        inventory = [exact];
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes("CODE_USER_ACCOUNT_NOT_EXIST")) throw error;
-        inventory = await client.listUsersStrict();
-      }
-    } else {
-      inventory = await client.listUsersStrict();
-    }
     const siteAccounts = await db.select().from(residentUnifiAccountsTable)
       .where(eq(residentUnifiAccountsTable.siteId, site.id));
     const owners = new Map<string, number[]>();
+    const localResidents = await db.select().from(residentsTable);
     for (const account of siteAccounts) if (account.unifiUserId) {
       owners.set(account.unifiUserId, [...(owners.get(account.unifiUserId) ?? []), account.residentId]);
     }
-    const resolvedId = resolveSyncIdentity(resident, existing?.unifiUserId ?? null, inventory, owners);
-    if (!existing?.unifiUserId && resolvedId) {
-      const localResidents = await db.select().from(residentsTable);
-      if (localResidents.some((other) => other.id !== resident.id && matchesResidentIdentity(
-        { ...resident, address: null }, { ...other, address: null },
-      ))) throw new Error("IDENTITY_REVIEW_REQUIRED: Multiple local profiles corroborate this console identity; review duplicates before linking.");
+    for (const other of localResidents) if (other.unifiUserId) {
+      owners.set(other.unifiUserId, [...new Set([...(owners.get(other.unifiUserId) ?? []), other.id])]);
     }
-    await assertResidentNotMergeLocked(db, resident.id);
-    const unifiUserId = await client.syncResident({
-      unifiUserId: resolvedId,
-      firstName: resident.firstName,
-      lastName: resident.lastName,
-      email: resident.email ?? "",
-      phone: resident.phone ?? "",
-      role: resident.role,
+    const claims = await db.select().from(syncAccountClaimsTable).where(eq(syncAccountClaimsTable.siteId, site.id));
+    for (const claim of claims) {
+      owners.set(claim.unifiUserId, [...new Set([...(owners.get(claim.unifiUserId) ?? []), claim.residentId])]);
+    }
+    const unifiUserId = await allocateSyncIdentity(resident, {
+      storedId: existing?.unifiUserId ?? null,
+      owners,
+      residents: localResidents,
+      attempts: await db.select().from(syncCreationAttemptsTable).where(eq(syncCreationAttemptsTable.siteId, site.id)),
+      getUser: (id) => client.getUser(id),
+      listUsersStrict: () => client.listUsersStrict(),
+      saveAttempt: async (attempt) => {
+        await assertHeld();
+        await db.insert(syncCreationAttemptsTable).values({ ...attempt, siteId: site.id })
+          .onConflictDoUpdate({
+            target: [syncCreationAttemptsTable.siteId, syncCreationAttemptsTable.residentId],
+            set: { ...attempt, updatedAt: new Date() },
+          });
+      },
+      finalize: async (id, attempt) => {
+        await assertHeld();
+        await db.transaction(async (tx) => {
+          await assertResidentNotMergeLocked(tx, resident.id);
+          const legacyOwners = await tx.select().from(residentUnifiAccountsTable).where(and(
+            eq(residentUnifiAccountsTable.siteId, site.id), eq(residentUnifiAccountsTable.unifiUserId, id),
+          ));
+          if (legacyOwners.some((owner) => owner.residentId !== resident.id)) {
+            throw new Error("IDENTITY_REVIEW_REQUIRED: Console account has another local owner, including archived profiles.");
+          }
+          const primaryOwners = await tx.select({ id: residentsTable.id }).from(residentsTable).where(eq(residentsTable.unifiUserId, id));
+          if (primaryOwners.some((owner) => owner.id !== resident.id)) {
+            throw new Error("IDENTITY_REVIEW_REQUIRED: Console account has another legacy profile owner.");
+          }
+          await tx.insert(syncAccountClaimsTable).values({ siteId: site.id, residentId: resident.id, unifiUserId: id }).onConflictDoNothing();
+          const [claim] = await tx.select().from(syncAccountClaimsTable).where(and(
+            eq(syncAccountClaimsTable.siteId, site.id), eq(syncAccountClaimsTable.unifiUserId, id),
+          ));
+          if (claim?.residentId !== resident.id) throw new Error("IDENTITY_REVIEW_REQUIRED: Console account is exclusively claimed by another profile.");
+          await upsertAccountRow(resident.id, site.id, id, "pending", null, undefined, tx);
+          if (attempt) {
+            const confirmed = await tx.update(syncCreationAttemptsTable).set({
+              state: "confirmed", unifiUserId: id, updatedAt: new Date(),
+            }).where(and(
+              eq(syncCreationAttemptsTable.siteId, site.id),
+              eq(syncCreationAttemptsTable.residentId, resident.id),
+              eq(syncCreationAttemptsTable.fingerprint, attempt.fingerprint),
+            )).returning({ residentId: syncCreationAttemptsTable.residentId });
+            if (confirmed.length !== 1) throw new Error("IDENTITY_REVIEW_REQUIRED: Creation history changed before account finalization.");
+          }
+          await assertHeld();
+        });
+      },
+      sync: (id) => client.syncResident({
+        unifiUserId: id,
+        firstName: resident.firstName,
+        lastName: resident.lastName,
+        email: resident.email ?? "",
+        phone: resident.phone ?? "",
+        role: resident.role,
+      }),
     });
 
-    await upsertAccountRow(resident.id, site.id, unifiUserId, "pending", null);
+    await assertHeld();
 
     const optionalWarnings: string[] = [];
     const requiredFailures: string[] = [];
@@ -680,7 +733,13 @@ export async function syncResidentFull(
 
     let outcome: SiteSyncOutcome;
     try {
-      outcome = await syncResidentToSite(resident, site, vehicles, creds, policyRows, log);
+      outcome = await withSyncSiteLock(site.id, async (assertHeld) => {
+        // The local profile and mapping must be read AFTER acquiring the lock,
+        // not from another queued full-sync invocation's stale snapshot.
+        const [current] = await db.select().from(residentsTable).where(eq(residentsTable.id, resident.id));
+        if (!current || current.archivedAt) throw new Error("Resident is missing or archived — sync stopped.");
+        return syncResidentToSite(current, site, vehicles, creds, policyRows, log, assertHeld);
+      });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       upsertAccountRow(resident.id, site.id, null, "error", errMsg).catch((e) =>

@@ -14,5 +14,18 @@ test("exact links cannot be stolen; a changed remote ID requires review", () => 
   assert.equal(resolveSyncIdentity(resident, "remote", [user], new Map([["remote", [1]]])), "remote");
   assert.throws(() => resolveSyncIdentity(resident, "remote", [user], new Map([["remote", [1, 2]]])), /IDENTITY_REVIEW_REQUIRED/);
   assert.throws(() => resolveSyncIdentity(resident, "old", [user], new Map()), /IDENTITY_REVIEW_REQUIRED/);
-  assert.equal(resolveSyncIdentity(resident, "old", [], new Map()), null);
+  assert.throws(() => resolveSyncIdentity(resident, "old", [], new Map()), /IDENTITY_REVIEW_REQUIRED/);
+});
+test("renamed accounts require unique contact; inconsistent and shared contacts block", () => {
+  assert.equal(resolveSyncIdentity(resident, null, [{ ...user, last_name: "Jones" }], new Map()), "remote");
+  assert.throws(() => resolveSyncIdentity({ ...resident, phone: "5551234567" }, null,
+    [{ ...user, phone: "5559999999" }], new Map()), /IDENTITY_REVIEW_REQUIRED/);
+  assert.throws(() => resolveSyncIdentity(resident, null,
+    [user, { ...user, id: "household", first_name: "Bob" }], new Map()), /IDENTITY_REVIEW_REQUIRED/);
+  assert.equal(resolveSyncIdentity(resident, null,
+    [{ ...user, employee_number: "HR-1" }], new Map()), "remote");
+  assert.throws(() => resolveSyncIdentity(resident, null,
+    [{ ...user, employee_number: "1", user_email: "" }], new Map()), /IDENTITY_REVIEW_REQUIRED/);
+  assert.equal(resolveSyncIdentity({ ...resident, phone: "5551234567" }, null,
+    [{ ...user, last_name: "Jones", employee_number: "HR-1", phone: "5551234567" }], new Map()), "remote");
 });

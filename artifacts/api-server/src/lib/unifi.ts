@@ -549,7 +549,7 @@ function isTransientError(err: unknown): boolean {
 const RETRY_ATTEMPTS = 2;       // up to 2 retries (3 total attempts)
 const RETRY_DELAY_BASE_MS = 3_000; // 3s then 6s back-off
 
-export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string): UnifiSiteClient {
+export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string, beforeRequest?: () => Promise<void>): UnifiSiteClient {
   const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     let lastErr: unknown;
     for (let attempt = 0; attempt <= RETRY_ATTEMPTS; attempt++) {
@@ -562,11 +562,15 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         await new Promise((r) => setTimeout(r, delay));
       }
       try {
+        await beforeRequest?.();
         const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
         await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
         return result;
       } catch (err) {
-        if (isTransientError(err) && attempt < RETRY_ATTEMPTS) {
+        // User creation has no controller idempotency contract. Even a 502 or
+        // timeout may follow a committed POST; only the durable allocator may
+        // reconcile it, never this transport retry loop.
+        if (!(method === "POST" && path === `${ACCESS_API}/users`) && isTransientError(err) && attempt < RETRY_ATTEMPTS) {
           lastErr = err;
           continue;
         }
@@ -617,7 +621,11 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     },
 
     async getUser(unifiUserId: string): Promise<UnifiUser> {
-      const result = await req<{ data: UnifiUser }>("GET", `${ACCESS_API}/users/${unifiUserId}`);
+      const result = await req<{ data?: UnifiUser; code?: string }>("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
+      if (result?.code === "CODE_USER_ACCOUNT_NOT_EXIST") throw new Error("CODE_USER_ACCOUNT_NOT_EXIST: Console user is missing");
+      if (result?.code !== "SUCCESS" || !result.data || result.data.id !== unifiUserId) {
+        throw new Error("IDENTITY_REVIEW_REQUIRED: Console user read was unsuccessful or malformed; account identity cannot be confirmed.");
+      }
       return result.data;
     },
 
@@ -644,68 +652,10 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
 
-      // User already exists in UniFi (e.g. after a force-reset wiped unifiUserId from
-      // the DB). Use the module-level cache to look up their existing ID without
-      // issuing redundant paginated list calls for every conflicting resident.
-      if ((result as { code?: string }).code === "CODE_ADMIN_EMAIL_EXIST") {
-        const contactEmail = payload.user_email?.toLowerCase();
-        const firstName = payload.first_name?.toLowerCase();
-        const lastName = payload.last_name?.toLowerCase();
-
-        // Normalise a string for loose comparison: lowercase, trim, collapse
-        // internal spaces, and strip common diacritics (é→e, ñ→n, etc.) so that
-        // minor formatting differences in names don't prevent a match.
-        const norm = (s?: string | null) =>
-          (s ?? "")
-            .toLowerCase()
-            .trim()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "") // strip combining diacritics
-            .replace(/\s+/g, " ");           // collapse internal whitespace
-
-        const normEmail  = norm(contactEmail);
-        const normFirst  = norm(firstName);
-        const normLast   = norm(lastName);
-
-        const findInList = (users: UnifiUser[]) =>
-          users.find((u) => {
-            // Email match — check both user_email and sso email fields
-            if (normEmail) {
-              const uEmail = norm(u.user_email ?? u.email ?? "");
-              if (uEmail && uEmail === normEmail) return true;
-            }
-            // Full-name match (normalised)
-            if (normFirst && normLast) {
-              if (norm(u.first_name) === normFirst && norm(u.last_name) === normLast) return true;
-            }
-            return false;
-          });
-
-        // Attempt 0: search the cache.
-        // Attempt 1: force-invalidate and re-fetch in case the cache was partial
-        //            (e.g. a 504 cut the page fetch short).
-        for (let attempt = 0; attempt < 2; attempt++) {
-          if (attempt === 1) {
-            invalidateUserCache(siteSlug);
-          }
-          const allUsers = await fetchAllUsersForSite(siteSlug, req, ACCESS_API);
-          const match = findInList(allUsers);
-          if (match) {
-            logger.info(
-              { siteSlug, userId: match.id, attempt },
-              "CODE_ADMIN_EMAIL_EXIST: recovered existing UniFi user",
-            );
-            return match;
-          }
-        }
-
-        // Still not found — the user exists in UniFi but doesn't match any account
-        // by email or name. Surface a short, staff-readable message.
-        throw new Error("Already exists in UniFi");
-      }
-
-      if (!result.data?.id) {
-        throw new Error(`UniFi user creation returned no user ID (response: ${JSON.stringify(result)})`);
+      // Never recover a rejected POST by first-name/email search in a partial
+      // cache. The journaled allocation layer alone may reconcile strict reads.
+      if (result.code !== "SUCCESS" || typeof result.data?.id !== "string" || !result.data.id.trim()) {
+        throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation did not return a confirmed user ID; review the creation attempt before retrying.");
       }
       return result.data;
     },
@@ -720,6 +670,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       if (code === "CODE_PARAMS_INVALID") {
         throw new Error(`UniFi user ${unifiUserId} update rejected on site ${siteSlug} (CODE_PARAMS_INVALID)`);
       }
+      if (code !== "SUCCESS") throw new Error("Console profile update was not confirmed successful");
       return result.data;
     },
 
@@ -928,12 +879,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         } catch (updateErr) {
           const msg = updateErr instanceof Error ? updateErr.message : String(updateErr);
           if (msg.includes("CODE_USER_ACCOUNT_NOT_EXIST")) {
-            // Ghost account — user was deleted from UniFi but our DB still has the old ID.
-            // Recreate the user so the sync can proceed normally.
-            logger.warn({ siteSlug, oldUnifiUserId: resident.unifiUserId }, "Ghost account detected — user missing in UniFi, recreating");
-            const user = await this.createUser(payload);
-            logger.info({ siteSlug, unifiUserId: user.id }, "Recreated UniFi user (replaced ghost account)");
-            unifiUserId = user.id;
+            throw new Error("IDENTITY_REVIEW_REQUIRED: Previously linked console account disappeared during update; staff must review the account link. No replacement was created.");
           } else {
             throw updateErr;
           }
