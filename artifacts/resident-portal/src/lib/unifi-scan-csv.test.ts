@@ -8,7 +8,10 @@ const site: UnifiImportSitePreview = {
   queued: false, progressCount: 2, users: [
     { unifiUserId: "001", firstName: 'José, "Joe"', lastName: "Smith\nJones",
       email: "=FORMULA()", groups: ["Residents", "Pool"], credentialCount: 2,
-      licensePlateCount: 1, alreadyImported: false },
+      licensePlateCount: 1, alreadyImported: false,
+      credentialInventory: { nfcTokens: ["=NFC"], pinToken: "0042", pinAvailable: true,
+        touchPassId: null, touchPassStatus: null, touchPassAvailable: true,
+        licensePlates: ["ABC123"], inactiveLicensePlates: ["OLD123"] } },
     { unifiUserId: "002", firstName: "Jane", lastName: "Smith", groups: [],
       credentialCount: 0, licensePlateCount: 0, alreadyImported: true, existingResidentId: 42 },
   ],
@@ -21,8 +24,21 @@ test("exports both import states and all scan fields with safe CSV quoting", () 
   assert.ok(csv.includes('"José, ""Joe"""'));
   assert.ok(csv.includes('"Smith\nJones"'));
   assert.ok(csv.includes("\"'=FORMULA()\""));
-  assert.ok(csv.includes('"Residents; Pool","2","1","Ready to import",""'));
+  assert.ok(csv.includes('"Residents; Pool","2","1","Ready to import","","\'=NFC","0042","","","ABC123","OLD123"'));
+  assert.ok(csv.includes("PIN Token (may be hash; plaintext not guaranteed)"));
   assert.ok(csv.includes('"Already imported","42"'));
+  assert.ok(csv.includes('"Unavailable (not verified)"'));
+});
+
+test("unavailable inventory is not exported as a confirmed zero or a fabricated plate", () => {
+  const { csv } = buildUnifiScanCsv([{ ...site, users: [{
+    ...site.users[0], credentialCount: 0, licensePlateCount: 0,
+    credentialInventory: { nfcTokens: null, pinToken: null, pinAvailable: false,
+      touchPassId: null, touchPassStatus: null, touchPassAvailable: false,
+      licensePlates: null, inactiveLicensePlates: null },
+  }] }]);
+  assert.ok(csv.includes('"Unavailable (not verified)","Unavailable (not verified)","Ready to import"'));
+  assert.ok(!csv.includes('"ABC123"'));
 });
 
 test("combined export keeps site provenance; per-site export is limited to that site", () => {

@@ -312,7 +312,7 @@ export default function ImportPage() {
       const count = downloadUnifiScanCsv(exportSites, `${exportSites[0].siteName}-${selectedSiteId}`);
       toast({
         title: `Exported ${count.toLocaleString()} scanned accounts`,
-        description: "Includes all scanned accounts for the selected site, regardless of import selection or status.",
+        description: "Includes controller-provided credential identifiers and plates for all scanned accounts, whether imported or not. Unavailable fields are marked.",
       });
     } catch (error) {
       toast({ title: "Export failed", description: error instanceof Error ? error.message : "Could not export scan results.", variant: "destructive" });
@@ -1125,7 +1125,7 @@ export default function ImportPage() {
             <DialogHeader>
               <DialogTitle>Export controller accounts?</DialogTitle>
               <DialogDescription>
-                The CSV includes names, email addresses, controller account IDs and credential counts for every scanned account on the selected site, including accounts not chosen for import. Keep it secure.
+                The CSV includes names, email addresses, controller account IDs, NFC tokens, PIN tokens, Touch Pass IDs and active/inactive plate numbers where UniFi provides them. Unavailable fields are marked, not assumed empty. PIN tokens may be hashes and are not guaranteed usable plaintext PINs. It includes accounts not chosen for import. This file is sensitive; keep it secure.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

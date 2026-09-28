@@ -2564,7 +2564,27 @@ export const GetImportPreviewResponseItem = zod.object({
         ),
       licensePlateCount: zod
         .number()
-        .describe("Number of license plates registered in UniFi"),
+        .describe(
+          "Number of known active license plates; consult credentialInventory for availability.",
+        ),
+      credentialInventory: zod
+        .object({
+          nfcTokens: zod.array(zod.string()).nullable(),
+          pinToken: zod.string().nullable(),
+          pinAvailable: zod.boolean(),
+          touchPassId: zod.string().nullable(),
+          touchPassStatus: zod.string().nullable(),
+          touchPassAvailable: zod.boolean(),
+          licensePlates: zod
+            .array(zod.string())
+            .nullable()
+            .describe("Active license plate credentials only."),
+          inactiveLicensePlates: zod.array(zod.string()).nullable(),
+        })
+        .optional()
+        .describe(
+          "Sensitive credential identifiers for admin-only scan exports. Never use this client data as import identity evidence.",
+        ),
       alreadyImported: zod.boolean(),
       existingResidentId: zod.number().nullish(),
       matchStatus: zod

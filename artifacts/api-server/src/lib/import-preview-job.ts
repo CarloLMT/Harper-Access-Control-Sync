@@ -104,7 +104,8 @@ export function applyImportPreviewMetadata<TUser extends LinkableImportPreviewUs
         email: user.email,
         nfcTokens: user.nfcTokens,
       });
-      // Never return raw credential identifiers to the browser.
+      // NFC identity evidence stays server-owned. The separate admin-only
+      // export inventory is for CSV inspection, never for import matching.
       const { nfcTokens: _privateTokens, ...publicUser } = user;
       return {
         ...publicUser,

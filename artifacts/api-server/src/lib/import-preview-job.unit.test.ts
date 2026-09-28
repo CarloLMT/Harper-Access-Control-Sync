@@ -22,7 +22,7 @@ test("a selected site request scans only its target; no selection or a different
   assert.deepEqual(selectedImportPreview(cache.get(), 2)[0].users, ["second-user"]);
 });
 
-test("preview and commit share NFC identity resolution without exposing raw tokens", () => {
+test("preview and commit share NFC identity resolution without exposing private matching evidence", () => {
   const resident = { id: 7, firstName: "Jane", lastName: "Doe", email: "", archivedAt: null };
   const credential = { residentId: 7, type: "nfc", nfcToken: "AABBCCDD" };
   const user = {

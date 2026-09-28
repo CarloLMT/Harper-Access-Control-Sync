@@ -765,6 +765,29 @@ export interface ResidentGroupBody {
 }
 
 /**
+ * Read-only controller snapshot. Null inventories mean unavailable, not confirmed empty. PIN tokens can be hashes, not usable plaintext PINs.
+ */
+export interface UnifiScanCredentialInventory {
+  /** @nullable */
+  nfcTokens: string[] | null;
+  /** @nullable */
+  pinToken: string | null;
+  pinAvailable: boolean;
+  /** @nullable */
+  touchPassId: string | null;
+  /** @nullable */
+  touchPassStatus: string | null;
+  touchPassAvailable: boolean;
+  /**
+   * Active license plate credentials only.
+   * @nullable
+   */
+  licensePlates: string[] | null;
+  /** @nullable */
+  inactiveLicensePlates: string[] | null;
+}
+
+/**
  * Current local identity assessment; revalidated during import. New means a candidate, not a guaranteed unique person.
  */
 export type UnifiImportCandidateMatchStatus =
@@ -802,8 +825,10 @@ export interface UnifiImportCandidate {
   groups: string[];
   /** Number of credentials (NFC + PIN + mobile) assigned in UniFi */
   credentialCount: number;
-  /** Number of license plates registered in UniFi */
+  /** Number of known active license plates; consult credentialInventory for availability. */
   licensePlateCount: number;
+  /** Sensitive credential identifiers for admin-only scan exports. Never use this client data as import identity evidence. */
+  credentialInventory?: UnifiScanCredentialInventory;
   alreadyImported: boolean;
   /** @nullable */
   existingResidentId?: number | null;

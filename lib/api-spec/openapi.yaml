@@ -3845,6 +3845,34 @@ components:
         - groupId
 
     # ─── Import ────────────────────────────────────────────────────────────────
+    UnifiScanCredentialInventory:
+      type: object
+      description: Read-only controller snapshot. Null inventories mean unavailable, not confirmed empty. PIN tokens can be hashes, not usable plaintext PINs.
+      required: [nfcTokens, pinToken, pinAvailable, touchPassId, touchPassStatus, touchPassAvailable, licensePlates, inactiveLicensePlates]
+      properties:
+        nfcTokens:
+          type: ["array", "null"]
+          items:
+            type: string
+        pinToken:
+          type: ["string", "null"]
+        pinAvailable:
+          type: boolean
+        touchPassId:
+          type: ["string", "null"]
+        touchPassStatus:
+          type: ["string", "null"]
+        touchPassAvailable:
+          type: boolean
+        licensePlates:
+          type: ["array", "null"]
+          description: Active license plate credentials only.
+          items:
+            type: string
+        inactiveLicensePlates:
+          type: ["array", "null"]
+          items:
+            type: string
     UnifiImportCandidate:
       type: object
       properties:
@@ -3866,7 +3894,10 @@ components:
           description: Number of credentials (NFC + PIN + mobile) assigned in UniFi
         licensePlateCount:
           type: integer
-          description: Number of license plates registered in UniFi
+          description: Number of known active license plates; consult credentialInventory for availability.
+        credentialInventory:
+          $ref: "#/components/schemas/UnifiScanCredentialInventory"
+          description: Sensitive credential identifiers for admin-only scan exports. Never use this client data as import identity evidence.
         alreadyImported:
           type: boolean
         existingResidentId:
