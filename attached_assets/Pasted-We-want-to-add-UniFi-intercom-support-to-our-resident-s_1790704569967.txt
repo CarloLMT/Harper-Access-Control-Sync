@@ -1,0 +1,33 @@
+We want to add UniFi intercom support to our resident sync. The intercoms are on the same UniFi Access consoles as our gates (East Gate NVR and West Gate NVR), so residents already exist there as UniFi users. What we need is the intercom directory (who appears on the intercom screen) and call routing (whose device rings) to match our resident data.
+
+Work in phases. Stop after Phase 0 and report to me before building anything.
+
+PHASE 0 – DISCOVERY (read-only)
+- Check the UniFi Access API version on both consoles and review its API reference.
+- List every endpoint related to intercoms, directory, doorbell, call receivers, or user invitations (UniFi Identity / Endpoint).
+- For each one, tell me: can we READ it, can we WRITE it, and what fields it uses.
+- Tell me clearly: can we create/update/remove intercom directory entries via API? Yes / No / Partial.
+
+PHASE 1 – READ-ONLY INTERCOM REPORT (build regardless of Phase 0 result)
+For each site, and only for residents linked by Resident ID (never by name):
+- Is the resident in the intercom directory? (if readable)
+- Invitation status: accepted / pending / expired / none
+- Flag: directory entries pointing to unlinked, duplicate, or deleted UniFi users
+Export as CSV/Excel, one tab per site.
+
+PHASE 2A – IF THE API SUPPORTS DIRECTORY WRITES
+- Directory entry format: "Last name – Street address" (e.g. "Patel – 10461 Wild Rice").
+- Create missing entries, update changed ones, remove entries for residents no longer active.
+- Add a "resend invitation" action for expired/pending invitations.
+- Use our existing API rate limit, one site at a time. Dry-run report first, then a real run.
+- Send only changes (new / updated / removed residents), never a full re-push.
+
+PHASE 2B – IF THE API DOES NOT SUPPORT DIRECTORY WRITES
+- Generate a per-site CSV for manual setup in UniFi Access: UniFi User ID, display name, address, invitation status, action needed.
+- Still build the "resend invitation" action if the API supports it.
+
+PHASE 3 – ONGOING
+- Add intercom checks to the nightly reconciliation report: residents missing from the directory, stale entries, expired invitations.
+- Intercom status should come from what UniFi actually reports, never from "push succeeded".
+
+Do not run any Phase 2 write actions until the duplicate cleanup and resident linking on both sites are complete.
