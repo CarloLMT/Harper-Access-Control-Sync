@@ -59,6 +59,7 @@ import type {
   EastGateCatchUp,
   ErrorResponse,
   ExportAuditLogParams,
+  ExportIntercomReadOnlyReportParams,
   GateActivityReport,
   GetAnomalyReportParams,
   GetAuditLogParams,
@@ -73,6 +74,7 @@ import type {
   HealthStatus,
   ImportResidentBatch,
   ImportResidentsJob,
+  IntercomReadOnlyReport,
   IntercomSyncProgress,
   IntercomSyncRequest,
   IntercomSyncResult,
@@ -7322,6 +7324,191 @@ export const useRunIntercomSync = <
 > => {
   return useMutation(getRunIntercomSyncMutationOptions(options));
 };
+
+/**
+ * @summary Read-only linked-resident intercom planning report for East and West Gate
+ */
+export const getGetIntercomReadOnlyReportUrl = () => {
+  return `/api/sync/intercom/report`;
+};
+
+export const getIntercomReadOnlyReport = async (
+  options?: RequestInit,
+): Promise<IntercomReadOnlyReport> => {
+  return customFetch<IntercomReadOnlyReport>(
+    getGetIntercomReadOnlyReportUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetIntercomReadOnlyReportQueryKey = () => {
+  return [`/api/sync/intercom/report`] as const;
+};
+
+export const getGetIntercomReadOnlyReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIntercomReadOnlyReport>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomReadOnlyReport>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIntercomReadOnlyReportQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIntercomReadOnlyReport>>
+  > = ({ signal }) => getIntercomReadOnlyReport({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomReadOnlyReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetIntercomReadOnlyReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIntercomReadOnlyReport>>
+>;
+export type GetIntercomReadOnlyReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Read-only linked-resident intercom planning report for East and West Gate
+ */
+
+export function useGetIntercomReadOnlyReport<
+  TData = Awaited<ReturnType<typeof getIntercomReadOnlyReport>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getIntercomReadOnlyReport>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetIntercomReadOnlyReportQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Download per-site CSV or two-sheet Excel workbook of local Resident ID links
+ */
+export const getExportIntercomReadOnlyReportUrl = (
+  params: ExportIntercomReadOnlyReportParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/sync/intercom/report/export?${stringifiedParams}`
+    : `/api/sync/intercom/report/export`;
+};
+
+export const exportIntercomReadOnlyReport = async (
+  params: ExportIntercomReadOnlyReportParams,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getExportIntercomReadOnlyReportUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportIntercomReadOnlyReportQueryKey = (
+  params?: ExportIntercomReadOnlyReportParams,
+) => {
+  return [
+    `/api/sync/intercom/report/export`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getExportIntercomReadOnlyReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: ExportIntercomReadOnlyReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getExportIntercomReadOnlyReportQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>
+  > = ({ signal }) =>
+    exportIntercomReadOnlyReport(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ExportIntercomReadOnlyReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>
+>;
+export type ExportIntercomReadOnlyReportQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Download per-site CSV or two-sheet Excel workbook of local Resident ID links
+ */
+
+export function useExportIntercomReadOnlyReport<
+  TData = Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>,
+  TError = ErrorType<unknown>,
+>(
+  params: ExportIntercomReadOnlyReportParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportIntercomReadOnlyReport>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getExportIntercomReadOnlyReportQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Poll the running intercom sync job progress

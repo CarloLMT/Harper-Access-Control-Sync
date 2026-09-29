@@ -149,7 +149,7 @@ function Router() {
         {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <PendingRegistrations />}
       </Route>
       <Route path="/intercom-sync">
-        {!user ? <AuthRedirect to="/login" /> : user.role !== "staff" ? <AuthRedirect to="/board" /> : <IntercomSync />}
+        {!user ? <AuthRedirect to="/login" /> : !user.isAdmin ? <AuthRedirect to="/" /> : <IntercomSync />}
       </Route>
 
       <Route component={NotFound} />

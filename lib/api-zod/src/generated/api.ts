@@ -2345,6 +2345,45 @@ export const RunIntercomSyncResponse = zod.object({
 });
 
 /**
+ * @summary Read-only linked-resident intercom planning report for East and West Gate
+ */
+export const GetIntercomReadOnlyReportResponse = zod.object({
+  generatedAt: zod.string(),
+  source: zod.string(),
+  sites: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      siteName: zod.string(),
+      siteSlug: zod.string(),
+      rows: zod.array(
+        zod.object({
+          residentId: zod.number(),
+          residentName: zod.string(),
+          address: zod.string(),
+          intendedLabel: zod.string(),
+          unifiUserId: zod.string(),
+          linkStatus: zod.string(),
+          flags: zod.array(zod.string()),
+          directoryStatus: zod.string(),
+          invitationStatus: zod.string(),
+        }),
+      ),
+    }),
+  ),
+});
+
+/**
+ * @summary Download per-site CSV or two-sheet Excel workbook of local Resident ID links
+ */
+export const ExportIntercomReadOnlyReportQueryParams = zod.object({
+  format: zod.enum(["csv", "xlsx"]),
+  site: zod.coerce
+    .string()
+    .optional()
+    .describe("East or West Gate NVR slug; required for CSV"),
+});
+
+/**
  * @summary Poll the running intercom sync job progress
  */
 export const GetIntercomSyncProgressResponse = zod.object({

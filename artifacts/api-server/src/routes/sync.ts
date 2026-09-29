@@ -3,6 +3,7 @@ import { runBackgroundOperation } from "../lib/dev-maintenance";
 import { Router, type IRouter } from "express";
 import { eq, or, and, inArray, sql, isNull, isNotNull, ne, like, gte, gt, lt, asc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { ZipArchive } from "archiver";
 import {
   db,
   residentsTable,
@@ -63,8 +64,117 @@ import {
   RetryFailedSyncSessionResidentsResponse,
   StartConsoleVerificationParams,
 } from "@workspace/api-zod";
+import { isBuiltinAdmin } from "../lib/admin-access";
+import { buildIntercomReport, reportCsv, reportWorksheet, type LinkedAccount } from "../lib/intercom-read-only-report";
 
 const router: IRouter = Router();
+
+async function readIntercomReport() {
+  const sites = await db.select({ id: unifiSitesTable.id, slug: unifiSitesTable.slug, name: unifiSitesTable.name })
+    .from(unifiSitesTable).where(inArray(unifiSitesTable.slug, ["east-gate-nvr", "west-gate-nvr"]));
+  if (sites.length !== 2) throw new Error("East and West Gate NVR sites must both be configured");
+  const links = await db.select({
+    siteId: residentUnifiAccountsTable.siteId,
+    residentId: residentsTable.id,
+    firstName: residentsTable.firstName,
+    lastName: residentsTable.lastName,
+    address: residentsTable.address,
+    archivedAt: residentsTable.archivedAt,
+    mergedInto: residentsTable.mergedInto,
+    unifiUserId: residentUnifiAccountsTable.unifiUserId,
+  }).from(residentUnifiAccountsTable)
+    .innerJoin(residentsTable, eq(residentUnifiAccountsTable.residentId, residentsTable.id))
+    .where(inArray(residentUnifiAccountsTable.siteId, sites.map(site => site.id)));
+  const accounts: LinkedAccount[] = links.map(link => ({
+    ...link, siteSlug: sites.find(site => site.id === link.siteId)!.slug,
+    siteName: sites.find(site => site.id === link.siteId)!.name,
+  }));
+  return {
+    generatedAt: new Date().toISOString(),
+    source: "Local Resident ID to UniFi user links only. No live controller read. Directory membership and invitation status cannot be verified by the documented Access API.",
+    sites: buildIntercomReport(sites, accounts),
+  };
+}
+
+router.get("/sync/intercom/report", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!isBuiltinAdmin(req.authUser)) {
+    res.status(req.authUser ? 403 : 401).json({ error: "Admin access required" });
+    return;
+  }
+  try {
+    res.json(await readIntercomReport());
+  } catch (error) {
+    req.log.error({ err: error }, "Failed to load local intercom report");
+    res.status(500).json({ error: "Could not generate intercom report" });
+  }
+});
+
+router.get("/sync/intercom/report/export", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!isBuiltinAdmin(req.authUser)) {
+    res.status(req.authUser ? 403 : 401).json({ error: "Admin access required" });
+    return;
+  }
+  const format = req.query.format;
+  if (format !== "csv" && format !== "xlsx") {
+    res.status(400).json({ error: "Choose CSV or XLSX" });
+    return;
+  }
+  try {
+    const report = await readIntercomReport();
+    if (format === "csv") {
+      const site = report.sites.find(item => item.siteSlug === req.query.site);
+      if (!site) {
+        res.status(400).json({ error: "Select East or West Gate NVR" });
+        return;
+      }
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="intercom-${site.siteSlug}.csv"`);
+      res.send(reportCsv(site));
+      return;
+    }
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="intercom-east-west-report.xlsx"');
+    const zip = new ZipArchive({ zlib: { level: 6 } });
+    zip.on("error", error => {
+      req.log.error({ err: error }, "Intercom workbook archive failed");
+      res.destroy(error);
+    });
+    zip.pipe(res);
+    zip.append('<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '</Types>', { name: "[Content_Types].xml" });
+    zip.append('<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>', { name: "_rels/.rels" });
+    zip.append('<?xml version="1.0" encoding="UTF-8"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="East Gate NVR" sheetId="1" r:id="rId1"/>' +
+      '<sheet name="West Gate NVR" sheetId="2" r:id="rId2"/></sheets></workbook>', { name: "xl/workbook.xml" });
+    zip.append('<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+      '</Relationships>', { name: "xl/_rels/workbook.xml.rels" });
+    for (const [index, slug] of ["east-gate-nvr", "west-gate-nvr"].entries()) {
+      zip.append(reportWorksheet(report.sites.find(site => site.siteSlug === slug)!), {
+        name: `xl/worksheets/sheet${index + 1}.xml`,
+      });
+    }
+    await zip.finalize();
+  } catch (error) {
+    req.log.error({ err: error }, "Failed to export intercom report");
+    if (!res.headersSent) res.status(500).json({ error: "Could not export intercom report" });
+    else res.destroy();
+  }
+});
 
 // ─── In-memory bulk sync job tracker (one job at a time) ─────────────────────
 // Bulk sync runs entirely in the background so the HTTP response returns
@@ -1937,6 +2047,12 @@ router.delete("/sync/intercom", (_req, res): void => {
 // ─── POST /sync/intercom ──────────────────────────────────────────────────────
 
 router.post("/sync/intercom", async (req, res): Promise<void> => {
+  // Phase 1 is read-only. The legacy per-unit sync is not Resident-ID linked;
+  // it must not be callable (including directly via HTTP) before Phase 2.
+  if (req.body?.dryRun !== true) {
+    res.status(409).json({ error: "Intercom writes are disabled during Phase 1 until duplicate cleanup and Resident ID linking are verified on both sites" });
+    return;
+  }
   const {
     siteSlug,
     unitPrefix = "Unit",

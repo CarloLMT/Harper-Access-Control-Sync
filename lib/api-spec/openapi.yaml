@@ -1970,6 +1970,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/IntercomSyncResult"
 
+  /sync/intercom/report:
+    get:
+      operationId: getIntercomReadOnlyReport
+      tags: [sync]
+      summary: Read-only linked-resident intercom planning report for East and West Gate
+      responses:
+        "200":
+          description: Local account-link evidence; directory and invitation observations unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntercomReadOnlyReport"
+
+  /sync/intercom/report/export:
+    get:
+      operationId: exportIntercomReadOnlyReport
+      tags: [sync]
+      summary: Download per-site CSV or two-sheet Excel workbook of local Resident ID links
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, xlsx]
+        - name: site
+          in: query
+          required: false
+          description: East or West Gate NVR slug; required for CSV
+          schema: { type: string }
+      responses:
+        "200":
+          description: Download; CSV covers one site, XLSX has one tab per site
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
   /sync/intercom/progress:
     get:
       operationId: getIntercomSyncProgress
@@ -2987,6 +3026,39 @@ paths:
 
 components:
   schemas:
+    IntercomReadOnlyReport:
+      type: object
+      required: [generatedAt, source, sites]
+      properties:
+        generatedAt: { type: string }
+        source: { type: string }
+        sites:
+          type: array
+          items:
+            type: object
+            required: [siteId, siteName, siteSlug, rows]
+            properties:
+              siteId: { type: integer }
+              siteName: { type: string }
+              siteSlug: { type: string }
+              rows:
+                type: array
+                items:
+                  type: object
+                  required: [residentId, residentName, address, intendedLabel, unifiUserId, linkStatus, flags, directoryStatus, invitationStatus]
+                  properties:
+                    residentId: { type: integer }
+                    residentName: { type: string }
+                    address: { type: string }
+                    intendedLabel: { type: string }
+                    unifiUserId: { type: string }
+                    linkStatus: { type: string }
+                    flags:
+                      type: array
+                      items: { type: string }
+                    directoryStatus: { type: string }
+                    invitationStatus: { type: string }
+
     DuplicateDocument:
       type: object
       additionalProperties: true

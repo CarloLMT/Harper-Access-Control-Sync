@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useListSites } from "@workspace/api-client-react";
+import { useGetIntercomReadOnlyReport, useListSites } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   Users,
   Home,
   WifiOff,
+  Download,
 } from "lucide-react";
 
 const LS_SITE_KEY   = "intercom-sync-site-slug";
@@ -61,6 +62,32 @@ const POLL_INTERVAL = 2500;
 
 export default function IntercomSync() {
   const { toast } = useToast();
+  const { data: readOnlyReport, isLoading: reportLoading, error: reportError, refetch: refreshReport } = useGetIntercomReadOnlyReport();
+  const [exporting, setExporting] = useState(false);
+
+  async function downloadReport(format: "csv" | "xlsx", siteSlug?: string) {
+    setExporting(true);
+    try {
+      const params = new URLSearchParams({ format });
+      if (siteSlug) params.set("site", siteSlug);
+      const response = await fetch(`/api/sync/intercom/report/export?${params}`, { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        throw new Error(body.error ?? "Export failed");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = format === "xlsx" ? "intercom-east-west-report.xlsx" : `intercom-${siteSlug}.csv`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast({ title: "Export failed", description: error instanceof Error ? error.message : "Could not download report", variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const { data: sites, isLoading: isSitesLoading } = useListSites();
 
@@ -223,10 +250,56 @@ export default function IntercomSync() {
             <h1 className="text-xl sm:text-2xl font-bold">Intercom Directory Sync</h1>
           </div>
           <p className="text-muted-foreground text-sm">
-            Creates one intercom entry per unit so visitors see <strong>Unit 101</strong> instead of
-            scrolling through individual resident names. Re-run any time residents move in or out.
+            Phase 1 is read-only. It shows local Resident ID links; the UniFi API does not currently expose verifiable directory membership or invitation status.
           </p>
         </div>
+
+        <Card data-testid="card-intercom-read-only-report">
+          <CardHeader>
+            <CardTitle>East &amp; West Gate · Linked resident report</CardTitle>
+            <CardDescription>
+              Local database snapshot only. No UniFi scan or write is performed. Directory membership, call receivers and invitation status are unavailable—not “none” or “missing.”
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2 items-center">
+              <Button data-testid="button-refresh-intercom-report" variant="outline" onClick={() => void refreshReport()} disabled={reportLoading}>Refresh local report</Button>
+              <Button data-testid="button-export-intercom-workbook" variant="outline" disabled={exporting || !readOnlyReport} onClick={() => void downloadReport("xlsx")}>
+                <Download className="h-4 w-4 mr-2" />Excel · two site tabs
+              </Button>
+              {readOnlyReport && <span data-testid="text-intercom-report-freshness" className="text-xs text-muted-foreground">Local snapshot: {new Date(readOnlyReport.generatedAt).toLocaleString()}</span>}
+            </div>
+            {reportLoading && <p role="status">Loading local links…</p>}
+            {reportError && <p role="alert" className="text-sm text-destructive">Could not load intercom report. Check admin access and try again.</p>}
+            {readOnlyReport?.sites.map(site => (
+              <section key={site.siteSlug} className="rounded-lg border p-4 space-y-3" data-testid={`section-intercom-report-${site.siteSlug}`}>
+                <div className="flex flex-wrap gap-2 items-center justify-between">
+                  <h2 className="font-semibold">{site.siteName} · {site.rows.length} local links</h2>
+                  <Button data-testid={`button-export-intercom-${site.siteSlug}`} size="sm" variant="outline" disabled={exporting} onClick={() => void downloadReport("csv", site.siteSlug)}>
+                    <Download className="h-4 w-4 mr-1" />CSV · all {site.rows.length}
+                  </Button>
+                </div>
+                {site.rows.length === 0 ? <p className="text-sm text-muted-foreground">No locally linked residents for this site.</p> : (
+                  <div className="max-h-80 overflow-auto">
+                    <table className="w-full min-w-[950px] text-xs text-left">
+                      <thead><tr className="border-b"><th className="p-2">Resident ID</th><th className="p-2">Intended label</th><th className="p-2">UniFi user ID</th><th className="p-2">Local link / flags</th><th className="p-2">Directory</th><th className="p-2">Invitation</th></tr></thead>
+                      <tbody>{site.rows.map(row => (
+                        <tr key={row.residentId} className="border-b" data-testid={`row-intercom-${site.siteSlug}-${row.residentId}`}>
+                          <td className="p-2 font-mono">{row.residentId}</td>
+                          <td className="p-2">{row.intendedLabel || "Address or surname missing"}</td>
+                          <td className="p-2 font-mono break-all">{row.unifiUserId || "No local ID"}</td>
+                          <td className="p-2">{row.linkStatus}{row.flags.length > 0 ? ` · ${row.flags.join("; ")}` : ""}</td>
+                          <td className="p-2">{row.directoryStatus}</td>
+                          <td className="p-2">{row.invitationStatus}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            ))}
+          </CardContent>
+        </Card>
 
         {/* Settings */}
         <Card>
@@ -317,14 +390,16 @@ export default function IntercomSync() {
 
           <Button
             onClick={() => void handleRunSync()}
-            disabled={isSyncing || isPreviewing || !siteReady || isSitesLoading}
+            disabled
             className="gap-2"
+            title="Phase 2 writes are blocked until duplicate cleanup and Resident ID linking are verified on both sites."
           >
             {isSyncing
               ? <Loader2 className="h-4 w-4 animate-spin" />
               : <Play className="h-4 w-4" />}
             {isSyncing ? "Syncing…" : "Run sync"}
           </Button>
+          <p className="text-xs text-amber-700">Legacy unit sync is disabled during the read-only Phase 1 review. No directory or invitation writes are authorized.</p>
 
           {isSyncing && (
             <Button

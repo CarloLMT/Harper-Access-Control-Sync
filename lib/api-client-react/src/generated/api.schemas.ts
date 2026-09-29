@@ -5,6 +5,31 @@
  * Resident Access Management System API for UniFi Access integration
  * OpenAPI spec version: 0.1.0
  */
+export type IntercomReadOnlyReportSitesItemRowsItem = {
+  residentId: number;
+  residentName: string;
+  address: string;
+  intendedLabel: string;
+  unifiUserId: string;
+  linkStatus: string;
+  flags: string[];
+  directoryStatus: string;
+  invitationStatus: string;
+};
+
+export type IntercomReadOnlyReportSitesItem = {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  rows: IntercomReadOnlyReportSitesItemRowsItem[];
+};
+
+export interface IntercomReadOnlyReport {
+  generatedAt: string;
+  source: string;
+  sites: IntercomReadOnlyReportSitesItem[];
+}
+
 /**
  * Staff-only duplicate review document; protected plans and credential snapshots are excluded.
  */
@@ -2048,6 +2073,22 @@ export type SyncAllResidentsCatchUp =
 export const SyncAllResidentsCatchUp = {
   true: "true",
   false: "false",
+} as const;
+
+export type ExportIntercomReadOnlyReportParams = {
+  format: ExportIntercomReadOnlyReportFormat;
+  /**
+   * East or West Gate NVR slug; required for CSV
+   */
+  site?: string;
+};
+
+export type ExportIntercomReadOnlyReportFormat =
+  (typeof ExportIntercomReadOnlyReportFormat)[keyof typeof ExportIntercomReadOnlyReportFormat];
+
+export const ExportIntercomReadOnlyReportFormat = {
+  csv: "csv",
+  xlsx: "xlsx",
 } as const;
 
 export type TriggerLdapRefresh200 = {
