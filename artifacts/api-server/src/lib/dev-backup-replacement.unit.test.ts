@@ -33,7 +33,7 @@ const migratedResidentColumns = [
   "role", "notes", "unifi_user_id", "sync_status", "sync_error", "synced_at",
   "created_at", "updated_at", "source", "sec_first_name", "sec_last_name",
   "sec_address", "sec_email", "sec_phone", "archived_at", "self_registered",
-  "resident_type", "lease_expires_at", "has_pending_changes",
+  "resident_type", "lease_expires_at", "has_pending_changes", "merged_into",
 ];
 
 test("accepts residents and vehicles with columns appended by schema migrations", () => {
@@ -46,6 +46,9 @@ test("accepts residents and vehicles with columns appended by schema migrations"
 });
 
 test("still rejects missing and unexpected columns with useful details", () => {
+  assert.throws(() => subject.validateTableColumns("residents",
+    migratedResidentColumns.filter((name) => name !== "merged_into")),
+  /missing columns: merged_into/);
   assert.throws(() => subject.validateTableColumns("residents",
     migratedResidentColumns.filter((name) => name !== "lease_expires_at")),
   /missing columns: lease_expires_at/);

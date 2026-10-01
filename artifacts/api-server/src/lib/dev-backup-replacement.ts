@@ -25,7 +25,7 @@ const MAX_SQL_BYTES = 1024 * 1024 * 1024;
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
   users: ["id", "username", "password_hash", "role", "display_name", "is_active", "last_login_at", "created_at", "updated_at"],
-  residents: ["id", "first_name", "last_name", "unit_number", "address", "email", "phone", "role", "notes", "sec_first_name", "sec_last_name", "sec_address", "sec_email", "sec_phone", "source", "unifi_user_id", "sync_status", "sync_error", "synced_at", "resident_type", "self_registered", "has_pending_changes", "lease_expires_at", "archived_at", "created_at", "updated_at"],
+  residents: ["id", "first_name", "last_name", "unit_number", "address", "email", "phone", "role", "notes", "sec_first_name", "sec_last_name", "sec_address", "sec_email", "sec_phone", "source", "unifi_user_id", "sync_status", "sync_error", "synced_at", "resident_type", "self_registered", "has_pending_changes", "lease_expires_at", "archived_at", "merged_into", "created_at", "updated_at"],
   vehicles: ["id", "resident_id", "license_plate", "state", "make", "model", "color", "year", "rfid_tag", "toll_tag_number", "nfc_card", "is_primary", "created_at"],
   credentials: ["id", "resident_id", "type", "label", "pin_value", "nfc_token", "unifi_credential_id", "created_at"],
 };

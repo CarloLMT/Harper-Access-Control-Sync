@@ -142,3 +142,15 @@ does not mean copying platform bookkeeping into the application database.
 **How to apply:** Test the provided backup through both disposable restores and
 populated-target replacement. Permit platform metadata only in the initial
 disposable source; restore only application objects to the destination.
+
+Keep restore compatibility checks aligned with the application's required schema;
+do not bypass unknown-column rejection to make a newer production backup restore.
+
+**Why:** A valid production backup was rejected during rehearsal because the
+restore allowlist had not followed a resident-schema change. Conversely, restoring
+an older schema without fields the running app needs can leave Preview unusable.
+
+**How to apply:** When adding required application columns, update restore
+compatibility tests in the same change. Investigate schema mismatches in disposable
+rehearsals before replacing development; preserve atomic replacement and checksum
+verification.
