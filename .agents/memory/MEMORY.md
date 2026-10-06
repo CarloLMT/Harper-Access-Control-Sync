@@ -17,3 +17,4 @@
 - [Plate-only priority safety](plate-only-priority-safety.md) — CSVs prioritize, database identities authorize; development and production IDs are not identity-equivalent.
 - [Admin management boundary](admin-management-boundary.md) — management pages belong to the one verified admin principal, not every staff account.
 - [Sync creation integrity](sync-creation-integrity.md) — uncertain creates must reconcile, not retry; verified merges transfer ownership while preserving original creation history.
+- [Unofficial intercom API](intercom-unofficial-api.md) — internal-API pilot is authorized only for one West Gate test entry; report results before resident integration.
