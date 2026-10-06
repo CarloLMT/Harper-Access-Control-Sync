@@ -1,0 +1,35 @@
+Update the intercom work based on Phase 1 results. Work in this order and stop at each "REPORT" to show me results before continuing.
+
+STEP 1 – CONFIRM API WRITE SUPPORT
+- From the Phase 0 endpoint list, confirm whether any endpoint can create/update/delete intercom directory entries or doorbell call receivers. Answer: Yes / No / Partial, with endpoint names.
+- If YES: we'll use Replit to upload directly (Step 5A). If NO: we'll set up manually from a CSV (Step 5B).
+REPORT
+
+STEP 2 – VERIFY LINKS AGAINST THE CONTROLLERS
+- Fetch all users from East Gate NVR and West Gate NVR via API.
+- For every local link, replace "not verified" with: Verified / UniFi user not found / Name mismatch.
+
+STEP 3 – CLEAN DIRECTORY LABELS
+- Format: "Last name – house number + street" (e.g. "Patel – 10461 Wild Rice").
+- Strip city, state, ZIP, periods and extra spaces. Standardize Drive→Dr, Court→Ct, Lane→Ln, Trail→Trl, Street→St, Place→Pl, Way stays Way.
+
+STEP 4 – BUILD THE DIRECTORY DATA (per site)
+- Household view: one entry per street address, listing every resident to ring.
+- Per-person view: one row per resident with their label.
+- Exclude archived residents.
+- Separate tab for non-resident accounts (vendors, staff, Post Office, test accounts like "Live Mobile Tech", "Adam Unknown").
+- Separate tab listing every UniFi user linked to 2+ Resident IDs, with each resident's name and address, so I can split or merge them.
+- Only include residents whose link is "Verified".
+REPORT (export as Excel, one file per site)
+
+STEP 5A – IF API WRITE IS SUPPORTED
+- Dry-run first: show what would be created/updated/removed per site.
+- After my approval, upload using our existing API rate limit, one site at a time.
+- After that, sync only changes (new, moved, removed residents).
+
+STEP 5B – IF API WRITE IS NOT SUPPORTED
+- Produce a final per-site CSV for manual setup: directory label, residents to ring, UniFi User IDs, action (add / update / remove).
+- Add a "changes since last export" CSV so future updates are small.
+
+STEP 6 – ONGOING
+- Add to the nightly reconciliation report: residents missing a directory entry, entries pointing to unverified/duplicate/removed users.
