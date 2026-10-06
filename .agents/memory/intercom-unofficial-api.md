@@ -1,21 +1,10 @@
 ---
-name: Unofficial intercom API boundary
-description: Authorized internal-browser-API pilot and safety gates for intercom automation.
+name: Unofficial intercom automation boundary
+description: Browser automation replaces internal API replay; approval gates for live directory writes.
 ---
 
-The user explicitly authorized an isolated internal Access browser-API proof of
-concept after the official directory API limitation was established. Do not keep
-treating all unofficial API work as prohibited, and do not extend this permission
-to guessed endpoints or unrestricted resident writes.
+The user chose headless Playwright through the Access web console instead of an internal browser-API replay adapter. Clearly label it “unofficial – may break on UniFi Access UI updates.”
 
-**Why:** The user wants automatic directory and receiver updates, not only manual
-worksheets, and understands that unofficial APIs may break after updates.
+**Why:** The official API cannot manage directory entries or call receivers; the user wants UI automation but requires a connectivity report and confirmation before implementation.
 
-**How to apply:** Require sanitized browser evidence, dedicated secure console
-authentication, and the label “unofficial API – may break on firmware updates.”
-The initial live test is restricted to one disposable West Gate entry and a test
-receiver. Report that result before building resident-sync integration. Preserve
-both-site identity/duplicate readiness gates for later real-resident writes.
-Failures and unknown outcomes stop jobs; do not blindly retry mutations. Access
-version changes require isolated validation before affected jobs resume, without
-silently authorizing tests on other sites.
+**How to apply:** Confirm usable console UI routes and dedicated-account MFA requirements, then stop for approval. API tunnel reachability does not establish browser UI access. Use dedicated secure console credentials, not reused staff/cloud secrets. First live test is one disposable West Gate entry with screenshots and reopen/read verification after each action; report before resident-sync integration. Later resident writes require separate approval, dry-run, verified identity readiness, sequential sites and pacing. Unexpected UI or uncertain save halts writes and triggers an alert plus truthful manual CSV; never blindly retry mutations or expose resident screenshots publicly.
