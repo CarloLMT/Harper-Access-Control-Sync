@@ -17,4 +17,4 @@
 - [Plate-only priority safety](plate-only-priority-safety.md) — CSVs prioritize, database identities authorize; development and production IDs are not identity-equivalent.
 - [Admin management boundary](admin-management-boundary.md) — management pages belong to the one verified admin principal, not every staff account.
 - [Sync creation integrity](sync-creation-integrity.md) — uncertain creates must reconcile, not retry; verified merges transfer ownership while preserving original creation history.
-- [Unofficial intercom automation](intercom-unofficial-api.md) — use Playwright UI, not internal API replay; confirm connectivity first and report the single West pilot before syncing.
+- [On-site intercom automation](intercom-unofficial-api.md) — private LAN Playwright worker with outbound-only cloud jobs; no public admin console, single West pilot first.

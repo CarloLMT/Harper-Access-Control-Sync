@@ -1,10 +1,10 @@
 ---
-name: Unofficial intercom automation boundary
-description: Browser automation replaces internal API replay; approval gates for live directory writes.
+name: On-site intercom automation boundary
+description: Private LAN Playwright worker, outbound-only cloud coordination and live-write approval gates.
 ---
 
-The user chose headless Playwright through the Access web console instead of an internal browser-API replay adapter. Clearly label it “unofficial – may break on UniFi Access UI updates.”
+The user chose an on-site headless Playwright worker rather than internal API replay or cloud browser automation. Admin consoles must not be exposed to the internet; existing ngrok routes intentionally expose only API traffic. Replit coordinates jobs, while the worker connects outbound and uses private LAN console URLs. Clearly label it “unofficial – may break on UniFi Access UI updates.”
 
-**Why:** The official API cannot manage directory entries or call receivers; the user wants UI automation but requires a connectivity report and confirmation before implementation.
+**Why:** Both NVRs live on private networks, and the user explicitly refuses public admin-console exposure. API tunnel reachability does not establish browser UI access.
 
-**How to apply:** Confirm usable console UI routes and dedicated-account MFA requirements, then stop for approval. API tunnel reachability does not establish browser UI access. Use dedicated secure console credentials, not reused staff/cloud secrets. First live test is one disposable West Gate entry with screenshots and reopen/read verification after each action; report before resident-sync integration. Later resident writes require separate approval, dry-run, verified identity readiness, sequential sites and pacing. Unexpected UI or uncertain save halts writes and triggers an alert plus truthful manual CSV; never blindly retry mutations or expose resident screenshots publicly.
+**How to apply:** Validate worker routing to both subnets and dedicated-account MFA locally. Keep console credentials and browser sessions on-site; issue a distinct scoped machine credential for cloud job pickup/results. Design only until approved. Initial live test is one disposable West entry with screenshots and reopen verification; report before resident-sync integration. Later resident writes need separate approval, dry-run, identity readiness, sequential sites and pacing. Unexpected UI or uncertain save stops writes and triggers alert/manual CSV. Leases and retry-safe result uploads do not guarantee exactly-once UI mutations: reconcile uncertain writes rather than blindly retry. Screenshots contain resident data and must stay private.
