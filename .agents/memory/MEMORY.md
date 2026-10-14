@@ -18,3 +18,4 @@
 - [Admin management boundary](admin-management-boundary.md) — management pages belong to the one verified admin principal, not every staff account.
 - [Sync creation integrity](sync-creation-integrity.md) — uncertain creates must reconcile, not retry; verified merges transfer ownership while preserving original creation history.
 - [On-site intercom automation](intercom-unofficial-api.md) — private LAN Playwright worker with outbound-only cloud jobs; no public admin console, single West pilot first.
+- [Registration review boundary](registration-review-boundary.md) — successful site sync leaves new-registration review; remaining console failures stay in resident repair views.
