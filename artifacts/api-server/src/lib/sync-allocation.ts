@@ -3,6 +3,7 @@ import type { UnifiUser } from "./unifi";
 import { normalizeResidentName } from "./resident-identity";
 import { identityEmail, identityPhone, identityEmails, identityPhones, plausibleLocalIdentity, resolveSyncIdentity, type SyncIdentityCandidate } from "./sync-identity";
 import { discoverIdentityCredentials, resolveCredentialIdentity, sharedIdentityCredentials, type IdentityCredentials } from "./sync-credential-identity";
+import { UnifiAccountConflictError } from "./unifi-account-conflict";
 
 type Resident = SyncIdentityCandidate & { id: number; mergedInto?: number | null; archivedAt?: Date | null };
 export interface CreationAttempt {
@@ -90,6 +91,24 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     a.identityKeys.some((key) => identity.identityKeys.includes(key)))) {
     return review("Another profile has a creation record for overlapping identity details");
   }
+  const readUnlinkedInventory = async () => {
+    let users = await adapter.listUsersStrict();
+    if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
+      return review("Another local profile shares this name or contact information");
+    }
+    if (adapter.credentials) {
+      for (const [id, credentials] of adapter.localCredentials ?? []) {
+        if (id !== resident.id && sharedIdentityCredentials(adapter.credentials, credentials)) {
+          return review("Another local profile shares plate, PIN or NFC ownership");
+        }
+      }
+      users = await discoverIdentityCredentials(users, adapter.credentials, adapter.getUser);
+    }
+    return users;
+  };
+  const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials
+    ? resolveCredentialIdentity(resident, adapter.credentials, users, adapter.owners)
+    : resolveSyncIdentity(resident, null, users, adapter.owners);
   let inventory: UnifiUser[];
   if (storedId) {
     // Ownership is checked before even updating the remote profile.
@@ -108,21 +127,10 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     // requires exact existence and an exclusive claim before any credentials.
     if (!adapter.storedId && attempt?.unifiUserId) adapter.owners.set(storedId, [resident.id]);
   } else {
-    inventory = await adapter.listUsersStrict();
-    if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
-      return review("Another local profile shares this name or contact information");
-    }
-    if (adapter.credentials) {
-      for (const [id, credentials] of adapter.localCredentials ?? []) {
-        if (id !== resident.id && sharedIdentityCredentials(adapter.credentials, credentials)) {
-          return review("Another local profile shares plate, PIN or NFC ownership");
-        }
-      }
-      inventory = await discoverIdentityCredentials(inventory, adapter.credentials, adapter.getUser);
-    }
+    inventory = await readUnlinkedInventory();
   }
-  let resolvedId = !storedId && adapter.credentials
-    ? resolveCredentialIdentity(resident, adapter.credentials, inventory, adapter.owners)
+  let resolvedId = !storedId
+    ? resolveUnlinked(inventory)
     : resolveSyncIdentity(resident, storedId, inventory, adapter.owners);
   let finalAttempt = attempt;
   if (!resolvedId) {
@@ -139,11 +147,24 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
       // exclusive claim, and local mapping then commit in one transaction.
       finalAttempt = { ...pending, unifiUserId: resolvedId };
       await adapter.saveAttempt(finalAttempt);
-    } catch {
+    } catch (error) {
       // Never delete a pending intent, even when recording 'unknown' fails.
       // A failed acknowledgement of saveAttempt may still have committed. Do
       // not overwrite a returned remote ID with null on the recovery write.
       await adapter.saveAttempt({ ...(finalAttempt ?? pending), state: "unknown" }).catch(() => undefined);
+      if (error instanceof UnifiAccountConflictError) {
+        // One fresh complete lookup after a confirmed duplicate, never a
+        // second POST or weaker ownership rules. The journal survives failure.
+        const recoveredId = resolveUnlinked(await readUnlinkedInventory());
+        if (!recoveredId) return review("Console reports an existing account but no unique corroborated identity was found");
+        const exact = await adapter.getUser(recoveredId);
+        if (!exact || exact.id !== recoveredId || resolveUnlinked([exact]) !== recoveredId) {
+          return review("Existing account identity could not be confirmed by exact read-back");
+        }
+        await adapter.finalize(recoveredId, { ...pending, state: "confirmed", unifiUserId: recoveredId });
+        await adapter.sync(recoveredId);
+        return recoveredId;
+      }
       throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
     }
   } else {

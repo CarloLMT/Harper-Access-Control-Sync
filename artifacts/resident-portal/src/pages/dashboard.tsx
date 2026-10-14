@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { getGetRecentActivityQueryKey, useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
+import { getGetRecentActivityQueryKey, getGetDashboardStatsQueryKey, useGetDashboardStats, useGetRecentActivity, useHealthCheck } from "@workspace/api-client-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Car, Key, AlertCircle, CheckCircle2, ServerCrash, Clock, Shield, Waves, Copy, Check, ClipboardList, ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,7 +42,9 @@ function CopyLinkButton({ path, label, icon: Icon, color }: {
 export default function Dashboard() {
   const { user } = useAuth();
   const showRecentActivity = user?.isAdmin === true;
-  const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
+  const { data: stats, isLoading: statsLoading } = useGetDashboardStats({
+    query: { queryKey: getGetDashboardStatsQueryKey(), refetchInterval: 15_000, refetchOnMount: "always" },
+  });
   const { data: activity, isLoading: activityLoading } = useGetRecentActivity(
     { limit: 5 },
     { query: { enabled: showRecentActivity, queryKey: getGetRecentActivityQueryKey({ limit: 5 }) } },

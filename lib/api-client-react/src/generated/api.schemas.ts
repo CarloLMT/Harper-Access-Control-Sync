@@ -494,6 +494,8 @@ export interface Resident {
    */
   leaseExpiresAt?: string | null;
   selfRegistered?: boolean;
+  /** Server-owned review state; excludes residents with any successful site sync history. */
+  isPendingRegistration?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -1932,7 +1934,7 @@ export type ListResidentsParams = {
    */
   residentType?: ListResidentsResidentType;
   /**
-   * Separate operational views: residents eligible for bulk sync, tenants awaiting lease approval, or new self-registrations awaiting staff review.
+   * new_registrations includes all self-registration history; pending_registrations includes only active pending/error submissions without successful site sync history.
    */
   residentGroup?: ListResidentsResidentGroup;
   /**
@@ -2020,6 +2022,7 @@ export const ListResidentsResidentGroup = {
   sync_eligible: "sync_eligible",
   unverified_tenants: "unverified_tenants",
   new_registrations: "new_registrations",
+  pending_registrations: "pending_registrations",
 } as const;
 
 export type ListResidentsSyncedSiteExclusive =

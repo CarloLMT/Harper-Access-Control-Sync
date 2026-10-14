@@ -4,6 +4,7 @@ import { db, residentsTable, vehiclesTable, credentialsTable, residentAccessPoli
 import { GetRecentActivityQueryParams } from "@workspace/api-zod";
 import { sql } from "drizzle-orm";
 import { isBuiltinAdmin } from "../lib/admin-access";
+import { pendingRegistrationCondition } from "../lib/pending-registration";
 
 const router: IRouter = Router();
 
@@ -26,17 +27,11 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
   const [{ count: vehicleCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(vehiclesTable);
   const [{ count: credCount }] = await db.select({ count: sql<number>`count(*)::int` }).from(credentialsTable);
 
-  // Pending self-registrations awaiting staff review: self-registered via form, not yet entered the sync pipeline, not archived
+  // Keep dashboard, workqueue and resident detail on the same review rule.
   const [{ count: pendingRegistrations }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(residentsTable)
-    .where(
-      and(
-        eq(residentsTable.selfRegistered, true),
-        sql`${residentsTable.syncStatus} IN ('not_synced', 'error')`,
-        isNull(residentsTable.archivedAt),
-      ),
-    );
+    .where(pendingRegistrationCondition());
 
   // Count residents per location based on assigned access policies
   const locationRows = await db.execute(sql`

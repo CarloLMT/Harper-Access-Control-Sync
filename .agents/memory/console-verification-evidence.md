@@ -33,6 +33,18 @@ Treat development sync controls as capable of affecting real consoles, not as a 
 
 **How to apply:** Intercept all API traffic in browser interaction tests with synthetic resident/job responses; test backend eligibility and destination guards separately with mocks. Cover zero-selection controls, other-site jobs, stopped/partial progress, and uncertain POST outcomes. Never submit a real sync just to prove the button works.
 
+Use one mock-or-abort API route handler for browser safety checks. A more-specific
+handler using `route.continue()` bypasses earlier catch-all handlers rather than
+delegating to them.
+
+**Why:** A mocked resident-detail test let ancillary GETs reach the authenticated
+server despite an earlier catch-all. No live mutation was recorded, but the test
+could not be called fully network-isolated.
+
+**How to apply:** Install interception before navigation in a fresh context,
+abort unknown API paths, and never use `route.continue()` for API requests in
+mock-only tests against this environment.
+
 Bulk catch-up should continue after individual resident failures and provide a saved, interactive online resident-by-resident report; do not reintroduce stop-on-first-error or make CSV the primary report.
 
 **Why:** The user explicitly rejected automatic stopping after a credential failure, then clarified that the online report must let staff select failed attempts for retry; CSV is optional. Existing immutable batch membership can span multiple retry sessions, so a batch alone does not identify a report.

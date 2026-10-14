@@ -835,10 +835,15 @@ export const ListResidentsQueryParams = zod.object({
       "If 'tenant', return only tenants; if 'non_tenant', exclude tenants.",
     ),
   residentGroup: zod
-    .enum(["sync_eligible", "unverified_tenants", "new_registrations"])
+    .enum([
+      "sync_eligible",
+      "unverified_tenants",
+      "new_registrations",
+      "pending_registrations",
+    ])
     .optional()
     .describe(
-      "Separate operational views: residents eligible for bulk sync, tenants awaiting lease approval, or new self-registrations awaiting staff review.",
+      "new_registrations includes all self-registration history; pending_registrations includes only active pending\/error submissions without successful site sync history.",
     ),
   policyIds: zod.coerce
     .string()
@@ -948,6 +953,12 @@ export const ListResidentsResponseItem = zod.object({
       "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
     ),
   selfRegistered: zod.boolean().optional(),
+  isPendingRegistration: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Server-owned review state; excludes residents with any successful site sync history.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -1123,6 +1134,12 @@ export const GetResidentResponse = zod
         "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
       ),
     selfRegistered: zod.boolean().optional(),
+    isPendingRegistration: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Server-owned review state; excludes residents with any successful site sync history.",
+      ),
     createdAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   })
@@ -1297,6 +1314,12 @@ export const UpdateResidentResponse = zod.object({
       "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
     ),
   selfRegistered: zod.boolean().optional(),
+  isPendingRegistration: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Server-owned review state; excludes residents with any successful site sync history.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -1406,6 +1429,12 @@ export const ArchiveResidentResponse = zod.object({
       "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
     ),
   selfRegistered: zod.boolean().optional(),
+  isPendingRegistration: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Server-owned review state; excludes residents with any successful site sync history.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -1493,6 +1522,12 @@ export const UnarchiveResidentResponse = zod.object({
       "Lease expiry date for tenant residents; null for non-tenants or tenants with no approved lease",
     ),
   selfRegistered: zod.boolean().optional(),
+  isPendingRegistration: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Server-owned review state; excludes residents with any successful site sync history.",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });

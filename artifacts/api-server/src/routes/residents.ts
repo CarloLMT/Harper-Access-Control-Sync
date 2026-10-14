@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { normalizeResidentFields } from "../lib/format";
 import { LIST_SYNC_ERROR_LIMIT, listSiteAccounts } from "../lib/resident-list-summary";
 import { residentSearchCondition } from "../lib/resident-search";
+import { pendingRegistrationCondition } from "../lib/pending-registration";
 import {
   db,
   residentsTable,
@@ -93,6 +94,7 @@ router.get("/residents", async (req, res): Promise<void> => {
   let query = db
     .select({
       ...getTableColumns(residentsTable),
+      isPendingRegistration: pendingRegistrationCondition().as("is_pending_registration"),
       syncError: sql<string | null>`left(${residentsTable.syncError}, ${LIST_SYNC_ERROR_LIMIT + 1})`,
       syncedSiteCount, syncedSiteNames, erroredSiteNames, syncBatchId,
     })
@@ -172,6 +174,8 @@ router.get("/residents", async (req, res): Promise<void> => {
     );
   } else if (residentGroup === "new_registrations") {
     conditions.push(eq(residentsTable.selfRegistered, true));
+  } else if (residentGroup === "pending_registrations") {
+    conditions.push(pendingRegistrationCondition());
   }
   if (policyIds) {
     const ids = policyIds.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isFinite(n));
@@ -603,7 +607,10 @@ router.get("/residents/:id", async (req, res): Promise<void> => {
   }
 
   const [resident] = await db
-    .select()
+    .select({
+      ...getTableColumns(residentsTable),
+      isPendingRegistration: pendingRegistrationCondition().as("is_pending_registration"),
+    })
     .from(residentsTable)
     .where(eq(residentsTable.id, params.data.id));
   if (!resident) {

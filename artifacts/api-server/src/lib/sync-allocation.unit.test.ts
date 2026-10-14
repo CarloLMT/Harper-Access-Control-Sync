@@ -3,9 +3,62 @@ import test from "node:test";
 import { allocateSyncIdentity, creationIdentity, hasUnresolvedImportReservation, type AllocationAdapter, type CreationAttempt } from "./sync-allocation";
 import { createSiteClient, type UnifiUser } from "./unifi";
 import { withSyncSiteLock } from "./sync-site-lock";
+import { UnifiAccountConflictError, isUnifiAccountConflict } from "./unifi-account-conflict";
 
 const resident = { id: 1, firstName: "Alice", lastName: "Smith", email: "alice@resident.test", phone: "5551234567", address: null };
 const remote = { id: "remote", first_name: "Alice", last_name: "Smith", user_email: resident.email, phone: resident.phone };
+test("only the evidenced account conflict code authorizes bounded reconciliation", () => {
+  assert.equal(isUnifiAccountConflict("CODE_ADMIN_EMAIL_EXIST"), true);
+  for (const code of [undefined, null, "Already exists in UniFi", "CODE_CREDS_LICENSE_PLATE_ALREADY_EXIST", "CODE_SYSTEM_ERROR"]) {
+    assert.equal(isUnifiAccountConflict(code), false);
+  }
+});
+
+test("confirmed duplicate is reconciled by one fresh inventory, exact read and claim before update", async () => {
+  const h = harness();
+  let creates = 0, scans = 0, updates = 0, reads = 0;
+  h.adapter.listUsersStrict = async () => ++scans === 1 ? [] : [remote];
+  h.adapter.getUser = async (id) => { reads++; assert.equal(id, remote.id); return remote; };
+  h.adapter.sync = async (id) => {
+    if (!id) { creates++; throw new UnifiAccountConflictError(); }
+    assert.equal(h.adapter.storedId, remote.id, "claim must commit before update");
+    updates++;
+    return id;
+  };
+  assert.equal(await allocateSyncIdentity(resident, h.adapter), remote.id);
+  assert.deepEqual({ creates, scans, updates, reads }, { creates: 1, scans: 2, updates: 1, reads: 1 });
+  assert.equal(h.adapter.attempts[0]?.state, "confirmed");
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.equal(creates, 1, "subsequent attempts update the recovered ID");
+});
+
+test("duplicate recovery fails closed for missing, ambiguous, owned, incomplete or changed identities", async () => {
+  for (const mode of ["missing", "ambiguous", "owned", "incomplete", "wrong-id", "changed-contact", "persist"]) {
+    const h = harness();
+    let scans = 0, creates = 0, updates = 0;
+    h.adapter.listUsersStrict = async () => {
+      if (++scans === 1) return [];
+      if (mode === "incomplete") throw new Error("inventory incomplete");
+      if (mode === "missing") return [];
+      if (mode === "owned") h.adapter.owners.set(remote.id, [99]);
+      return mode === "ambiguous" ? [remote, { ...remote, id: "other" }] : [remote];
+    };
+    h.adapter.getUser = async () => mode === "wrong-id" ? { ...remote, id: "wrong" }
+      : mode === "changed-contact" ? { ...remote, user_email: "different@resident.test" } : remote;
+    h.adapter.sync = async (id) => {
+      if (id) { updates++; return id; }
+      creates++;
+      throw new UnifiAccountConflictError();
+    };
+    if (mode === "persist") h.failPersist(true);
+    await assert.rejects(allocateSyncIdentity(resident, h.adapter));
+    assert.deepEqual({ creates, updates, scans }, { creates: 1, updates: 0, scans: 2 }, mode);
+    assert.equal(h.adapter.attempts[0]?.state, "unknown");
+    // An unresolved conflict must never grant permission for another POST.
+    await allocateSyncIdentity(resident, h.adapter).catch(() => {});
+    assert.equal(creates, 1, mode);
+  }
+});
 test("imports cannot allocate around an unresolved creation journal without a claim", () => {
   const attempt: CreationAttempt = { ...creationIdentity(resident), residentId: resident.id,
     state: "pending", unifiUserId: remote.id };

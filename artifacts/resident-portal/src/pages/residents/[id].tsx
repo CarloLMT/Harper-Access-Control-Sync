@@ -13,6 +13,7 @@ import {
   useAssignAccessPolicy,
   useListResidentSiteAccess, getListResidentSiteAccessQueryKey,
   getListResidentsQueryKey,
+  getGetDashboardStatsQueryKey,
   useListTenantRegistrations, getListTenantRegistrationsQueryKey,
   useUploadTenantLeaseDocument,
   useApproveTenantRegistration,
@@ -59,7 +60,7 @@ export default function ResidentDetail() {
   const queryClient = useQueryClient();
 
   const { data: resident, isLoading: isResidentLoading } = useGetResident(id, { 
-    query: { enabled: !!id, queryKey: getGetResidentQueryKey(id) } 
+    query: { enabled: !!id, queryKey: getGetResidentQueryKey(id), refetchInterval: 15_000, refetchOnMount: "always" } 
   });
 
   const { data: vehicles, isLoading: isVehiclesLoading } = useListResidentVehicles(id, {
@@ -144,6 +145,7 @@ export default function ResidentDetail() {
       await updateMutation.mutateAsync({ id, data: formData });
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
       setIsEditing(false);
       toast({ title: "Profile updated successfully" });
     } catch (e) {
@@ -157,6 +159,7 @@ export default function ResidentDetail() {
       queryClient.invalidateQueries({ queryKey: getGetResidentQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentSiteAccessQueryKey(id) });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
       if (!result.success) {
         toast({
           title: "Failed to sync resident",
@@ -429,7 +432,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
               Print
             </Button>
             <Button
-              onClick={resident.selfRegistered ? () => setShowSyncConfirm(true) : handleSync}
+              onClick={resident.isPendingRegistration !== false && resident.selfRegistered ? () => setShowSyncConfirm(true) : handleSync}
               disabled={syncMutation.isPending}
               variant="outline"
               data-testid="btn-sync"
@@ -459,7 +462,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
           </div>
         )}
 
-        {resident.selfRegistered && (
+        {resident.isPendingRegistration && (
           <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3.5">
             <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0 text-amber-600" />
             <div className="flex-1 min-w-0">

@@ -2,6 +2,7 @@ import { logger } from "./logger";
 import https from "node:https";
 import { syncVerifiedLicensePlates } from "./unifi-license-plates";
 import { confirmsExpectedNfcToken, confirmsExpectedPinToken } from "./unifi-credential-guards";
+import { isUnifiAccountConflict, UnifiAccountConflictError } from "./unifi-account-conflict";
 
 const UNIFI_HOST      = process.env.UNIFI_HOST;
 const UNIFI_API_TOKEN = process.env.UNIFI_API_TOKEN;
@@ -203,8 +204,8 @@ async function fetchAllUsersForSite(
     }
 
     if (!result) {
-      // All retries exhausted — return whatever we accumulated. createUser() will
-      // fall back to the CODE_ADMIN_EMAIL_EXIST recovery path for any missed users.
+      // Legacy read-only callers may receive partial results. Allocation must
+      // use listUsersStrict, never these results, to authorize creation.
       logger.error(
         { siteSlug, page, collected: all.length, err: lastErr?.message },
         "fetchAllUsersForSite: giving up after retries; returning partial list",
@@ -307,6 +308,9 @@ export async function siteRequest<T>(
   }, "UniFi site response");
 
   if (res.status < 200 || res.status >= 300) {
+    if (method === "POST" && path === `${ACCESS_API}/users` && isUnifiAccountConflict(responseCode)) {
+      throw new UnifiAccountConflictError();
+    }
     throw new Error(`UniFi [${siteSlug}] ${method} ${path} → ${res.status}: ${res.body}`);
   }
   if (res.status === 204) return undefined as T;
@@ -658,6 +662,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async createUser(payload: UnifiUserPayload): Promise<UnifiUser> {
       const result = await req<{ data: UnifiUser; code?: string }>("POST", `${ACCESS_API}/users`, payload);
+      if (isUnifiAccountConflict(result?.code)) throw new UnifiAccountConflictError();
 
       // Never recover a rejected POST by first-name/email search in a partial
       // cache. The journaled allocation layer alone may reconcile strict reads.

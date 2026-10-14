@@ -4,6 +4,7 @@ import {
   useListResidents,
   useDeleteResident,
   getListResidentsQueryKey,
+  getGetDashboardStatsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -36,16 +37,9 @@ import { Search, ClipboardCheck, MoreHorizontal, Trash2, ChevronLeft, ChevronRig
 const PAGE_SIZES = ["25", "50", "100", "all"] as const;
 
 function syncStatusBadge(status: string) {
-  switch (status) {
-    case "synced":
-      return <Badge className="bg-green-100 text-green-800 border-green-300">Synced</Badge>;
-    case "pending":
-      return <Badge className="bg-yellow-100 text-yellow-800 border-yellow-300">Pending</Badge>;
-    case "error":
-      return <Badge variant="destructive">Error</Badge>;
-    default:
-      return <Badge variant="outline" className="text-muted-foreground">Not Synced</Badge>;
-  }
+  return status === "error"
+    ? <Badge variant="destructive">Error</Badge>
+    : <Badge className="bg-yellow-100 text-yellow-800 border-yellow-300">Pending</Badge>;
 }
 
 function roleBadge(role: string) {
@@ -73,10 +67,13 @@ export default function PendingRegistrations() {
   const [pageSize, setPageSize] = useState<string>("25");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const { data: residents, isLoading } = useListResidents({
-    selfRegistered: "true",
+  const listParams = {
+    residentGroup: "pending_registrations" as const,
     search: search || undefined,
     role: role !== "all" ? (role as "resident" | "staff" | "vendor" | "guest") : undefined,
+  };
+  const { data: residents, isLoading, isError, refetch } = useListResidents(listParams, {
+    query: { queryKey: getListResidentsQueryKey(listParams), refetchInterval: 15_000, refetchOnMount: "always" },
   });
 
   const deleteMutation = useDeleteResident();
@@ -86,6 +83,7 @@ export default function PendingRegistrations() {
     try {
       await deleteMutation.mutateAsync({ id: deleteId });
       queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
       toast({ title: "Registration deleted" });
     } catch {
       toast({ title: "Failed to delete registration", variant: "destructive" });
@@ -94,7 +92,8 @@ export default function PendingRegistrations() {
     }
   };
 
-  const pendingResidents = residents?.filter(r => r.syncStatus === "not_synced" || r.syncStatus === "error") ?? [];
+  // Membership is authoritative on the server, shared with dashboard/detail.
+  const pendingResidents = residents ?? [];
   const total = pendingResidents.length;
   const pageSizeNum = pageSize === "all" ? Math.max(total, 1) : parseInt(pageSize, 10);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeNum));
@@ -117,7 +116,7 @@ export default function PendingRegistrations() {
               Residents who self-registered via the access form and are awaiting staff review.
             </p>
           </div>
-          {!isLoading && total > 0 && (
+          {!isLoading && !isError && total > 0 && (
             <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-sm px-3 py-1 shrink-0">
               {total} awaiting review
             </Badge>
@@ -130,7 +129,8 @@ export default function PendingRegistrations() {
           <span>
             These residents <strong>will not be synced to UniFi</strong> automatically. Open each record to review their
             details, assign credentials and access policies, then click <strong>Sync to UniFi</strong> to activate their
-            access.
+            access. Once a site sync succeeds, the resident leaves this queue.
+            Remaining console errors are shown under <Link href="/residents" className="underline font-medium">Residents</Link>.
           </span>
         </div>
 
@@ -184,13 +184,20 @@ export default function PendingRegistrations() {
                 <TableHead>Unit</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Contact</TableHead>
-                <TableHead>Sync Status</TableHead>
+                <TableHead>Registration Status</TableHead>
                 <TableHead>Registered</TableHead>
                 <TableHead className="w-[52px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading ? (
+              {isError ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-28 text-center text-destructive">
+                    Could not load pending registrations.{" "}
+                    <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
+                  </TableCell>
+                </TableRow>
+              ) : isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
                     {Array.from({ length: 7 }).map((_, j) => (
