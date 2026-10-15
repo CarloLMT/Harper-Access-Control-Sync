@@ -64,6 +64,49 @@ test("unconfirmed assignment is not reported as synced", async () => {
   {} as never), /Verification unavailable/);
 });
 
+test("partial read-back remains a failure after bounded verification retries", async () => {
+  let reads = 0;
+  let writes = 0;
+  const policies = [{ id: "gate", name: "Gate" }, { id: "pool", name: "Pool" }];
+  await assert.rejects(syncAndVerifyAccessPolicies({
+    fetchPoliciesStrict: async () => policies,
+    assignPoliciesToUser: async () => { writes++; },
+    getUserAccessPoliciesStrict: async () => { reads++; return [policies[0]]; },
+  } as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+  policies.map(({ name }) => ({ policy: { name, unifiPolicyId: null } })),
+  { warn: () => {} } as never), /did not confirm access policies: Pool/);
+  assert.equal(reads, 3);
+  assert.equal(writes, 1);
+});
+
+test("rejected policy assignment cannot reach successful verification", async () => {
+  let reads = 0;
+  await assert.rejects(syncAndVerifyAccessPolicies({
+    fetchPoliciesStrict: async () => [{ id: "gate", name: "Gate" }],
+    assignPoliciesToUser: async () => { throw new Error("Policy assignment rejected"); },
+    getUserAccessPoliciesStrict: async () => { reads++; return []; },
+  } as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+  [{ policy: { name: "Gate", unifiPolicyId: null } }], {} as never),
+  /Policy assignment rejected/);
+  assert.equal(reads, 0);
+});
+
+test("unassigned policies never grant extra access and duplicate local assignments are deduplicated", async () => {
+  let assigned: string[] = [];
+  await syncAndVerifyAccessPolicies({
+    fetchPoliciesStrict: async () => [
+      { id: "gate", name: "Gate" },
+      { id: "admin1", name: "Admin" },
+      { id: "admin2", name: "Admin" },
+    ],
+    assignPoliciesToUser: async (_id: string, ids: string[]) => { assigned = ids; },
+    getUserAccessPoliciesStrict: async () => [{ id: "gate", name: "Gate" }],
+  } as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+  ["Gate", " gate "].map((name) => ({ policy: { name, unifiPolicyId: "foreign" } })),
+  { info: () => {} } as never);
+  assert.deepEqual(assigned, ["gate"]);
+});
+
 test("complete policy assignment verifies every resolved policy", async () => {
   const policies = [{ id: "gate", name: "Gate" }, { id: "pool", name: "Pool" }];
   let assigned: string[] = [];
