@@ -212,11 +212,13 @@ export async function syncAndVerifyAccessPolicies(
     const name = policy.name.trim().toLowerCase();
     sitePolicyByName.set(name, sitePolicyByName.has(name) ? null : policy);
   }
-  const unmatchedNames = policyRows
-    .filter((row) => !sitePolicyByName.get(row.policy.name.trim().toLowerCase()))
+  // Local assignments span multiple controllers. Absence on this controller is
+  // expected for another site's policy; a duplicate name here is not safe.
+  const ambiguousNames = policyRows
+    .filter((row) => sitePolicyByName.get(row.policy.name.trim().toLowerCase()) === null)
     .map((row) => row.policy.name);
-  if (unmatchedNames.length) {
-    throw new Error(`Access policies missing or ambiguous on ${site.name}: ${unmatchedNames.join(", ")}`);
+  if (ambiguousNames.length) {
+    throw new Error(`Access policy names are ambiguous on ${site.name}: ${ambiguousNames.join(", ")}`);
   }
   const matchingPolicies = [
     ...new Map(

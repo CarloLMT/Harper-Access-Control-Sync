@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { syncAndVerifyAccessPolicies } from "./sync-engine";
 
-test("all locally assigned policies must resolve uniquely before any policy write", async () => {
+test("ambiguous assigned names and no site matches block before any policy write", async () => {
   for (const inventory of [
-    [{ id: "gate", name: "Gate" }],
+    [{ id: "other", name: "Other" }],
     [{ id: "gate", name: "Gate" }, { id: "pool1", name: "Pool" }, { id: "pool2", name: " pool " }],
   ]) {
     let writes = 0;
@@ -16,9 +16,52 @@ test("all locally assigned policies must resolve uniquely before any policy writ
       client as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
       ["Gate", "Pool"].map((name) => ({ policy: { name, unifiPolicyId: null } })),
       {} as never,
-    ), /missing or ambiguous.*Pool/);
+    ), /ambiguous.*Pool|No locally assigned access policy matched/);
     assert.equal(writes, 0);
   }
+});
+
+test("each site assigns only its own matching policies using that site's IDs", async () => {
+  const names = ["East Gate", "West Gate", "Pool Barn", "Palmetto"];
+  const rows = names.map((name) => ({ policy: { name, unifiPolicyId: "foreign-id" } }));
+  for (const [index, name] of names.entries()) {
+    const policies = [{ id: `site-${index}`, name: ` ${name.toUpperCase()} ` }];
+    let assigned: string[] = [];
+    let verified = false;
+    await syncAndVerifyAccessPolicies({
+      fetchPoliciesStrict: async () => policies,
+      assignPoliciesToUser: async (_id: string, ids: string[]) => { assigned = ids; },
+      getUserAccessPoliciesStrict: async () => { verified = true; return policies; },
+    } as never, "user", { name, slug: `site-${index}` } as never, rows,
+    { info: () => {} } as never);
+    assert.deepEqual(assigned, [`site-${index}`]);
+    assert.equal(verified, true);
+  }
+});
+
+test("no local assignments or failed inventory never writes policies", async () => {
+  let writes = 0;
+  const client = {
+    fetchPoliciesStrict: async () => { throw new Error("Incomplete inventory"); },
+    assignPoliciesToUser: async () => { writes++; },
+  };
+  for (const rows of [[], [{ policy: { name: "Gate", unifiPolicyId: null } }]]) {
+    await assert.rejects(syncAndVerifyAccessPolicies(
+      client as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+      rows, {} as never,
+    ), /No access policies|Incomplete inventory/);
+  }
+  assert.equal(writes, 0);
+});
+
+test("unconfirmed assignment is not reported as synced", async () => {
+  await assert.rejects(syncAndVerifyAccessPolicies({
+    fetchPoliciesStrict: async () => [{ id: "gate", name: "Gate" }],
+    assignPoliciesToUser: async () => {},
+    getUserAccessPoliciesStrict: async () => { throw new Error("Verification unavailable"); },
+  } as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+  [{ policy: { name: "Gate", unifiPolicyId: null } }],
+  {} as never), /Verification unavailable/);
 });
 
 test("complete policy assignment verifies every resolved policy", async () => {
