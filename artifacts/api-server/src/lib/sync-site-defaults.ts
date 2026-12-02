@@ -43,7 +43,7 @@ const SITE_DEFAULTS: Array<{
   {
     slug: "west-gate-nvr",
     name: "West Gate NVR",
-    host: "192.168.3.157",
+    host: "192.168.3.55",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_WEST_GATE_NVR",
     bridgeHost: "westgate.ngrok.app",
@@ -52,7 +52,7 @@ const SITE_DEFAULTS: Array<{
   {
     slug: "east-gate-nvr",
     name: "East Gate NVR",
-    host: "192.168.1.131",
+    host: "192.168.1.55",
     port: 12445,
     tokenEnvKey: "UNIFI_API_TOKEN_EAST_GATE_NVR",
     bridgeHost: "eastgate.ngrok.app",
