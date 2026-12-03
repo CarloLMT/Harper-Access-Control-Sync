@@ -93,7 +93,13 @@ export default function PendingRegistrations() {
   };
 
   // Membership is authoritative on the server, shared with dashboard/detail.
-  const pendingResidents = residents ?? [];
+  // Newest registrations first; missing dates sink to the bottom.
+  const pendingResidents = [...(residents ?? [])].sort((a, b) => {
+    const ta = a.createdAt ? new Date(a.createdAt).getTime() : -Infinity;
+    const tb = b.createdAt ? new Date(b.createdAt).getTime() : -Infinity;
+    if (tb !== ta) return tb > ta ? 1 : -1;
+    return b.id - a.id;
+  });
   const total = pendingResidents.length;
   const pageSizeNum = pageSize === "all" ? Math.max(total, 1) : parseInt(pageSize, 10);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeNum));
