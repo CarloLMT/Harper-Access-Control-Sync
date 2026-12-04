@@ -1,12 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   useListResidents,
   useDeleteResident,
   getListResidentsQueryKey,
   getGetDashboardStatsQueryKey,
+  useGetSyncStatus,
+  getGetSyncStatusQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/auth-context";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ResidentSyncProgress } from "@/components/resident-sync-progress";
+import type { BulkSyncProgress } from "@/components/console-sync-progress";
+import { retainVisibleSelection } from "@/lib/review-safety";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +47,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
-import { Search, ClipboardCheck, MoreHorizontal, Trash2, ChevronLeft, ChevronRight, Info } from "lucide-react";
+import { Search, ClipboardCheck, MoreHorizontal, Trash2, ChevronLeft, ChevronRight, Info, RefreshCw, Server, X, AlertTriangle } from "lucide-react";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const PAGE_SIZES = ["25", "50", "100", "all"] as const;
 
@@ -66,6 +83,14 @@ export default function PendingRegistrations() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [pageSize, setPageSize] = useState<string>("25");
   const [currentPage, setCurrentPage] = useState(1);
+  const { user } = useAuth();
+  const isAdmin = user?.isAdmin === true;
+  const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+  const [showSyncPicker, setShowSyncPicker] = useState(false);
+  const [syncAllSites, setSyncAllSites] = useState(true);
+  const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
+  const [isStarting, setIsStarting] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
 
   const listParams = {
     residentGroup: "pending_registrations" as const,
@@ -77,6 +102,106 @@ export default function PendingRegistrations() {
   });
 
   const deleteMutation = useDeleteResident();
+  const { data: siteData } = useGetSyncStatus({ query: { queryKey: getGetSyncStatusQueryKey(), enabled: isAdmin } });
+  const activeSites = siteData?.sites ?? [];
+
+  // Bulk-sync progress is shared with the Residents page.
+  const { data: jobProgress, isError: progressUnavailable } = useQuery<BulkSyncProgress>({
+    enabled: isAdmin,
+    queryKey: ["sync-job-progress"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${BASE}/api/sync/residents/progress`, { signal, credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch progress");
+      return res.json() as Promise<BulkSyncProgress>;
+    },
+    refetchInterval: 3000,
+    retry: false,
+  });
+  const syncActive = isStarting || jobProgress?.running === true;
+
+  useEffect(() => {
+    if (jobProgress?.running === false && jobProgress.total > 0) {
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+    }
+  }, [jobProgress?.id, jobProgress?.running, queryClient]);
+
+  // Drop selections that left the queue (synced, deleted, or filtered out).
+  useEffect(() => {
+    if (!residents) return;
+    setCheckedIds((prev) => (prev.size === 0 ? prev : retainVisibleSelection(prev, residents.map((r) => r.id))));
+  }, [residents]);
+
+  const stopSync = async () => {
+    if (!jobProgress?.id || !jobProgress.running || isStopping || jobProgress.stopRequested) return;
+    setIsStopping(true);
+    try {
+      const response = await fetch(`${BASE}/api/sync/residents?jobId=${encodeURIComponent(jobProgress.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error(response.status === 409 ? "The sync job has changed or finished." : "Could not stop sync");
+      toast({ title: "Stopping sync", description: "The current resident will finish before the job stops." });
+    } catch (error) {
+      toast({ title: "Could not stop sync", description: error instanceof Error ? error.message : undefined, variant: "destructive" });
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      setIsStopping(false);
+    }
+  };
+
+  const openSyncPicker = () => {
+    if (activeSites.length === 1) {
+      setSyncAllSites(false);
+      setSelectedSiteSlugs(new Set([activeSites[0]!.siteSlug]));
+    } else {
+      setSyncAllSites(true);
+      setSelectedSiteSlugs(new Set());
+    }
+    setShowSyncPicker(true);
+  };
+
+  const handleSyncSelected = async () => {
+    const slugs = syncAllSites ? [] : Array.from(selectedSiteSlugs);
+    const residentIds = Array.from(checkedIds);
+    setShowSyncPicker(false);
+    setIsStarting(true);
+    try {
+      const params = new URLSearchParams();
+      for (const slug of slugs) params.append("siteSlug", slug);
+      const qs = params.toString();
+      const res = await fetch(`${BASE}/api/sync/residents${qs ? `?${qs}` : ""}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ residentIds, approvePendingRegistrations: true }),
+      });
+      const data = await res.json().catch(() => ({})) as { total?: number; error?: string; batchId?: string | null; residentIds?: number[] };
+      if (!res.ok) {
+        const blocked = (data.residentIds ?? [])
+          .map((id) => pendingResidents.find((r) => r.id === id))
+          .filter((r): r is NonNullable<typeof r> => !!r)
+          .map((r) => `${r.firstName} ${r.lastName}`);
+        toast({
+          title: data.error ?? "Sync failed",
+          description: blocked.length > 0 ? `Unselect: ${blocked.slice(0, 5).join(", ")}${blocked.length > 5 ? ` and ${blocked.length - 5} more` : ""}` : undefined,
+          variant: "destructive",
+        });
+        return;
+      }
+      setCheckedIds(new Set());
+      queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["/api/sync/batches"] });
+      toast({
+        title: data.batchId ? `Batch ${data.batchId} started` : "Sync started",
+        description: `${data.total ?? residentIds.length} registration${(data.total ?? residentIds.length) !== 1 ? "s" : ""} queued. Each one leaves this list once a site sync succeeds.`,
+      });
+    } catch {
+      toast({ title: "Sync failed", variant: "destructive" });
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["sync-job-progress"] });
+      setIsStarting(false);
+    }
+  };
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -107,6 +232,27 @@ export default function PendingRegistrations() {
   const pageStart = total === 0 ? 0 : (safePage - 1) * pageSizeNum + 1;
   const pageEnd = Math.min(safePage * pageSizeNum, total);
   const paginatedResidents = pendingResidents.slice((safePage - 1) * pageSizeNum, safePage * pageSizeNum);
+
+  const pageIds = paginatedResidents.map((r) => r.id);
+  const allPageChecked = pageIds.length > 0 && pageIds.every((id) => checkedIds.has(id));
+  const somePageChecked = !allPageChecked && pageIds.some((id) => checkedIds.has(id));
+  const checkedCount = checkedIds.size;
+  const unverifiedTenantCount = pendingResidents.filter(
+    (r) => checkedIds.has(r.id) && r.residentType === "tenant" && !r.leaseExpiresAt,
+  ).length;
+  const toggleOne = (id: number) =>
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  const togglePage = () =>
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (allPageChecked) pageIds.forEach((id) => next.delete(id));
+      else pageIds.forEach((id) => next.add(id));
+      return next;
+    });
 
   return (
     <Layout>
@@ -181,11 +327,56 @@ export default function PendingRegistrations() {
           </div>
         </div>
 
+        {isAdmin && (
+          <ResidentSyncProgress
+            job={jobProgress}
+            unavailable={progressUnavailable}
+            starting={isStarting}
+            stopping={isStopping}
+            onStop={() => void stopSync()}
+          />
+        )}
+
+        {isAdmin && checkedCount > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-4 py-2.5" data-testid="pending-selection-bar">
+            <span className="text-sm font-medium">{checkedCount} selected</span>
+            {checkedCount < total && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setCheckedIds(new Set(pendingResidents.map((r) => r.id)))}>
+                Select all {total}
+              </Button>
+            )}
+            {unverifiedTenantCount > 0 && (
+              <span className="flex items-center gap-1 text-xs text-amber-700">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {unverifiedTenantCount} tenant{unverifiedTenantCount !== 1 ? "s have" : " has"} no approved lease and will block the sync
+              </span>
+            )}
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setCheckedIds(new Set())}>
+                <X className="h-4 w-4 mr-1" /> Clear
+              </Button>
+              <Button size="sm" onClick={openSyncPicker} disabled={syncActive} data-testid="btn-sync-selected-registrations">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                {syncActive ? "Sync running…" : `Sync ${checkedCount} to UniFi`}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Table */}
         <div className="bg-card border rounded-lg overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
+                {isAdmin && (
+                  <TableHead className="w-[40px]">
+                    <Checkbox
+                      aria-label="Select all on this page"
+                      checked={allPageChecked ? true : somePageChecked ? "indeterminate" : false}
+                      onCheckedChange={togglePage}
+                    />
+                  </TableHead>
+                )}
                 <TableHead>Name</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead>Role</TableHead>
@@ -198,7 +389,7 @@ export default function PendingRegistrations() {
             <TableBody>
               {isError ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-28 text-center text-destructive">
+                  <TableCell colSpan={isAdmin ? 8 : 7} className="h-28 text-center text-destructive">
                     Could not load pending registrations.{" "}
                     <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
                   </TableCell>
@@ -206,14 +397,14 @@ export default function PendingRegistrations() {
               ) : isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    {Array.from({ length: 7 }).map((_, j) => (
+                    {Array.from({ length: isAdmin ? 8 : 7 }).map((_, j) => (
                       <TableCell key={j}><Skeleton className="h-5 w-24" /></TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : paginatedResidents?.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-28 text-center text-muted-foreground">
+                  <TableCell colSpan={isAdmin ? 8 : 7} className="h-28 text-center text-muted-foreground">
                     {search || role !== "all"
                       ? "No registrations match your filters."
                       : "No pending registrations — all clear!"}
@@ -225,7 +416,17 @@ export default function PendingRegistrations() {
                     key={r.id}
                     className="hover:bg-muted/40 cursor-pointer"
                     onClick={() => navigate(`/residents/${r.id}?from=pending-registrations`)}
+                    data-state={checkedIds.has(r.id) ? "selected" : undefined}
                   >
+                    {isAdmin && (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`Select ${r.firstName} ${r.lastName}`}
+                          checked={checkedIds.has(r.id)}
+                          onCheckedChange={() => toggleOne(r.id)}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{r.firstName} {r.lastName}</span>
@@ -313,6 +514,64 @@ export default function PendingRegistrations() {
           </div>
         )}
       </div>
+
+      {/* Site picker for selected registrations */}
+      <Dialog open={showSyncPicker} onOpenChange={setShowSyncPicker}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sync {checkedCount} registration{checkedCount !== 1 ? "s" : ""} to UniFi</DialogTitle>
+            <DialogDescription>
+              This approves the selected self-registrations and pushes them to the chosen sites.
+              Make sure each one has been reviewed first.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            {activeSites.length !== 1 && (
+              <label className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50">
+                <Checkbox
+                  checked={syncAllSites}
+                  onCheckedChange={(c) => { setSyncAllSites(!!c); if (c) setSelectedSiteSlugs(new Set()); }}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold">All Sites</div>
+                  <div className="text-xs text-muted-foreground">Push to every active UniFi site</div>
+                </div>
+              </label>
+            )}
+            {(!syncAllSites || activeSites.length === 1) && (
+              <div className="space-y-1.5 pt-1">
+                {activeSites.length === 0 ? (
+                  <p className="text-xs text-muted-foreground px-3 py-2">No active sites configured</p>
+                ) : activeSites.map((site) => (
+                  <label key={site.siteSlug} className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50">
+                    <Checkbox
+                      checked={selectedSiteSlugs.has(site.siteSlug)}
+                      disabled={activeSites.length === 1}
+                      onCheckedChange={(c) => setSelectedSiteSlugs((prev) => {
+                        const next = new Set(prev);
+                        if (c) next.add(site.siteSlug); else next.delete(site.siteSlug);
+                        return next;
+                      })}
+                    />
+                    <Server className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium">{site.siteName}</div>
+                      {!site.tokenConfigured && <div className="text-xs text-amber-700">No token configured</div>}
+                    </div>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSyncPicker(false)}>Cancel</Button>
+            <Button onClick={() => void handleSyncSelected()} disabled={syncActive || (!syncAllSites && selectedSiteSlugs.size === 0)}>
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Start Sync
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete confirm */}
       <AlertDialog open={deleteId !== null} onOpenChange={(open) => { if (!open) setDeleteId(null); }}>

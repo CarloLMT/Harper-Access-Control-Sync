@@ -65,6 +65,7 @@ import {
   StartConsoleVerificationParams,
 } from "@workspace/api-zod";
 import { isBuiltinAdmin } from "../lib/admin-access";
+import { pendingRegistrationCondition } from "../lib/pending-registration";
 import { buildIntercomReport, reportCsv, reportWorksheet, type LinkedAccount } from "../lib/intercom-read-only-report";
 
 const router: IRouter = Router();
@@ -1377,6 +1378,14 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       ? rawBodyIds.filter((id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0)
       : null;
 
+  // Staff approving self-registrations from the Pending Registrations queue.
+  // Only valid for an explicit selection; never widens "sync all".
+  const approvePendingRegistrations = req.body?.approvePendingRegistrations === true;
+  if (approvePendingRegistrations && (residentIdFilter === null || residentIdFilter.length === 0 || catchUp || force)) {
+    res.status(400).json({ error: "Pending registration approval requires an explicit resident selection" });
+    return;
+  }
+
   if (catchUp) {
     const validation = validateEastGateCatchUpSelection(
       req.body?.residentIds,
@@ -1444,7 +1453,42 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     ),
   );
   let allResidentIds: number[];
-  if (residentIdFilter !== null && residentIdFilter.length > 0) {
+  if (approvePendingRegistrations) {
+    // Each selected resident must still be in the pending queue. Tenants also
+    // need an approved, unexpired lease — selecting them does not approve a lease.
+    const pendingEligible = and(
+      pendingRegistrationCondition(),
+      or(
+        isNull(residentsTable.residentType),
+        ne(residentsTable.residentType, "tenant"),
+        and(
+          isNotNull(residentsTable.leaseExpiresAt),
+          gt(residentsTable.leaseExpiresAt, new Date()),
+          sql`exists (
+            select 1 from tenant_registrations tr
+            where tr.resident_id = ${residentsTable.id}
+              and tr.is_latest = true and tr.status = 'approved'
+          )`,
+        ),
+      ),
+    );
+    allResidentIds = (
+      await db
+        .select({ id: residentsTable.id })
+        .from(residentsTable)
+        .where(and(pendingEligible, inArray(residentsTable.id, residentIdFilter!)))
+    ).map((r) => r.id);
+    const eligibleSet = new Set(allResidentIds);
+    const blockedIds = [...new Set(residentIdFilter!)].filter((id) => !eligibleSet.has(id));
+    if (blockedIds.length > 0) {
+      res.status(400).json({
+        error: "Some selected registrations cannot be synced yet: tenants need an approved lease, and the rest are no longer pending. Refresh and try again.",
+        residentIds: blockedIds,
+      });
+      return;
+    }
+    req.log.info({ residentCount: allResidentIds.length }, "Sync selected: staff-approved pending registrations");
+  } else if (residentIdFilter !== null && residentIdFilter.length > 0) {
     // Explicit selection still enforces eligibility so stale clients cannot queue
     // pending registrations or unverified tenants.
     allResidentIds = (
