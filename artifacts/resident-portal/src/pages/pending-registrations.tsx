@@ -87,7 +87,7 @@ export default function PendingRegistrations() {
   const isAdmin = user?.isAdmin === true;
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [showSyncPicker, setShowSyncPicker] = useState(false);
-  const [syncAllSites, setSyncAllSites] = useState(true);
+  const [syncAllSites, setSyncAllSites] = useState(false);
   const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
@@ -154,7 +154,8 @@ export default function PendingRegistrations() {
       setSyncAllSites(false);
       setSelectedSiteSlugs(new Set([activeSites[0]!.siteSlug]));
     } else {
-      setSyncAllSites(true);
+      // Staff must choose destinations explicitly; nothing is preselected.
+      setSyncAllSites(false);
       setSelectedSiteSlugs(new Set());
     }
     setShowSyncPicker(true);
@@ -538,20 +539,32 @@ export default function PendingRegistrations() {
                 </div>
               </label>
             )}
-            {(!syncAllSites || activeSites.length === 1) && (
-              <div className="space-y-1.5 pt-1">
+            {activeSites.length > 1 && (
+              <p className="text-xs text-muted-foreground px-1 pt-1">Or choose specific sites:</p>
+            )}
+            {(
+              <div className="space-y-1.5">
                 {activeSites.length === 0 ? (
                   <p className="text-xs text-muted-foreground px-3 py-2">No active sites configured</p>
                 ) : activeSites.map((site) => (
                   <label key={site.siteSlug} className="flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-muted/50">
                     <Checkbox
-                      checked={selectedSiteSlugs.has(site.siteSlug)}
+                      checked={syncAllSites || selectedSiteSlugs.has(site.siteSlug)}
                       disabled={activeSites.length === 1}
-                      onCheckedChange={(c) => setSelectedSiteSlugs((prev) => {
+                      onCheckedChange={(c) => {
+                        setSyncAllSites(false);
+                        setSelectedSiteSlugs((prev) => {
                         const next = new Set(prev);
                         if (c) next.add(site.siteSlug); else next.delete(site.siteSlug);
+                        // Unchecking one site while "All Sites" was on keeps the others.
+                        if (syncAllSites) {
+                          const rest = new Set(activeSites.map((x) => x.siteSlug));
+                          if (!c) rest.delete(site.siteSlug);
+                          return rest;
+                        }
                         return next;
-                      })}
+                      });
+                      }}
                     />
                     <Server className="w-4 h-4 text-muted-foreground shrink-0" />
                     <div className="flex-1 min-w-0">
