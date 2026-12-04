@@ -4,11 +4,28 @@ import { normalizeResidentName, normalizeResidentPhone, type ResidentIdentityCan
 export type SyncIdentityCandidate = ResidentIdentityCandidate & {
   secEmail?: string | null;
   secPhone?: string | null;
+  secFirstName?: string | null;
+  secLastName?: string | null;
 };
+
+/**
+ * Household registrations store a second, differently named person in the
+ * sec* fields (who also gets their own profile). Their contacts are not this
+ * person's identity, so they must never authorize, block, or link an account.
+ * Without a distinct secondary name, sec* contacts remain this person's own.
+ */
+export function secondaryContactIsAnotherPerson(person: SyncIdentityCandidate): boolean {
+  const secFirst = (person.secFirstName ?? "").trim();
+  if (!secFirst) return false;
+  const secLast = (person.secLastName ?? "").trim() || person.lastName;
+  return normalizeResidentName(secFirst, secLast) !== normalizeResidentName(person.firstName, person.lastName);
+}
 export const identityEmails = (person: SyncIdentityCandidate) =>
-  [...new Set([identityEmail(person.email), identityEmail(person.secEmail)].filter(Boolean))];
+  [...new Set([identityEmail(person.email),
+    secondaryContactIsAnotherPerson(person) ? "" : identityEmail(person.secEmail)].filter(Boolean))];
 export const identityPhones = (person: SyncIdentityCandidate) =>
-  [...new Set([identityPhone(person.phone), identityPhone(person.secPhone)].filter(Boolean))];
+  [...new Set([identityPhone(person.phone),
+    secondaryContactIsAnotherPerson(person) ? "" : identityPhone(person.secPhone)].filter(Boolean))];
 
 /** Write the same usable contacts that authorized allocation, including when
  * only a secondary contact is present. Never write a placeholder primary over it.

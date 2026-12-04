@@ -20,3 +20,4 @@
 - [On-site intercom automation](intercom-unofficial-api.md) — private LAN Playwright worker with outbound-only cloud jobs; no public admin console, single West pilot first.
 - [Registration review boundary](registration-review-boundary.md) — successful site sync leaves new-registration review; remaining console failures stay in resident repair views.
 - [Per-resident inventory scans](per-resident-inventory-scans.md) — user declined shared per-run gate inventory; keep a fresh full scan per unlinked resident
+- [Household registration identity](household-registration-identity.md) — sec* contacts with a different name belong to a partner; never use them for sync identity

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { UnifiUser } from "./unifi";
 import { normalizeResidentName } from "./resident-identity";
-import { identityEmail, identityPhone, identityEmails, identityPhones, plausibleLocalIdentity, resolveSyncIdentity, type SyncIdentityCandidate } from "./sync-identity";
+import { identityEmail, identityPhone, identityEmails, identityPhones, plausibleLocalIdentity, resolveSyncIdentity, secondaryContactIsAnotherPerson, type SyncIdentityCandidate } from "./sync-identity";
 import { discoverIdentityCredentials, resolveCredentialIdentity, sharedIdentityCredentials, type IdentityCredentials } from "./sync-credential-identity";
 import { UnifiAccountConflictError } from "./unifi-account-conflict";
 
@@ -28,16 +28,30 @@ export interface AllocationAdapter {
   sync(id: string | null): Promise<string>;
 }
 
-export function creationIdentity(resident: Resident) {
-  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const identityHash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+/** Hashed keys for a household partner's contacts stored on this profile. */
+function householdPartnerKeys(resident: Resident): string[] {
+  return [
+    identityEmail(resident.secEmail) && `email:${identityEmail(resident.secEmail)}`,
+    identityPhone(resident.secPhone) && `phone:${identityPhone(resident.secPhone)}`,
+  ].filter(Boolean).map((key) => identityHash(key as string));
+}
+
+/**
+ * `includeHouseholdPartner` reproduces keys recorded before household partner
+ * contacts were excluded, so older creation records keep matching their owner.
+ */
+export function creationIdentity(resident: Resident, options: { includeHouseholdPartner?: boolean } = {}) {
+  const includeSecondary = options.includeHouseholdPartner || !secondaryContactIsAnotherPerson(resident);
   const identityKeys = [
     `name:${normalizeResidentName(resident.firstName, resident.lastName)}`,
     identityEmail(resident.email) && `email:${identityEmail(resident.email)}`,
     identityPhone(resident.phone) && `phone:${identityPhone(resident.phone)}`,
-    identityEmail(resident.secEmail) && `email:${identityEmail(resident.secEmail)}`,
-    identityPhone(resident.secPhone) && `phone:${identityPhone(resident.secPhone)}`,
-  ].filter(Boolean).map(hash).sort();
-  return { identityKeys, fingerprint: hash(identityKeys.join("|")) };
+    includeSecondary && identityEmail(resident.secEmail) && `email:${identityEmail(resident.secEmail)}`,
+    includeSecondary && identityPhone(resident.secPhone) && `phone:${identityPhone(resident.secPhone)}`,
+  ].filter(Boolean).map((key) => identityHash(key as string)).sort();
+  return { identityKeys, fingerprint: identityHash(identityKeys.join("|")) };
 }
 
 /** Import must respect durable, not-yet-finalized POST reservations too. A
@@ -70,7 +84,8 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
   if (adapter.storedId && attempt?.unifiUserId && adapter.storedId !== attempt.unifiUserId) {
     return review("The stored account conflicts with its creation history");
   }
-  if (attempt && attempt.fingerprint !== identity.fingerprint && !adapter.storedId) {
+  const legacyFingerprint = creationIdentity(resident, { includeHouseholdPartner: true }).fingerprint;
+  if (attempt && attempt.fingerprint !== identity.fingerprint && attempt.fingerprint !== legacyFingerprint && !adapter.storedId) {
     return review("An earlier creation attempt used different identity details");
   }
   const isReviewedMergeHistory = (a: CreationAttempt) => {
@@ -87,12 +102,19 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     }
     return false;
   };
+  // Older records of a household-registered profile may include its partner's
+  // contacts; those keys identify the partner, not the record's owner.
+  const partnerKeysOf = (residentId: number) => {
+    const owner = adapter.residents.find((r) => r.id === residentId);
+    return owner && secondaryContactIsAnotherPerson(owner) ? householdPartnerKeys(owner) : [];
+  };
   if (adapter.attempts.some((a) => a.residentId !== resident.id && !isReviewedMergeHistory(a) &&
-    a.identityKeys.some((key) => identity.identityKeys.includes(key)))) {
+    a.identityKeys.some((key) => identity.identityKeys.includes(key) && !partnerKeysOf(a.residentId).includes(key)))) {
     return review("Another profile has a creation record for overlapping identity details");
   }
   const readUnlinkedInventory = async () => {
-    let users = await adapter.listUsersStrict();
+    // Local-only checks first: they need no console data, and a blocked
+    // resident should not cost a full gate inventory scan.
     if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
       return review("Another local profile shares this name or contact information");
     }
@@ -102,8 +124,9 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
           return review("Another local profile shares plate, PIN or NFC ownership");
         }
       }
-      users = await discoverIdentityCredentials(users, adapter.credentials, adapter.getUser);
     }
+    let users = await adapter.listUsersStrict();
+    if (adapter.credentials) users = await discoverIdentityCredentials(users, adapter.credentials, adapter.getUser);
     return users;
   };
   const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials

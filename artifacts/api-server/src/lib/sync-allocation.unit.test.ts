@@ -472,3 +472,64 @@ test("failed lock health check permanently fences the operation even without an 
   }, factory);
   assert.equal(reads, 1);
 });
+test("household partner contacts on a registration never block either partner", async () => {
+  const primary = { ...resident, secFirstName: "Bob", secLastName: "Smith", secEmail: "bob@resident.test", secPhone: "5559876543" };
+  const partner = { ...resident, id: 2, firstName: "Bob", email: "bob@resident.test", phone: "5559876543" };
+  for (const [self, other] of [[primary, partner], [partner, primary]] as const) {
+    const h = harness();
+    h.adapter.residents = [primary, partner];
+    h.setInventory([]);
+    await allocateSyncIdentity(self, h.adapter);
+    assert.equal(h.counts().created, 1);
+    assert.equal(h.adapter.attempts[0]?.residentId, self.id);
+    void other;
+  }
+  // The partner's contacts are not the primary's creation identity.
+  assert.notDeepEqual(creationIdentity(primary).identityKeys, creationIdentity(primary, { includeHouseholdPartner: true }).identityKeys);
+});
+
+test("a secondary contact with the same name is still the person's own identity", async () => {
+  const self = { ...resident, email: null, phone: null, secFirstName: "Alice", secEmail: resident.email };
+  const h = harness();
+  h.adapter.residents.push({ ...resident, id: 2, firstName: "Other", email: resident.email });
+  await assert.rejects(allocateSyncIdentity(self, h.adapter), /shares this name or contact/);
+});
+
+test("own name, email or phone overlap still blocks a household registrant", async () => {
+  const primary = { ...resident, secFirstName: "Bob", secEmail: "bob@resident.test" };
+  const h = harness();
+  h.adapter.residents.push({ ...resident, id: 3, firstName: "Carol", email: resident.email });
+  await assert.rejects(allocateSyncIdentity(primary, h.adapter), /shares this name or contact/);
+  assert.equal(h.counts().created, 0);
+});
+
+test("local duplicate review fails before any console inventory scan", async () => {
+  const h = harness();
+  let scans = 0;
+  h.adapter.listUsersStrict = async () => { scans++; return []; };
+  h.adapter.residents.push({ ...resident, id: 2, firstName: "Bob" });
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /Another local profile/);
+  assert.equal(scans, 0);
+});
+
+test("older creation records that included a household partner's contacts stay valid", async () => {
+  const primary = { ...resident, secFirstName: "Bob", secEmail: "bob@resident.test" };
+  const partner = { ...resident, id: 2, firstName: "Bob", email: "bob@resident.test", phone: null };
+  const legacy = creationIdentity(primary, { includeHouseholdPartner: true });
+  // The primary's own older record still matches its owner.
+  const own = harness();
+  own.adapter.residents = [primary, partner];
+  own.adapter.attempts.push({ ...legacy, residentId: primary.id, state: "confirmed", unifiUserId: remote.id });
+  own.setInventory([remote]);
+  assert.equal(await allocateSyncIdentity(primary, own.adapter), remote.id);
+  // The primary's older record does not reserve the partner's contacts.
+  const other = harness();
+  other.adapter.residents = [primary, partner];
+  other.adapter.owners.set(remote.id, [primary.id]);
+  other.adapter.attempts.push({ ...legacy, residentId: primary.id, state: "confirmed", unifiUserId: remote.id });
+  other.setInventory([remote]);
+  let partnerCreates = 0;
+  other.adapter.sync = async (id) => { if (id) return id; partnerCreates++; return "partner-remote"; };
+  assert.equal(await allocateSyncIdentity(partner, other.adapter), "partner-remote");
+  assert.equal(partnerCreates, 1);
+});
