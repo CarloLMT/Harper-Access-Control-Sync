@@ -533,3 +533,15 @@ test("older creation records that included a household partner's contacts stay v
   assert.equal(await allocateSyncIdentity(partner, other.adapter), "partner-remote");
   assert.equal(partnerCreates, 1);
 });
+
+test("an opaque credential detail stops further detail reads and never creates", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: [], pins: ["1234"], nfc: [] };
+  const users = Array.from({ length: 50 }, (_, i) => ({ id: `u${i}`, first_name: "X", last_name: `${i}`, pin_code: { token: "masked" } }));
+  h.adapter.listUsersStrict = async () => users as never;
+  let reads = 0;
+  h.adapter.getUser = async (id) => { reads++; return users.find((u) => u.id === id) as never; };
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /NEW_ACCOUNT_REVIEW_REQUIRED/);
+  assert.equal(reads, 1);
+  assert.equal(h.counts().created, 0);
+});

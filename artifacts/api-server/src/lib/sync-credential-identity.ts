@@ -42,6 +42,12 @@ function credentialInventory(user: UnifiUser) {
 /** Only the already-supported exact-user GET is used. Never invent credential APIs.
  * Sequential reads bound controller load. Snapshot never survives the site lock.
  */
+class OpaqueCredentialInventoryError extends Error {
+  constructor() {
+    super("NEW_ACCOUNT_REVIEW_REQUIRED: Console plate, PIN or NFC inventory is incomplete or opaque; masked/hashed PINs cannot verify identity. Review ownership before linking or creating.");
+  }
+}
+
 export async function discoverIdentityCredentials(
   users: UnifiUser[], expected: IdentityCredentials, getUser: (id: string) => Promise<UnifiUser>,
 ): Promise<UnifiUser[]> {
@@ -57,13 +63,22 @@ export async function discoverIdentityCredentials(
         const detail = await getUser(user.id);
         if (!detail || detail.id !== user.id) throw new Error("Wrong identity");
         // Detail is authoritative: never carry a stale list credential forward.
-        result.push({
+        const merged = {
           ...user, ...detail,
           license_plates: detail.license_plates,
           pin_code: detail.pin_code,
           nfc_cards: detail.nfc_cards,
-        });
-      } catch {
+        };
+        result.push(merged);
+        const detailInventory = credentialInventory(merged);
+        if ((expected.plates.length && !detailInventory.plateComplete) ||
+          (expected.pins.length && !detailInventory.pinComplete) || (expected.nfc.length && !detailInventory.nfcComplete)) {
+          // One opaque record already guarantees review in resolveCredentialIdentity;
+          // stop now instead of reading every remaining user first.
+          throw new OpaqueCredentialInventoryError();
+        }
+      } catch (error) {
+        if (error instanceof OpaqueCredentialInventoryError) throw error;
         throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Console credential detail is unavailable; review plate, PIN and NFC ownership before linking or creating.");
       }
     } else result.push(user);
