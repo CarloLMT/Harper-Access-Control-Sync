@@ -1634,7 +1634,10 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       .select({ residentId: syncBatchMembersTable.residentId, batchId: syncBatchMembersTable.batchId })
       .from(syncBatchMembersTable)
       .where(inArray(syncBatchMembersTable.residentId, needsSyncIds));
-    if (catchUp) {
+    // Pending-registration approvals have no batch filter on their page, so a
+    // mixed selection keeps earlier members in their original batch and puts
+    // only the new residents in a fresh one — membership is never moved.
+    if (catchUp || approvePendingRegistrations) {
       const plan = planEastGateCatchUpBatches(needsSyncIds, existingMembers, createSyncBatchId);
       if (plan.createdBatchId) {
         await db.transaction(async (tx) => {
