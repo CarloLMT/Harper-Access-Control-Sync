@@ -21,7 +21,10 @@ export interface AllocationAdapter {
   residents: Resident[];
   attempts: CreationAttempt[];
   getUser(id: string): Promise<UnifiUser>;
-  listUsersStrict(): Promise<UnifiUser[]>;
+  /** Complete inventory. `fresh` bypasses any per-run snapshot. */
+  listUsersStrict(options?: { fresh?: boolean }): Promise<UnifiUser[]>;
+  /** Credential detail read used while scanning; may be served from a per-run snapshot. */
+  getUserDetail?(id: string, options?: { fresh?: boolean }): Promise<UnifiUser>;
   saveAttempt(attempt: CreationAttempt): Promise<void>;
   /** Atomic claim + mapping + confirmed journal, under the caller's site lock. */
   finalize(id: string, attempt?: CreationAttempt): Promise<void>;
@@ -112,7 +115,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     a.identityKeys.some((key) => identity.identityKeys.includes(key) && !partnerKeysOf(a.residentId).includes(key)))) {
     return review("Another profile has a creation record for overlapping identity details");
   }
-  const readUnlinkedInventory = async () => {
+  const readUnlinkedInventory = async (fresh = false) => {
     // Local-only checks first: they need no console data, and a blocked
     // resident should not cost a full gate inventory scan.
     if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
@@ -125,8 +128,11 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
         }
       }
     }
-    let users = await adapter.listUsersStrict();
-    if (adapter.credentials) users = await discoverIdentityCredentials(users, adapter.credentials, adapter.getUser);
+    let users = await adapter.listUsersStrict({ fresh });
+    const detailRead = adapter.getUserDetail
+      ? (id: string) => adapter.getUserDetail!(id, { fresh })
+      : adapter.getUser;
+    if (adapter.credentials) users = await discoverIdentityCredentials(users, adapter.credentials, detailRead);
     return users;
   };
   const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials
@@ -178,7 +184,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
       if (error instanceof UnifiAccountConflictError) {
         // One fresh complete lookup after a confirmed duplicate, never a
         // second POST or weaker ownership rules. The journal survives failure.
-        const recoveredId = resolveUnlinked(await readUnlinkedInventory());
+        const recoveredId = resolveUnlinked(await readUnlinkedInventory(true));
         if (!recoveredId) return review("Console reports an existing account but no unique corroborated identity was found");
         const exact = await adapter.getUser(recoveredId);
         if (!exact || exact.id !== recoveredId || resolveUnlinked([exact]) !== recoveredId) {

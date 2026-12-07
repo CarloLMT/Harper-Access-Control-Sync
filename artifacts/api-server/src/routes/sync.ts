@@ -20,6 +20,7 @@ import {
 } from "@workspace/db";
 import { createSiteClient, siteRequest } from "../lib/unifi";
 import { syncResidentFull, type SiteSyncOutcome } from "../lib/sync-engine";
+import { SyncRunInventory } from "../lib/sync-run-inventory";
 import { logger } from "../lib/logger";
 import {
   createSyncProgressTracker,
@@ -292,6 +293,8 @@ async function runBulkSyncBackground(
 
   const jobAtStart = activeJob?.id === jobId ? activeJob : null;
   const progress = jobAtStart ? createSyncProgressTracker(jobAtStart.sites) : null;
+  // Each gate is read completely once for this run, not once per resident.
+  const runInventory = new SyncRunInventory();
 
   try {
     for (let i = 0; i < residents.length; i++) {
@@ -339,7 +342,7 @@ async function runBulkSyncBackground(
       let result: Awaited<ReturnType<typeof syncResidentFull>> | null = null;
       let thrownMessage: string | null = null;
       try {
-        result = await syncResidentFull(resident.id, logger, residentSiteIds, observer);
+        result = await syncResidentFull(resident.id, logger, residentSiteIds, observer, runInventory);
       } catch (err) {
         thrownMessage = err instanceof Error ? err.message : "Unknown error";
         await db

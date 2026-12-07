@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:registration-linking": "esbuild src/lib/sync-allocation.unit.test.ts src/lib/sync-identity.unit.test.ts src/lib/sync-engine.unit.test.ts src/lib/pending-registration.unit.test.ts src/lib/unifi-account-conflict.unit.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/registration-linking-tests && NODE_ENV=production node --test /tmp/registration-linking-tests/*.js",
-    "test:sync-identity-safety": "esbuild src/lib/sync-allocation.unit.test.ts src/lib/sync-identity.unit.test.ts src/lib/sync-engine.unit.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/resident-sync-identity-tests && NODE_ENV=production node --test /tmp/resident-sync-identity-tests/*.js",
+    "test:registration-linking": "esbuild src/lib/sync-allocation.unit.test.ts src/lib/sync-identity.unit.test.ts src/lib/sync-run-inventory.unit.test.ts src/lib/sync-engine.unit.test.ts src/lib/pending-registration.unit.test.ts src/lib/unifi-account-conflict.unit.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/registration-linking-tests && NODE_ENV=production node --test /tmp/registration-linking-tests/*.js",
+    "test:sync-identity-safety": "esbuild src/lib/sync-allocation.unit.test.ts src/lib/sync-identity.unit.test.ts src/lib/sync-run-inventory.unit.test.ts src/lib/sync-engine.unit.test.ts --bundle --platform=node --format=cjs --outdir=/tmp/resident-sync-identity-tests && NODE_ENV=production node --test /tmp/resident-sync-identity-tests/*.js",
     "test:admin-access": "esbuild src/lib/admin-access.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/admin-access.unit.test.cjs && node --test /tmp/admin-access.unit.test.cjs",
     "test:plate-push": "esbuild src/lib/plate-push.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/plate-push.unit.test.cjs && NODE_ENV=production node --test /tmp/plate-push.unit.test.cjs",
     "test:duplicate-merges": "esbuild src/lib/duplicate-merges.unit.test.ts --bundle --platform=node --format=cjs --outfile=/tmp/duplicate-merges.unit.test.cjs && node --test /tmp/duplicate-merges.unit.test.cjs",

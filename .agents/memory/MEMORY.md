@@ -19,5 +19,5 @@
 - [Sync creation integrity](sync-creation-integrity.md) — uncertain creates must reconcile, not retry; verified merges transfer ownership while preserving original creation history.
 - [On-site intercom automation](intercom-unofficial-api.md) — private LAN Playwright worker with outbound-only cloud jobs; no public admin console, single West pilot first.
 - [Registration review boundary](registration-review-boundary.md) — successful site sync leaves new-registration review; remaining console failures stay in resident repair views.
-- [Per-resident inventory scans](per-resident-inventory-scans.md) — user declined shared per-run gate inventory; keep a fresh full scan per unlinked resident
+- [Shared gate inventory per bulk run](per-resident-inventory-scans.md) — bulk syncs read each gate once per run; invalidation rules and accepted tradeoff
 - [Household registration identity](household-registration-identity.md) — sec* contacts with a different name belong to a partner; never use them for sync identity

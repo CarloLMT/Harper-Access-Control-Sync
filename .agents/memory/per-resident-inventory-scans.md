@@ -1,10 +1,17 @@
 ---
-name: Per-resident inventory scans
-description: User declined sharing one gate user-list scan across a bulk sync run; slow unlinked-resident syncs are accepted.
+name: Shared gate inventory per bulk run
+description: Bulk syncs read each gate completely once per run and reuse that copy; the user approved this after first declining it.
 ---
 
-Each unlinked resident's sync reads the full user list at each gate, which takes about 10 minutes per gate at the 25-user page size on East and West Gate. Do not replace this with one inventory per run or a cached snapshot.
+A bulk sync reads each gate's complete user list, plus per-user credential details, once per run. Every resident in the run is checked against that copy, which is kept current with each account the run creates or updates.
 
-**Why:** On 2026-12-05 the user was offered a per-run shared inventory with a 30-minute expiry, explicitly to fix slow pending-registration bulk syncs, and chose to keep the current behavior. Duplicate-account prevention takes priority over speed.
+The copy is thrown away and the gate re-read when:
+- it is more than 60 minutes old,
+- another sync has claimed an account the copy doesn't contain, or
+- a creation in this run had an uncertain outcome.
 
-**How to apply:** If sync slowness comes up again, explain this cost. Don't propose snapshot caching again unless the user raises it. Speedups that keep a fresh full read for each unlinked resident are fine to suggest.
+Recovery after the console reports a duplicate always does a fresh read. Single-resident syncs never use the shared copy.
+
+**Why:** On 2026-12-05 the user first declined a shared read, then approved it, because full per-resident scans took about 10 minutes per gate plus about 45 minutes of detail reads and made 82-person batches take days. The accepted tradeoff: an account added by hand in UniFi mid-run isn't seen until the copy is re-read.
+
+**How to apply:** Never cache a partial read, and never use the copy for the read-back that confirms a resident's own account. Running gates in parallel and larger page sizes were discussed but not yet approved.

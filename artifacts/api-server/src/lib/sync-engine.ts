@@ -27,6 +27,7 @@ import {
   VehiclePlateConflictError,
 } from "./vehicle-plate-normalization";
 import type { Logger } from "pino";
+import type { SyncRunInventory } from "./sync-run-inventory";
 
 export interface SiteSyncOutcome {
   siteId: number;
@@ -302,6 +303,41 @@ async function syncResidentToSite(
   policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
   log: Logger,
   assertHeld: () => Promise<void>,
+  runInventory?: SyncRunInventory,
+): Promise<SiteSyncOutcome> {
+  const state = { creationStarted: false };
+  const outcome = await syncResidentToSiteOnce(resident, site, vehicles, creds, policyRows, log, assertHeld, runInventory, state);
+  // Keep the run's shared gate snapshot in step with what this resident changed.
+  if (runInventory?.has(site.id)) {
+    const token = process.env[site.tokenEnvKey];
+    if (outcome.unifiUserId && token) {
+      try {
+        const client = createSiteClient(site.slug, token, site.bridgeHost ?? undefined, assertHeld);
+        const current = await client.getUser(outcome.unifiUserId);
+        if (current?.id !== outcome.unifiUserId) throw new Error("Malformed read-back");
+        runInventory.record(site.id, current);
+      } catch (err) {
+        log.warn({ site: site.slug, err }, "Could not refresh shared gate snapshot; next resident re-reads the gate");
+        runInventory.invalidate(site.id);
+      }
+    } else if (state.creationStarted || outcome.unifiUserId) {
+      // Creation outcome unknown: the snapshot may be missing an account.
+      runInventory.invalidate(site.id);
+    }
+  }
+  return outcome;
+}
+
+async function syncResidentToSiteOnce(
+  resident: ResidentRow,
+  site: SiteRow,
+  vehicles: { licensePlate: string; rfidTag: string | null }[],
+  creds: { type: string; pinValue: string | null; nfcToken: string | null }[],
+  policyRows: { policy: { name: string; unifiPolicyId: string | null } }[],
+  log: Logger,
+  assertHeld: () => Promise<void>,
+  runInventory: SyncRunInventory | undefined,
+  state: { creationStarted: boolean },
 ): Promise<SiteSyncOutcome> {
   const token = process.env[site.tokenEnvKey];
 
@@ -395,8 +431,17 @@ async function syncResidentToSite(
       residents: localResidents,
       attempts: await db.select().from(syncCreationAttemptsTable).where(eq(syncCreationAttemptsTable.siteId, site.id)),
       getUser: (id) => client.getUser(id),
-      listUsersStrict: () => client.listUsersStrict(),
+      listUsersStrict: async (options) => {
+        const claimedIds = claims.map((claim) => claim.unifiUserId);
+        if (!runInventory) return client.listUsersStrict();
+        if (options?.fresh) return runInventory.replace(site.id, await client.listUsersStrict(), claimedIds);
+        return runInventory.users(site.id, () => client.listUsersStrict(), claimedIds);
+      },
+      getUserDetail: (id, options) => runInventory && !options?.fresh
+        ? runInventory.detail(site.id, id, () => client.getUser(id))
+        : client.getUser(id),
       saveAttempt: async (attempt) => {
+        state.creationStarted = true;
         await assertHeld();
         await db.insert(syncCreationAttemptsTable).values({ ...attempt, siteId: site.id })
           .onConflictDoUpdate({
@@ -616,6 +661,8 @@ export async function syncResidentFull(
   log: Logger = rootLogger,
   siteIds?: number[],
   observer?: SyncResidentObserver,
+  /** Bulk runs share one complete gate read across all residents. */
+  runInventory?: SyncRunInventory,
 ): Promise<ResidentSyncResult> {
   await assertResidentNotMergeLocked(db, residentId);
   const [resident] = await db
@@ -771,7 +818,7 @@ export async function syncResidentFull(
         ]);
         const conflict = await findResidentPlateSyncConflict(residentId);
         if (conflict) throw conflict;
-        return syncResidentToSite(current, site, vehicles, creds, policyRows, log, assertHeld);
+        return syncResidentToSite(current, site, vehicles, creds, policyRows, log, assertHeld, runInventory);
       });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
