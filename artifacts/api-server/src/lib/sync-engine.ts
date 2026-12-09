@@ -1,4 +1,4 @@
-import { eq, and, ne, isNull, inArray } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import {
   db,
   residentsTable,
@@ -298,8 +298,7 @@ export async function syncAndVerifyAccessPolicies(
 /**
  * East and West Gate return a salted one-way hash instead of the PIN, so the
  * read-back can never show the plain value. Accept the PIN only when this same
- * sync wrote it to this exact user (SUCCESS, or a duplicate refusal while the
- * user already holds a hidden PIN), the
+ * sync wrote it to this exact user and the controller answered SUCCESS, the
  * resident has exactly one PIN (so no later write could have replaced it), and
  * the read-back shows a PIN is now set on that user.
  */
@@ -548,29 +547,16 @@ async function syncResidentToSiteOnce(
 
     log.info({ site: site.slug, unifiUserId, credCount: creds.length }, "Assigning credentials to site");
     const acceptedPins = new Set<string>();
-    // A PIN another active profile also holds can't be confirmed from a hidden
-    // read-back: the duplicate refusal may be about that other person's PIN.
-    const localPins = creds.filter((c) => c.type === "pin" && c.pinValue).map((c) => c.pinValue!);
-    const sharedPins = new Set(localPins.length ? (await db.select({ pin: credentialsTable.pinValue })
-      .from(credentialsTable)
-      .innerJoin(residentsTable, eq(residentsTable.id, credentialsTable.residentId))
-      .where(and(
-        eq(credentialsTable.type, "pin"),
-        inArray(credentialsTable.pinValue, localPins),
-        ne(credentialsTable.residentId, resident.id),
-        isNull(residentsTable.archivedAt),
-      ))).map((row) => row.pin) : []);
     for (const cred of creds) {
       if (cred.type === "pin") {
         if (!cred.pinValue) {
           requiredFailures.push("PIN: local credential has no PIN value");
         } else {
           try {
-            // Either newly written, or refused as a duplicate while this exact
-            // user already holds a hidden PIN (the gate never shows the value).
-            const pinResult = await client.assignPinToUser(unifiUserId, cred.pinValue);
-            if (pinResult === "assigned" || !sharedPins.has(cred.pinValue)) acceptedPins.add(cred.pinValue);
-            else requiredFailures.push("PIN: another active resident in the portal has this same PIN; the gate refused it and the hidden PIN on this account cannot be confirmed");
+            // Only a write the gate accepted for this exact user counts; any
+            // duplicate refusal stays a failure (PINs must be unique).
+            await client.assignPinToUser(unifiUserId, cred.pinValue);
+            acceptedPins.add(cred.pinValue);
           } catch (err) {
             requiredFailures.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
             log.error({ site: site.slug, unifiUserId, err }, "Required PIN sync failed");
