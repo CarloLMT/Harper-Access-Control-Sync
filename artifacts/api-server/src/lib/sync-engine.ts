@@ -295,6 +295,26 @@ export async function syncAndVerifyAccessPolicies(
   );
 }
 
+/**
+ * East and West Gate return a salted one-way hash instead of the PIN, so the
+ * read-back can never show the plain value. Accept the PIN only when this same
+ * sync wrote it to this exact user, the controller answered SUCCESS, the
+ * resident has exactly one PIN (so no later write could have replaced it), and
+ * the read-back shows a PIN is now set on that user.
+ */
+export function confirmsAcceptedHashedPin(
+  user: unknown,
+  unifiUserId: string,
+  pin: string | null,
+  acceptedPins: Set<string>,
+  creds: { type: string }[],
+): boolean {
+  if (!pin || !acceptedPins.has(pin) || creds.filter((c) => c.type === "pin").length !== 1) return false;
+  const current = user as { id?: unknown; pin_code?: { token?: unknown } | null } | null;
+  const token = current?.pin_code?.token;
+  return current?.id === unifiUserId && typeof token === "string" && /^[0-9a-f]{64}$/i.test(token);
+}
+
 async function syncResidentToSite(
   resident: ResidentRow,
   site: SiteRow,
@@ -437,9 +457,6 @@ async function syncResidentToSiteOnce(
         if (options?.fresh) return runInventory.replace(site.id, await client.listUsersStrict(), claimedIds);
         return runInventory.users(site.id, () => client.listUsersStrict(), claimedIds);
       },
-      getUserDetail: (id, options) => runInventory && !options?.fresh
-        ? runInventory.detail(site.id, id, () => client.getUser(id))
-        : client.getUser(id),
       saveAttempt: async (attempt) => {
         state.creationStarted = true;
         await assertHeld();
@@ -529,6 +546,7 @@ async function syncResidentToSiteOnce(
     }
 
     log.info({ site: site.slug, unifiUserId, credCount: creds.length }, "Assigning credentials to site");
+    const acceptedPins = new Set<string>();
     for (const cred of creds) {
       if (cred.type === "pin") {
         if (!cred.pinValue) {
@@ -536,6 +554,7 @@ async function syncResidentToSiteOnce(
         } else {
           try {
             await client.assignPinToUser(unifiUserId, cred.pinValue);
+            acceptedPins.add(cred.pinValue);
           } catch (err) {
             requiredFailures.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
             log.error({ site: site.slug, unifiUserId, err }, "Required PIN sync failed");
@@ -566,7 +585,8 @@ async function syncResidentToSiteOnce(
         const current = await client.getUser(unifiUserId);
         const envelope = { code: "SUCCESS", data: current };
         for (const credential of creds) {
-          if (credential.type === "pin" && !confirmsExpectedPinToken(envelope, unifiUserId, credential.pinValue ?? "")) {
+          if (credential.type === "pin" && !confirmsExpectedPinToken(envelope, unifiUserId, credential.pinValue ?? "") &&
+            !confirmsAcceptedHashedPin(current, unifiUserId, credential.pinValue, acceptedPins, creds)) {
             requiredFailures.push("PIN: full credential set was not confirmed by read-back");
           }
           if (credential.type === "nfc" && !confirmsExpectedNfcToken(envelope, unifiUserId, credential.nfcToken ?? "")) {

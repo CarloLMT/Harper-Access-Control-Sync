@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { syncAndVerifyAccessPolicies } from "./sync-engine";
+import { confirmsAcceptedHashedPin, syncAndVerifyAccessPolicies } from "./sync-engine";
 
 test("ambiguous assigned names and no site matches block before any policy write", async () => {
   for (const inventory of [
@@ -118,4 +118,15 @@ test("complete policy assignment verifies every resolved policy", async () => {
   policies.map(({ name }) => ({ policy: { name, unifiPolicyId: null } })),
   { info: () => {} } as never);
   assert.deepEqual(assigned, ["gate", "pool"]);
+});
+test("hashed PIN read-back is accepted only after this sync's own successful write", () => {
+  const hash = "ab".repeat(32);
+  const user = { id: "u1", pin_code: { token: hash } };
+  const one = [{ type: "pin" }];
+  assert.equal(confirmsAcceptedHashedPin(user, "u1", "4826", new Set(["4826"]), one), true);
+  assert.equal(confirmsAcceptedHashedPin(user, "u1", "4826", new Set(), one), false, "write not accepted");
+  assert.equal(confirmsAcceptedHashedPin(user, "other", "4826", new Set(["4826"]), one), false, "wrong user");
+  assert.equal(confirmsAcceptedHashedPin({ id: "u1", pin_code: null }, "u1", "4826", new Set(["4826"]), one), false, "no PIN set");
+  assert.equal(confirmsAcceptedHashedPin({ id: "u1", pin_code: { token: "9999" } }, "u1", "4826", new Set(["4826"]), one), false, "different plain PIN");
+  assert.equal(confirmsAcceptedHashedPin(user, "u1", "4826", new Set(["4826", "1111"]), [...one, ...one]), false, "two PINs may replace each other");
 });

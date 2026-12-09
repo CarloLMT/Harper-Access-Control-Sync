@@ -133,16 +133,23 @@ test("credential discovery links a renamed manual account and repeats exact upda
   assert.deepEqual(h.counts(), { created: 0, updated: 2 });
 });
 
-test("opaque PINs and omitted plate details fail closed without creation or leaked values", async () => {
-  for (const pin of ["********", "$hash-secret", undefined]) {
+test("hashed PINs and omitted plates on unrelated accounts do not block creation", async () => {
+  for (const pin of ["********", "a".repeat(64), undefined]) {
     const h = harness();
     h.adapter.credentials = { plates: ["ABC123"], pins: ["4826"], nfc: [] };
-    h.setInventory([{ ...remote, pin_code: pin ? { token: pin } : undefined } as UnifiUser]);
-    await assert.rejects(allocateSyncIdentity(resident, h.adapter), (error: Error) =>
-      /NEW_ACCOUNT_REVIEW_REQUIRED/.test(error.message) && !error.message.includes("4826") &&
-      !error.message.includes("$hash-secret"));
-    assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+    h.setInventory([{ id: "other", first_name: "Other", last_name: "Person",
+      pin_code: pin ? { token: pin } : undefined } as UnifiUser]);
+    await allocateSyncIdentity(resident, h.adapter);
+    assert.deepEqual(h.counts(), { created: 1, updated: 0 });
   }
+});
+
+test("hashed PINs never hide a same-person contact match", async () => {
+  const h = harness();
+  h.adapter.credentials = { plates: [], pins: ["4826"], nfc: [] };
+  h.setInventory([{ ...remote, pin_code: { token: "a".repeat(64) } } as UnifiUser]);
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 0, updated: 1 });
 });
 
 test("plate A versus PIN B cannot create or choose either account", async () => {
@@ -179,16 +186,6 @@ test("two independent credentials corroborate without contact; NFC matching igno
   assert.deepEqual(h.counts(), { created: 0, updated: 1 });
 });
 
-test("failed detail read is sanitized and never creates", async () => {
-  const h = harness();
-  h.adapter.credentials = { plates: ["ABC123"], pins: [], nfc: [] };
-  h.setInventory([remote]);
-  h.adapter.getUser = async () => { throw new Error("private provider response"); };
-  await assert.rejects(allocateSyncIdentity(resident, h.adapter), (error: Error) =>
-    /NEW_ACCOUNT_REVIEW_REQUIRED/.test(error.message) && !error.message.includes("private"));
-  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
-});
-
 test("secondary contact corroborates plate ownership and secondary household overlap blocks", async () => {
   const person = { ...resident, email: null, phone: null, secEmail: resident.email };
   const h = harness();
@@ -218,14 +215,6 @@ test("late inventory credential candidates cannot be missed after a page-sized p
   ]);
   await allocateSyncIdentity(resident, h.adapter);
   assert.deepEqual(h.counts(), { created: 0, updated: 1 });
-});
-
-test("PIN-only opaque inventory is not proof of absence even with a unique contact", async () => {
-  const h = harness();
-  h.adapter.credentials = { plates: [], pins: ["4826"], nfc: [] };
-  h.setInventory([{ ...remote, pin_code: { token: "sha256:opaque" } } as UnifiUser]);
-  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /masked\/hashed PINs/);
-  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
 });
 
 test("complete credential inventory with no candidate preserves journaled creation", async () => {
@@ -305,12 +294,12 @@ test("credential and name cannot override contradictory remote contacts", async 
   }
 });
 
-test("empty normalized plate credentials are incomplete, not identity evidence", async () => {
+test("empty normalized plate credentials are not identity evidence", async () => {
   const h = harness();
   h.adapter.credentials = { plates: ["---"], pins: [], nfc: [] };
-  h.setInventory([{ ...remote, license_plates: ["---"] }]);
-  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /NEW_ACCOUNT_REVIEW_REQUIRED/);
-  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+  h.setInventory([{ id: "other", first_name: "Other", last_name: "Person", license_plates: ["---"] } as UnifiUser]);
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 1, updated: 0 });
 });
 test("older confirmed creation journal with missing mapping still recovers", async () => {
   const h = harness();
@@ -534,14 +523,14 @@ test("older creation records that included a household partner's contacts stay v
   assert.equal(partnerCreates, 1);
 });
 
-test("an opaque credential detail stops further detail reads and never creates", async () => {
+test("unreadable credentials need no per-user detail reads before creating", async () => {
   const h = harness();
-  h.adapter.credentials = { plates: [], pins: ["1234"], nfc: [] };
+  h.adapter.credentials = { plates: ["ABC123"], pins: ["1234"], nfc: [] };
   const users = Array.from({ length: 50 }, (_, i) => ({ id: `u${i}`, first_name: "X", last_name: `${i}`, pin_code: { token: "masked" } }));
   h.adapter.listUsersStrict = async () => users as never;
   let reads = 0;
-  h.adapter.getUser = async (id) => { reads++; return users.find((u) => u.id === id) as never; };
-  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /NEW_ACCOUNT_REVIEW_REQUIRED/);
-  assert.equal(reads, 1);
-  assert.equal(h.counts().created, 0);
+  h.adapter.getUser = async () => { reads++; throw new Error("no detail reads expected"); };
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.equal(reads, 0);
+  assert.equal(h.counts().created, 1);
 });

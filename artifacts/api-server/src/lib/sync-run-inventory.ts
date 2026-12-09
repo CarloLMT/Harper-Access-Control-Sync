@@ -5,8 +5,6 @@ export const SYNC_RUN_INVENTORY_TTL_MS = 60 * 60 * 1000;
 
 interface SiteSnapshot {
   users: Map<string, UnifiUser>;
-  /** Per-user detail reads (credentials) made against this snapshot. */
-  details: Map<string, UnifiUser>;
   readAt: number;
   /** Local claims that existed when the gate was read. */
   claimsAtRead: Set<string>;
@@ -66,22 +64,10 @@ export class SyncRunInventory {
   replace(siteId: number, users: UnifiUser[], claimedIds: Iterable<string>): UnifiUser[] {
     this.sites.set(siteId, {
       users: new Map(users.map((user) => [user.id, user])),
-      details: new Map(),
       readAt: this.now(),
       claimsAtRead: new Set(claimedIds),
     });
     return users;
-  }
-
-  /** Credential detail for one user, read at most once per snapshot. */
-  async detail(siteId: number, userId: string, read: () => Promise<UnifiUser>): Promise<UnifiUser> {
-    const snapshot = this.sites.get(siteId);
-    const cached = snapshot?.details.get(userId);
-    if (cached) return cached;
-    const detail = await read();
-    // Only cache into the snapshot that was current when the read started.
-    if (snapshot && this.sites.get(siteId) === snapshot && detail?.id === userId) snapshot.details.set(userId, detail);
-    return detail;
   }
 
   /** Record an account this run created or updated, from an exact read-back. */
@@ -89,7 +75,6 @@ export class SyncRunInventory {
     const snapshot = this.sites.get(siteId);
     if (!snapshot || !user?.id) return;
     snapshot.users.set(user.id, { ...snapshot.users.get(user.id), ...user });
-    snapshot.details.set(user.id, user);
   }
 
   invalidate(siteId: number): void {

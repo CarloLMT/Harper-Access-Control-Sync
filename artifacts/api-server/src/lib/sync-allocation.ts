@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { UnifiUser } from "./unifi";
 import { normalizeResidentName } from "./resident-identity";
 import { identityEmail, identityPhone, identityEmails, identityPhones, plausibleLocalIdentity, resolveSyncIdentity, secondaryContactIsAnotherPerson, type SyncIdentityCandidate } from "./sync-identity";
-import { discoverIdentityCredentials, resolveCredentialIdentity, sharedIdentityCredentials, type IdentityCredentials } from "./sync-credential-identity";
+import { resolveCredentialIdentity, sharedIdentityCredentials, type IdentityCredentials } from "./sync-credential-identity";
 import { UnifiAccountConflictError } from "./unifi-account-conflict";
 
 type Resident = SyncIdentityCandidate & { id: number; mergedInto?: number | null; archivedAt?: Date | null };
@@ -23,8 +23,6 @@ export interface AllocationAdapter {
   getUser(id: string): Promise<UnifiUser>;
   /** Complete inventory. `fresh` bypasses any per-run snapshot. */
   listUsersStrict(options?: { fresh?: boolean }): Promise<UnifiUser[]>;
-  /** Credential detail read used while scanning; may be served from a per-run snapshot. */
-  getUserDetail?(id: string, options?: { fresh?: boolean }): Promise<UnifiUser>;
   saveAttempt(attempt: CreationAttempt): Promise<void>;
   /** Atomic claim + mapping + confirmed journal, under the caller's site lock. */
   finalize(id: string, attempt?: CreationAttempt): Promise<void>;
@@ -128,12 +126,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
         }
       }
     }
-    let users = await adapter.listUsersStrict({ fresh });
-    const detailRead = adapter.getUserDetail
-      ? (id: string) => adapter.getUserDetail!(id, { fresh })
-      : adapter.getUser;
-    if (adapter.credentials) users = await discoverIdentityCredentials(users, adapter.credentials, detailRead);
-    return users;
+    return adapter.listUsersStrict({ fresh });
   };
   const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials
     ? resolveCredentialIdentity(resident, adapter.credentials, users, adapter.owners)

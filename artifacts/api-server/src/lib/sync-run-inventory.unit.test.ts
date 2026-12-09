@@ -39,16 +39,12 @@ test("an account claimed by another sync after the read forces a re-read", async
   assert.equal(reads, 2);
 });
 
-test("accounts recorded by the run are visible to later residents; details cached", async () => {
+test("accounts recorded by the run are visible to later residents", async () => {
   const inv = new SyncRunInventory();
   await inv.users(1, async () => [u("a")], []);
   inv.record(1, u("created", { user_email: "x@y.test" }));
   const users = await inv.users(1, async () => { throw new Error("should not re-read"); }, ["created"]);
   assert.deepEqual(users.map((x) => x.id).sort(), ["a", "created"]);
-  let detailReads = 0;
-  await inv.detail(1, "a", async () => { detailReads++; return u("a"); });
-  await inv.detail(1, "a", async () => { detailReads++; return u("a"); });
-  assert.equal(detailReads, 1);
   inv.invalidate(1);
   assert.equal(inv.has(1), false);
 });
