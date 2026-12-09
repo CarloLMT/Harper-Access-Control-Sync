@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, ne, isNull, inArray } from "drizzle-orm";
 import {
   db,
   residentsTable,
@@ -548,6 +548,18 @@ async function syncResidentToSiteOnce(
 
     log.info({ site: site.slug, unifiUserId, credCount: creds.length }, "Assigning credentials to site");
     const acceptedPins = new Set<string>();
+    // A PIN another active profile also holds can't be confirmed from a hidden
+    // read-back: the duplicate refusal may be about that other person's PIN.
+    const localPins = creds.filter((c) => c.type === "pin" && c.pinValue).map((c) => c.pinValue!);
+    const sharedPins = new Set(localPins.length ? (await db.select({ pin: credentialsTable.pinValue })
+      .from(credentialsTable)
+      .innerJoin(residentsTable, eq(residentsTable.id, credentialsTable.residentId))
+      .where(and(
+        eq(credentialsTable.type, "pin"),
+        inArray(credentialsTable.pinValue, localPins),
+        ne(credentialsTable.residentId, resident.id),
+        isNull(residentsTable.archivedAt),
+      ))).map((row) => row.pin) : []);
     for (const cred of creds) {
       if (cred.type === "pin") {
         if (!cred.pinValue) {
@@ -556,8 +568,9 @@ async function syncResidentToSiteOnce(
           try {
             // Either newly written, or refused as a duplicate while this exact
             // user already holds a hidden PIN (the gate never shows the value).
-            await client.assignPinToUser(unifiUserId, cred.pinValue);
-            acceptedPins.add(cred.pinValue);
+            const pinResult = await client.assignPinToUser(unifiUserId, cred.pinValue);
+            if (pinResult === "assigned" || !sharedPins.has(cred.pinValue)) acceptedPins.add(cred.pinValue);
+            else requiredFailures.push("PIN: another active resident in the portal has this same PIN; the gate refused it and the hidden PIN on this account cannot be confirmed");
           } catch (err) {
             requiredFailures.push(`PIN: ${err instanceof Error ? err.message : String(err)}`);
             log.error({ site: site.slug, unifiUserId, err }, "Required PIN sync failed");
