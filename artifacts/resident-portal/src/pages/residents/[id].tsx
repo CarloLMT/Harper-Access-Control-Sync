@@ -53,8 +53,11 @@ export default function ResidentDetail() {
   const id = parseInt(idStr || "0", 10);
   const [, setLocation] = useLocation();
   const search = useSearch();
-  const backHref = new URLSearchParams(search).get("from") === "pending-registrations"
-    ? "/pending-registrations"
+  const searchParams = new URLSearchParams(search);
+  // Return to the same queue page/filters the resident was opened from.
+  const pendingQueueHref = `/pending-registrations${searchParams.get("list") ? `?${searchParams.get("list")}` : ""}`;
+  const backHref = searchParams.get("from") === "pending-registrations"
+    ? pendingQueueHref
     : "/residents";
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -472,7 +475,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
                 Verify their details, assign credentials and access policies, then sync when ready.
               </p>
             </div>
-            <Link href="/pending-registrations">
+            <Link href={pendingQueueHref}>
               <Button variant="outline" size="sm" className="border-amber-400 text-amber-800 hover:bg-amber-100 shrink-0">
                 Back to queue
               </Button>

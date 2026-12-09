@@ -78,11 +78,27 @@ export default function PendingRegistrations() {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
 
-  const [search, setSearch] = useState("");
-  const [role, setRole] = useState("all");
+  // Page, search and filters live in the URL so returning from a resident
+  // (Back button, "Back to queue", or browser back) lands on the same page.
+  const [initialQuery] = useState(() => new URLSearchParams(window.location.search));
+  const [search, setSearch] = useState(() => initialQuery.get("q") ?? "");
+  const [role, setRole] = useState(() => initialQuery.get("role") ?? "all");
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [pageSize, setPageSize] = useState<string>("25");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<string>(() => {
+    const size = initialQuery.get("size");
+    return size && (PAGE_SIZES as readonly string[]).includes(size) ? size : "25";
+  });
+  const [currentPage, setCurrentPage] = useState(() => Math.max(1, parseInt(initialQuery.get("page") ?? "1", 10) || 1));
+  const listQuery = new URLSearchParams();
+  if (search) listQuery.set("q", search);
+  if (role !== "all") listQuery.set("role", role);
+  if (pageSize !== "25") listQuery.set("size", pageSize);
+  if (currentPage > 1) listQuery.set("page", String(currentPage));
+  const listQueryString = listQuery.toString();
+  useEffect(() => {
+    const url = `${window.location.pathname}${listQueryString ? `?${listQueryString}` : ""}`;
+    if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, "", url);
+  }, [listQueryString]);
   const { user } = useAuth();
   const isAdmin = user?.isAdmin === true;
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
@@ -416,7 +432,7 @@ export default function PendingRegistrations() {
                   <TableRow
                     key={r.id}
                     className="hover:bg-muted/40 cursor-pointer"
-                    onClick={() => navigate(`/residents/${r.id}?from=pending-registrations`)}
+                    onClick={() => navigate(`/residents/${r.id}?from=pending-registrations${listQueryString ? `&list=${encodeURIComponent(listQueryString)}` : ""}`)}
                     data-state={checkedIds.has(r.id) ? "selected" : undefined}
                   >
                     {isAdmin && (
