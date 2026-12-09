@@ -12,3 +12,5 @@ A PIN read-back is accepted when this sync's own write to that exact user return
 **Why:** The old fail-closed rule made new-account creation impossible for anyone with a PIN or plate. No resident with a PIN had synced successfully since 2026-09-29. On 2026-12-10 the user said: "if I am already syncing it then I already reviewed it."
 
 **How to apply:** Don't reintroduce "incomplete/opaque inventory" blocks for new accounts. Name/email/phone and visible-credential conflicts still go to review.
+
+Re-sending the PIN a user already has is refused as a duplicate. If the exact user read then shows a hidden PIN, treat the PIN as already set, not as a failure. **Why:** On 2026-12-10 the user said "it already has a pin on it so why is the system rejecting it." Accepted limitation: if the user has a different PIN and someone else holds ours, the hash can't tell those cases apart.

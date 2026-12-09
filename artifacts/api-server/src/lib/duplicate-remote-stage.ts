@@ -33,7 +33,7 @@ export async function applyMergeRemoteTarget(
       await checkpoint(step, "returned");
     };
     for (const pin of credentials.pins) if (!confirmsExpectedPinToken({ code: "SUCCESS", data: user }, uid, pin))
-      await write("pin", () => client.assignPinToUser(uid, pin));
+      await write("pin", async () => { await client.assignPinToUser(uid, pin); });
     for (const nfc of credentials.nfc) if (!confirmsExpectedNfcToken({ code: "SUCCESS", data: user }, uid, nfc))
       await write("nfc", () => client.assignNfcToUser(uid, nfc));
     if (credentials.plates.length) await write("plates", () => client.assignLicensePlates(uid, credentials.plates));

@@ -298,7 +298,8 @@ export async function syncAndVerifyAccessPolicies(
 /**
  * East and West Gate return a salted one-way hash instead of the PIN, so the
  * read-back can never show the plain value. Accept the PIN only when this same
- * sync wrote it to this exact user, the controller answered SUCCESS, the
+ * sync wrote it to this exact user (SUCCESS, or a duplicate refusal while the
+ * user already holds a hidden PIN), the
  * resident has exactly one PIN (so no later write could have replaced it), and
  * the read-back shows a PIN is now set on that user.
  */
@@ -553,6 +554,8 @@ async function syncResidentToSiteOnce(
           requiredFailures.push("PIN: local credential has no PIN value");
         } else {
           try {
+            // Either newly written, or refused as a duplicate while this exact
+            // user already holds a hidden PIN (the gate never shows the value).
             await client.assignPinToUser(unifiUserId, cred.pinValue);
             acceptedPins.add(cred.pinValue);
           } catch (err) {

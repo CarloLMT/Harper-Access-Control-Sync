@@ -515,7 +515,8 @@ export interface UnifiSiteClient {
    * This method is retained for future firmware compatibility but currently does nothing useful.
    */
   assignUserToGroup(groupId: string, unifiUserId: string): Promise<void>;
-  assignPinToUser(unifiUserId: string, pin: string): Promise<void>;
+  /** "already_set": the console refused the PIN as a duplicate while this exact user already has a hidden (hashed) PIN. */
+  assignPinToUser(unifiUserId: string, pin: string): Promise<"assigned" | "already_set">;
   assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void>;
   assignLicensePlates(unifiUserId: string, plates: string[]): Promise<void>;
   /**
@@ -764,7 +765,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       logger.info({ siteSlug, unifiUserId, groupId }, "User assigned to group");
     },
 
-    async assignPinToUser(unifiUserId: string, pin: string): Promise<void> {
+    async assignPinToUser(unifiUserId: string, pin: string): Promise<"assigned" | "already_set"> {
       // Try nested format first (UniFi Access portal firmware)
       let result = await req<{ code?: string }>("PUT", `${ACCESS_API}/users/${unifiUserId}`, {
         pin_code: { token: pin },
@@ -786,13 +787,22 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
           const current = await req("GET", `${ACCESS_API}/users/${encodeURIComponent(unifiUserId)}`);
           if (confirmsExpectedPinToken(current, unifiUserId, pin)) {
             logger.info({ siteSlug, unifiUserId }, "Existing PIN confirmed on this user");
-            return;
+            return "assigned";
+          }
+          // Gates that hash PINs reject re-sending the PIN a user already has.
+          // The hash cannot be compared, so report it to the caller explicitly.
+          const user = (current as { data?: { id?: unknown; pin_code?: { token?: unknown } | null } })?.data;
+          const token = user?.pin_code?.token;
+          if (user?.id === unifiUserId && typeof token === "string" && /^[0-9a-f]{64}$/i.test(token)) {
+            logger.info({ siteSlug, unifiUserId, code: pinCode }, "Duplicate PIN response; this user already has a hidden PIN");
+            return "already_set";
           }
           throw new Error("PIN assignment was rejected; the expected PIN could not be confirmed on this user");
         }
         throw new Error(`PIN assignment not confirmed by controller: ${pinCode ?? "missing response code"}`);
       }
       logger.info({ siteSlug, unifiUserId }, "PIN assigned to user");
+      return "assigned";
     },
 
     async assignNfcToUser(unifiUserId: string, nfcToken: string): Promise<void> {

@@ -280,7 +280,7 @@ test("restart can confirm successful prior writes without repeating credential t
 });
 test("controller SUCCESS without supported readback is not success", async () => {
   const fake = syntheticController();
-  fake.client.assignPinToUser = async () => {};
+  fake.client.assignPinToUser = async () => "assigned" as const;
   await assert.rejects(applyMergeRemoteTarget(fake.client, fake.target, { pins: ["1234"], nfc: [], plates: [] }, true, async () => {}), /not confirmed/);
 });
 test("accepted credentials without the required policy cannot complete a gate", async () => {
