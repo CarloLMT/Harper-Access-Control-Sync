@@ -110,6 +110,17 @@ router.get("/residents", async (req, res): Promise<void> => {
     conditions.push(isNotNull(residentsTable.archivedAt));
   } else {
     conditions.push(isNull(residentsTable.archivedAt));
+    // Staff rule (2026-12-12): people still waiting in Pending Registrations or
+    // Tenant Registrations are not shown in the resident list. They appear
+    // there once their registration is synced or their lease is approved.
+    if (residentGroup !== "pending_registrations") {
+      conditions.push(sql`not ${pendingRegistrationCondition()}`);
+      conditions.push(or(
+        isNull(residentsTable.residentType),
+        ne(residentsTable.residentType, "tenant"),
+        isNotNull(residentsTable.leaseExpiresAt),
+      ));
+    }
   }
   const searchCondition = residentSearchCondition(search);
   if (searchCondition) conditions.push(searchCondition);
@@ -159,7 +170,6 @@ router.get("/residents", async (req, res): Promise<void> => {
   if (residentGroup === "sync_eligible") {
     conditions.push(
       and(
-        ne(residentsTable.selfRegistered, true),
         or(
           isNull(residentsTable.residentType),
           ne(residentsTable.residentType, "tenant"),

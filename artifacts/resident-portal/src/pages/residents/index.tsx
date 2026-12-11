@@ -737,16 +737,6 @@ export default function Residents() {
             Sync eligible
           </button>
           <button
-            onClick={() => switchResidentGroup("unverified_tenants")}
-            className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
-              !showArchived && residentGroup === "unverified_tenants"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Tenants missing lease date
-          </button>
-          <button
             onClick={() => switchResidentGroup("new_registrations")}
             className={`px-4 py-3 min-h-[44px] text-sm font-medium border-b-2 transition-colors ${
               !showArchived && residentGroup === "new_registrations"
@@ -972,7 +962,7 @@ export default function Residents() {
           <div className="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
             <ClipboardList className="h-4 w-4 text-amber-700 shrink-0" />
             <p className="flex-1 text-sm font-medium text-amber-900">
-              Showing all self-registered profiles, including synced profiles. For submissions awaiting review, use the Pending Registrations workqueue.
+              Showing self-registered profiles that have already synced. Submissions awaiting review are in Pending Registrations.
             </p>
             <Link href="/pending-registrations" className="text-sm font-medium text-amber-800 underline whitespace-nowrap" data-testid="link-pending-registrations">Pending Registrations</Link>
             <Button

@@ -1448,7 +1448,7 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
   // They remain available in separate Residents-page views.
   const syncEligible = and(
     isNull(residentsTable.archivedAt),
-    ne(residentsTable.selfRegistered, true),
+    sql`not ${pendingRegistrationCondition()}`,
     or(
       isNull(residentsTable.residentType),
       ne(residentsTable.residentType, "tenant"),
