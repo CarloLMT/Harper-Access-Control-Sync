@@ -153,6 +153,14 @@ async function upsertAccountRow(
 type SiteRow = typeof unifiSitesTable.$inferSelect;
 type ResidentRow = typeof residentsTable.$inferSelect;
 
+/**
+ * Paused at staff request (2026-12-12): reading a full gate (about 3,900
+ * users, 10-13 minutes) before every new account made single syncs too slow.
+ * New residents are created without the name/email duplicate check; shared
+ * PIN/plate/NFC checks and the gate's own duplicate refusals still apply.
+ */
+const IDENTITY_SCAN_PAUSED = true;
+
 const POLICY_SYNC_ATTEMPTS = 3;
 const POLICY_RETRY_DELAY_MS = 750;
 
@@ -444,6 +452,7 @@ async function syncResidentToSiteOnce(
       }
     }
     const unifiUserId = await allocateSyncIdentity(resident, {
+      skipIdentityScan: IDENTITY_SCAN_PAUSED,
       credentials: identityCredentials,
       localCredentials,
       storedId: existing?.unifiUserId ?? null,

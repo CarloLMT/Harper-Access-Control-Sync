@@ -22,3 +22,4 @@
 - [Shared gate inventory per bulk run](per-resident-inventory-scans.md) — bulk syncs read each gate once per run; invalidation rules and accepted tradeoff
 - [Household registration identity](household-registration-identity.md) — sec* contacts with a different name belong to a partner; never use them for sync identity
 - [Gate consoles hide PINs and omit plates](gate-hashed-credentials.md) — unreadable credentials on other accounts must not block creation; hashed PIN read-back rule
+- [Identity scan paused](identity-scan-paused.md) — new-account name/email duplicate check off for speed; PIN uniqueness enforced at save; gate search API alternative

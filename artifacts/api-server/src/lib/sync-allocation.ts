@@ -21,6 +21,12 @@ export interface AllocationAdapter {
   residents: Resident[];
   attempts: CreationAttempt[];
   getUser(id: string): Promise<UnifiUser>;
+  /**
+   * Temporarily skip name/contact duplicate checks (local profiles and the
+   * full gate read) for unlinked residents. Shared PIN, plate and NFC checks
+   * still run; a gate-reported duplicate still triggers one full read.
+   */
+  skipIdentityScan?: boolean;
   /** Complete inventory. `fresh` bypasses any per-run snapshot. */
   listUsersStrict(options?: { fresh?: boolean }): Promise<UnifiUser[]>;
   saveAttempt(attempt: CreationAttempt): Promise<void>;
@@ -116,7 +122,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
   const readUnlinkedInventory = async (fresh = false) => {
     // Local-only checks first: they need no console data, and a blocked
     // resident should not cost a full gate inventory scan.
-    if (adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
+    if (!adapter.skipIdentityScan && adapter.residents.some((other) => other.id !== resident.id && plausibleLocalIdentity(resident, other))) {
       return review("Another local profile shares this name or contact information");
     }
     if (adapter.credentials) {
@@ -126,6 +132,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
         }
       }
     }
+    if (adapter.skipIdentityScan && !fresh) return [];
     return adapter.listUsersStrict({ fresh });
   };
   const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials

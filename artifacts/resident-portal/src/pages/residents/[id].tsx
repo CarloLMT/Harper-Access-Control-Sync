@@ -228,9 +228,8 @@ export default function ResidentDetail() {
           return;
         }
         pinValue = custom;
-      } else {
-        pinValue = String(Math.floor(100000 + Math.random() * 900000));
       }
+      // Otherwise the server picks a PIN no other resident uses.
     }
     const nfcToken = type === "nfc" ? (fd.get("nfcToken") as string ?? "").trim() : undefined;
     if (type === "nfc" && (!nfcToken || !/^[0-9a-fA-F:]+$/.test(nfcToken))) {
@@ -252,7 +251,7 @@ export default function ResidentDetail() {
       setIsAddCredentialOpen(false);
       toast({ title: "Credential added" });
     } catch (err) {
-      toast({ title: "Failed to add credential", variant: "destructive" });
+      toast({ title: getApiErrorMessage(err, "Failed to add credential"), variant: "destructive" });
     }
   };
 

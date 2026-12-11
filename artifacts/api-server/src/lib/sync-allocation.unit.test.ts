@@ -354,6 +354,32 @@ test("disappeared link never creates; exclusive owner and local shared household
   await assert.rejects(allocateSyncIdentity(resident, h.adapter), /Another local profile/);
   assert.equal(h.counts().created, 0);
 });
+test("paused identity scan creates without a gate read but keeps shared-PIN checks and conflict recovery", async () => {
+  const h = harness();
+  let scans = 0;
+  h.adapter.skipIdentityScan = true;
+  h.adapter.listUsersStrict = async () => { scans++; return [remote]; };
+  h.adapter.residents.push({ ...resident, id: 2, firstName: "Alice" });
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.equal(scans, 0, "no full gate read before creating");
+  assert.equal(h.counts().created, 1);
+
+  const pin = harness();
+  pin.adapter.skipIdentityScan = true;
+  pin.adapter.credentials = { plates: [], pins: ["123456"], nfc: [] };
+  pin.adapter.localCredentials = new Map([[2, { plates: [], pins: ["123456"], nfc: [] }]]);
+  await assert.rejects(allocateSyncIdentity(resident, pin.adapter), /shares plate, PIN or NFC/);
+  assert.equal(pin.counts().created, 0);
+
+  const conflict = harness();
+  let fresh = 0;
+  conflict.adapter.skipIdentityScan = true;
+  conflict.adapter.listUsersStrict = async (options) => { if (options?.fresh) fresh++; return [remote]; };
+  conflict.adapter.getUser = async () => remote;
+  conflict.adapter.sync = async (id) => { if (!id) throw new UnifiAccountConflictError(); return id; };
+  assert.equal(await allocateSyncIdentity(resident, conflict.adapter), remote.id);
+  assert.equal(fresh, 1, "a gate-reported duplicate still gets one full read");
+});
 test("no strong identifiers needs review, not an automatic new account", async () => {
   const h = harness();
   await assert.rejects(allocateSyncIdentity({ ...resident, email: "", phone: "" }, h.adapter), /NEW_ACCOUNT_REVIEW_REQUIRED/);
