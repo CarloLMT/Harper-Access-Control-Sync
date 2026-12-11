@@ -4,7 +4,7 @@
 - [Active-parent uniqueness](active-parent-uniqueness.md) — child identifiers unique only for active parents need locked checks on writes and parent reactivation
 - [Plate formatting cleanup](plate-formatting-cleanup.md) — normalize every stored plate even in collision groups; representation cleanup never chooses or changes ownership
 - [Sync-run identification](sync-run-identification.md) — identify historical bulk failures by immutable activity-log intervals so retries cannot erase run membership
-- [Controlled sync batch membership](controlled-sync-batches.md) — large selected syncs use immutable batch membership; retries reuse the original identifier
+- [Sync batches removed](controlled-sync-batches.md) — user removed batches; never gate syncs on batch membership again
 - [Console verification evidence](console-verification-evidence.md) — distinguish current console snapshots from historical sync errors; incomplete reads never prove absence.
 - [Required credential completion](required-credential-completion.md) — green sync must not hide plate/PIN/NFC failures; duplicate credentials require same-user ownership confirmation.
 - [Resident export intent](resident-export-intent.md) — catch-up exports mean one bulk spreadsheet of actual resident details and credentials, not sync errors.

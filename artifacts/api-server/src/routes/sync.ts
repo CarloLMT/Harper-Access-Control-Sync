@@ -38,7 +38,6 @@ import {
   EAST_GATE_SLUG,
   ExclusiveStartGuard,
   getEastGateCatchUpStatus,
-  planEastGateCatchUpBatches,
   recordCatchUpRecheckSkip,
   validateEastGateCatchUpSelection,
 } from "../lib/east-gate-catch-up";
@@ -648,32 +647,6 @@ router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> =
       return;
     }
 
-    const members = await db
-      .select({ residentId: syncBatchMembersTable.residentId, batchId: syncBatchMembersTable.batchId })
-      .from(syncBatchMembersTable)
-      .where(inArray(syncBatchMembersTable.residentId, residentIds));
-    const batchPlan = planEastGateCatchUpBatches(residentIds, members, createSyncBatchId);
-    if (batchPlan.createdBatchId) {
-      await db.transaction(async (tx) => {
-        await tx.insert(syncBatchesTable).values({
-          id: batchPlan.createdBatchId!,
-          status: "running",
-          siteSlugs: targetSlugs,
-        });
-        await tx.insert(syncBatchMembersTable).values(
-          batchPlan.unassignedResidentIds.map((residentId) => ({
-            batchId: batchPlan.createdBatchId!,
-            residentId,
-          })),
-        );
-      });
-    }
-    if (batchPlan.touchedBatchIds.length > 0) {
-      await db.update(syncBatchesTable)
-        .set({ status: "running", finishedAt: null })
-        .where(inArray(syncBatchesTable.id, batchPlan.touchedBatchIds));
-    }
-
     const siteIdBySlug = new Map(sites.map((site) => [site.slug, site.id]));
     const siteIdsByResidentId = new Map(
       residentIds.map((residentId) => [
@@ -707,8 +680,6 @@ router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> =
         currentResident: null,
         lastError: null,
       })),
-      batchId: batchPlan.createdBatchId ?? batchPlan.touchedBatchIds[0],
-      batchIds: batchPlan.touchedBatchIds,
       catchUp,
     };
     const report = createSyncSessionReport(eligibleResidents, {
@@ -726,16 +697,7 @@ router.post("/sync/sessions/:id/retry-failed", async (req, res): Promise<void> =
         updatedAt: new Date(startedAt),
       });
     } catch (error) {
-      try {
-        if (batchPlan.touchedBatchIds.length > 0) {
-          await db
-            .update(syncBatchesTable)
-            .set({ status: "failed", finishedAt: new Date() })
-            .where(inArray(syncBatchesTable.id, batchPlan.touchedBatchIds));
-        }
-      } finally {
-        activeJob = null;
-      }
+      activeJob = null;
       throw error;
     }
 
@@ -1637,71 +1599,6 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     return;
   }
 
-  // Explicit selections receive immutable, persistent batch membership. A resident
-  // already assigned to an earlier batch stays there and is never silently moved.
-  let batchId: string | undefined;
-  let batchIds: string[] | undefined;
-  if (residentIdFilter !== null) {
-    const existingMembers = await db
-      .select({ residentId: syncBatchMembersTable.residentId, batchId: syncBatchMembersTable.batchId })
-      .from(syncBatchMembersTable)
-      .where(inArray(syncBatchMembersTable.residentId, needsSyncIds));
-    // Pending-registration approvals have no batch filter on their page, so a
-    // mixed selection keeps earlier members in their original batch and puts
-    // only the new residents in a fresh one — membership is never moved.
-    if (catchUp || approvePendingRegistrations) {
-      const plan = planEastGateCatchUpBatches(needsSyncIds, existingMembers, createSyncBatchId);
-      if (plan.createdBatchId) {
-        await db.transaction(async (tx) => {
-          await tx.insert(syncBatchesTable).values({
-            id: plan.createdBatchId!,
-            status: "running",
-            siteSlugs: slugFilter ?? [],
-          });
-          await tx.insert(syncBatchMembersTable).values(
-            plan.unassignedResidentIds.map((residentId) => ({
-              batchId: plan.createdBatchId!,
-              residentId,
-            })),
-          );
-        });
-      }
-      batchIds = plan.touchedBatchIds;
-      batchId = plan.createdBatchId ?? plan.touchedBatchIds[0];
-      if (batchIds.length > 0) {
-        await db
-          .update(syncBatchesTable)
-          .set({ status: "running", finishedAt: null })
-          .where(inArray(syncBatchesTable.id, batchIds));
-      }
-    } else if (existingMembers.length > 0) {
-      const existingBatchIds = [...new Set(existingMembers.map((member) => member.batchId))];
-      if (existingMembers.length !== needsSyncIds.length || existingBatchIds.length !== 1) {
-        res.status(409).json({
-          error: `This selection mixes residents from an existing batch with other residents. Filter by “Not assigned” to create a new batch, or filter by one batch to retry it.`,
-        });
-        return;
-      }
-      batchId = existingBatchIds[0]!;
-      await db
-        .update(syncBatchesTable)
-        .set({ status: "running", finishedAt: null })
-        .where(eq(syncBatchesTable.id, batchId));
-    } else {
-      batchId = createSyncBatchId();
-      await db.transaction(async (tx) => {
-        await tx.insert(syncBatchesTable).values({
-          id: batchId!,
-          status: "running",
-          siteSlugs: slugFilter ?? [],
-        });
-        await tx.insert(syncBatchMembersTable).values(
-          needsSyncIds.map((residentId) => ({ batchId: batchId!, residentId })),
-        );
-      });
-    }
-  }
-
   // Create job and return immediately — sync runs in background to avoid proxy timeout
   const jobId = randomUUID();
   activeJob = {
@@ -1728,8 +1625,6 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
       currentResident: null,
       lastError: null,
     })),
-    batchId,
-    batchIds,
     catchUp,
   };
   const intendedSiteSlugs = filteredSites.map((site) => site.slug);
@@ -1766,8 +1661,8 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     throw error;
   }
 
-  req.log.info({ jobId, batchId, total: pendingResidents.length, force, slugFilter }, "Bulk sync job started");
-  res.json({ jobId, batchId: batchId ?? null, total: pendingResidents.length, running: true });
+  req.log.info({ jobId, total: pendingResidents.length, force, slugFilter }, "Bulk sync job started");
+  res.json({ jobId, batchId: null, total: pendingResidents.length, running: true });
 
   // Thread the site filter so each resident only syncs to the chosen sites
   const siteIdsFilter = slugFilter !== null && slugFilter.length > 0 ? activeSiteIds : undefined;

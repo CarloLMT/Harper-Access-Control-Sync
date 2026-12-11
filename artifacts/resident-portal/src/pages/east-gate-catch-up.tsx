@@ -6,8 +6,6 @@ import { Layout } from "@/components/layout";
 import { 
   useGetEastGateCatchUp, 
   getGetEastGateCatchUpQueryKey, 
-  useListSyncBatches, 
-  getListSyncBatchesQueryKey, 
   EastGateCatchUpResident, 
   getListResidentsQueryKey, 
   getGetSyncStatusQueryKey 
@@ -33,7 +31,6 @@ export default function EastGateCatchUpPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [batchFilter, setBatchFilter] = useState<string>("all");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showConfirm, setShowConfirm] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -62,13 +59,6 @@ export default function EastGateCatchUpPage() {
     }
   });
 
-  const { data: batches } = useListSyncBatches({
-    query: {
-      queryKey: getListSyncBatchesQueryKey(),
-      refetchInterval: 60_000,
-      staleTime: 30_000,
-    }
-  });
 
   const { data: jobProgress, isError: progressUnavailable, dataUpdatedAt: progressUpdatedAt } = useQuery<BulkSyncProgress>({
     queryKey: ["sync-job-progress"],
@@ -106,7 +96,6 @@ export default function EastGateCatchUpPage() {
 
     setJobActive(false);
     queryClient.invalidateQueries({ queryKey: getGetEastGateCatchUpQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getListSyncBatchesQueryKey() });
     queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetSyncStatusQueryKey() });
     
@@ -136,19 +125,15 @@ export default function EastGateCatchUpPage() {
         full.includes(lowerSearch) || 
         r.id.toString().includes(lowerSearch) ||
         (r.address?.toLowerCase().includes(lowerSearch));
-      const matchesBatch = 
-        batchFilter === "all" || 
-        r.batchId === batchFilter || 
-        (batchFilter === "unassigned" && !r.batchId);
       
-      return matchesSearch && matchesBatch;
+      return matchesSearch;
     });
     
     return {
       readyRows: filtered.filter(r => r.eligible),
       blockedRows: filtered.filter(r => !r.eligible)
     };
-  }, [catchUpData, search, batchFilter]);
+  }, [catchUpData, search]);
 
   // Reconcile selected IDs when rows refresh or filter changes
   useEffect(() => {
@@ -407,22 +392,6 @@ export default function EastGateCatchUpPage() {
               className="pl-9"
             />
           </div>
-          <div className="w-full md:w-64">
-            <Select value={batchFilter} onValueChange={setBatchFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by batch" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Batches</SelectItem>
-                <SelectItem value="unassigned">Unassigned</SelectItem>
-                {batches?.map(b => (
-                  <SelectItem key={b.id} value={b.id}>
-                    Batch {b.id} ({b.residentCount} res)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
         </div>
 
         {isLoading ? (
@@ -443,7 +412,7 @@ export default function EastGateCatchUpPage() {
                     disabled={isLoading || isError || readyRows.length === 0 || exporting !== null}
                     onClick={() => void exportResidentData(readyRows, "ready")}
                     aria-label="Download Ready to Sync CSV"
-                    title="Export every ready resident matching the current search and batch filter, regardless of selection"
+                    title="Export every ready resident matching the current search, regardless of selection"
                     data-testid="download-ready-csv">
                     <Download className="h-4 w-4 mr-2" /> {exporting === "ready" ? "Exporting…" : "Resident CSV"}
                   </Button>
@@ -491,7 +460,7 @@ export default function EastGateCatchUpPage() {
                           <TableHead className="w-[50px]"></TableHead>
                           <TableHead>Resident</TableHead>
                           <TableHead>Address</TableHead>
-                          <TableHead>Batch / Status</TableHead>
+                          <TableHead>East Gate status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -516,9 +485,6 @@ export default function EastGateCatchUpPage() {
                             </TableCell>
                             <TableCell className="text-sm">{row.address || <span className="text-muted-foreground italic">None</span>}</TableCell>
                             <TableCell>
-                              <div className="text-sm truncate max-w-[150px]" title={row.batchId || "Unassigned"}>
-                                {row.batchId ? <span className="text-muted-foreground font-mono">Batch {row.batchId}</span> : <span className="text-muted-foreground">Unassigned</span>}
-                              </div>
                               <div className="text-xs text-amber-600 truncate max-w-[150px]" title={row.eastError || row.eastStatus}>
                                 {row.eastError || row.eastStatus}
                               </div>
@@ -546,7 +512,7 @@ export default function EastGateCatchUpPage() {
                     disabled={isLoading || isError || blockedRows.length === 0 || exporting !== null}
                     onClick={() => void exportResidentData(blockedRows, "review")}
                     aria-label="Download Review Required CSV"
-                    title="Export every review-required resident matching the current search and batch filter"
+                    title="Export every review-required resident matching the current search"
                     data-testid="download-review-csv">
                     <Download className="h-4 w-4 mr-2" /> {exporting === "review" ? "Exporting…" : "Resident CSV"}
                   </Button>

@@ -101,7 +101,6 @@ export default function Residents() {
   const [syncStatus, setSyncStatus] = useState<string>("all");
   const [hasFilter, setHasFilter] = useState<string>("all");
   const [residentTypeFilter, setResidentTypeFilter] = useState<string>("all");
-  const [syncBatchFilter, setSyncBatchFilter] = useState<string>("all");
   const [policyFilters, setPolicyFilters] = useState<Set<number>>(new Set());
   const [selectedSiteSlug, setSelectedSiteSlug] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -142,7 +141,6 @@ export default function Residents() {
     selfRegistered: undefined,
     residentType: residentTypeFilter !== "all" ? (residentTypeFilter as "tenant" | "non_tenant") : undefined,
     policyIds: policyFilters.size > 0 ? Array.from(policyFilters).join(",") : undefined,
-    syncBatch: syncBatchFilter !== "all" ? syncBatchFilter : undefined,
     linkedSite: !showArchived ? selectedSiteSlug ?? undefined : undefined,
   };
   const { data: residentResults, isLoading, isFetching: residentsFetching, isError: residentsError, error: residentLoadError, refetch: retryResidents } = useListResidents(residentParams, {
@@ -158,22 +156,6 @@ export default function Residents() {
     syncStatus,
   );
 
-  const { data: syncBatches = [] } = useQuery({
-    enabled: user?.isAdmin === true,
-    queryKey: ["/api/sync/batches"],
-    queryFn: async () => {
-      const response = await fetch("/api/sync/batches");
-      if (!response.ok) throw new Error("Failed to load sync batches");
-      return response.json() as Promise<Array<{
-        id: string;
-        status: string;
-        siteSlugs: string[];
-        residentCount: number;
-        createdAt: string;
-        finishedAt: string | null;
-      }>>;
-    },
-  });
 
   const { data: allPolicies } = useListAccessPolicies();
   const { data: allGroups } = useListGroups();
@@ -202,7 +184,7 @@ export default function Residents() {
   // Reset to page 1 whenever filters or the page size change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters, showArchived, selfRegisteredOnly, pageSize, selectedSiteSlug]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, policyFilters, showArchived, selfRegisteredOnly, pageSize, selectedSiteSlug]);
 
   // Clear selection when any filter changes (avoids stale selections from a different result set)
   useEffect(() => {
@@ -213,7 +195,7 @@ export default function Residents() {
     setShowBulkRemovePolicies(false);
     setShowBulkAssignGroups(false);
     setShowSyncPicker(false);
-  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, syncBatchFilter, policyFilters, showArchived, selfRegisteredOnly, selectedSiteSlug]);
+  }, [search, role, syncStatus, hasFilter, residentTypeFilter, residentGroup, policyFilters, showArchived, selfRegisteredOnly, selectedSiteSlug]);
 
   // Prune selected IDs that no longer appear in the current result set
   useEffect(() => {
@@ -527,9 +509,8 @@ export default function Residents() {
         toast({ title: "Nothing to sync", description: "All residents are already up to date." });
       } else {
         queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-        queryClient.invalidateQueries({ queryKey: ["/api/sync/batches"] });
         toast({
-          title: data.batchId ? `Batch ${data.batchId} started` : "Sync started",
+          title: "Sync started",
           description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
         });
       }
@@ -560,14 +541,9 @@ export default function Residents() {
         toast({ title: "Nothing to sync", description: "Selected residents are already up to date." });
       } else {
         queryClient.invalidateQueries({ queryKey: getListResidentsQueryKey() });
-        queryClient.invalidateQueries({ queryKey: ["/api/sync/batches"] });
-        if (data.batchId) {
-          setCheckedIds(new Set());
-          setSyncBatchFilter("unassigned");
-        }
         toast({
-          title: data.batchId ? `Batch ${data.batchId} started` : "Sync started",
-          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}${data.batchId ? ". The list now shows residents not assigned to a batch." : ""}`,
+          title: "Sync started",
+          description: `${data.total ?? 0} resident${data.total !== 1 ? "s" : ""} queued ${makeSiteLabel(slugs)}`,
         });
       }
     } catch {
@@ -619,7 +595,6 @@ export default function Residents() {
     setCheckedIds(new Set());
     setSelectedId(null);
     setSearch("");
-    setSyncBatchFilter("all");
     setSyncStatus("all");
     setHasFilter("all");
   };
@@ -630,7 +605,6 @@ export default function Residents() {
     setSelfRegisteredOnly(group === "new_registrations");
     setCheckedIds(new Set());
     setSelectedId(null);
-    setSyncBatchFilter("all");
   };
 
   const switchSite = (siteSlug: string | null) => {
@@ -868,22 +842,6 @@ export default function Residents() {
               <SelectItem value="non_tenant">Non-Tenants</SelectItem>
             </SelectContent>
           </Select>
-          {!showArchived && (
-            <Select value={syncBatchFilter} onValueChange={setSyncBatchFilter}>
-              <SelectTrigger className="w-full sm:w-[230px]" data-testid="select-sync-batch-filter">
-                <SelectValue placeholder="All Sync Batches" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Sync Batches</SelectItem>
-                <SelectItem value="unassigned">Not assigned to a batch</SelectItem>
-                {syncBatches.map((batch) => (
-                  <SelectItem key={batch.id} value={batch.id}>
-                    {batch.id} ({batch.residentCount})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           {allPolicies && allPolicies.length > 0 && (
             <Popover>
               <PopoverTrigger asChild>
@@ -1256,13 +1214,6 @@ export default function Residents() {
                           return null;
                         })()}
                       </div>
-                      {resident.syncBatchId && (
-                        <div className="mt-1">
-                          <Badge variant="outline" className="h-5 text-[10px] font-mono font-normal">
-                            {resident.syncBatchId}
-                          </Badge>
-                        </div>
-                      )}
                       <div className="text-sm text-muted-foreground">
                         {resident.email}
                         {resident.residentType === "tenant" && resident.leaseExpiresAt && (
