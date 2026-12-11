@@ -1128,6 +1128,53 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /possible-duplicates:
+    get:
+      operationId: listPossibleDuplicates
+      tags: [sync]
+      summary: New gate accounts that may duplicate an existing person (logged while the duplicate check is paused)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, dismissed, all]
+      responses:
+        "200":
+          description: Possible duplicates, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PossibleDuplicate"
+
+  /possible-duplicates/{id}/dismiss:
+    post:
+      operationId: dismissPossibleDuplicate
+      tags: [sync]
+      summary: Mark a possible duplicate as reviewed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PossibleDuplicate"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /residents/{id}/archive:
     post:
       operationId: archiveResident
@@ -4548,11 +4595,15 @@ components:
           type: array
           items:
             type: string
+        warnings:
+          type: array
+          items:
+            type: string
         notChecked:
           type: array
           items:
             type: string
-      required: [siteId, siteName, siteSlug, verdict, account, unifiUserId, actions, problems, notChecked]
+      required: [siteId, siteName, siteSlug, verdict, account, unifiUserId, actions, problems, warnings, notChecked]
 
     DryRunResult:
       type: object
@@ -4571,6 +4622,59 @@ components:
           items:
             $ref: "#/components/schemas/DryRunSiteResult"
       required: [residentId, residentName, verdict, message, siteResults]
+
+    PossibleDuplicateMatch:
+      type: object
+      properties:
+        source:
+          type: string
+          enum: [gate, portal]
+        name:
+          type: string
+        matchedOn:
+          type: array
+          items:
+            type: string
+            enum: [name, email, phone]
+        unifiUserId:
+          type: string
+        residentId:
+          type: integer
+      required: [source, name, matchedOn]
+
+    PossibleDuplicate:
+      type: object
+      properties:
+        id:
+          type: integer
+        residentId:
+          type: integer
+        residentName:
+          type: string
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        unifiUserId:
+          type: ["string", "null"]
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/PossibleDuplicateMatch"
+        checkError:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [open, dismissed]
+        reviewedBy:
+          type: ["string", "null"]
+        reviewedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, residentId, residentName, siteId, siteName, unifiUserId, matches, checkError, status, reviewedBy, reviewedAt, createdAt]
 
     BulkSyncResult:
       type: object

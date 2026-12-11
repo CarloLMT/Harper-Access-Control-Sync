@@ -82,6 +82,7 @@ import type {
   ListAccessEventsParams,
   ListAccessPoliciesParams,
   ListDuplicateOperationsParams,
+  ListPossibleDuplicatesParams,
   ListResidentsParams,
   ListSyncSessionsParams,
   ListTenantRegistrationsParams,
@@ -95,6 +96,7 @@ import type {
   PortalUpdateContactBody,
   PortalUser,
   PortalVehicleView,
+  PossibleDuplicate,
   PullFromUnifiParams,
   PullFromUnifiResult,
   RegisterTenant201,
@@ -4260,6 +4262,193 @@ export const useDryRunResidentSync = <
   TContext
 > => {
   return useMutation(getDryRunResidentSyncMutationOptions(options));
+};
+
+/**
+ * @summary New gate accounts that may duplicate an existing person (logged while the duplicate check is paused)
+ */
+export const getListPossibleDuplicatesUrl = (
+  params?: ListPossibleDuplicatesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/possible-duplicates?${stringifiedParams}`
+    : `/api/possible-duplicates`;
+};
+
+export const listPossibleDuplicates = async (
+  params?: ListPossibleDuplicatesParams,
+  options?: RequestInit,
+): Promise<PossibleDuplicate[]> => {
+  return customFetch<PossibleDuplicate[]>(
+    getListPossibleDuplicatesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListPossibleDuplicatesQueryKey = (
+  params?: ListPossibleDuplicatesParams,
+) => {
+  return [`/api/possible-duplicates`, ...(params ? [params] : [])] as const;
+};
+
+export const getListPossibleDuplicatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPossibleDuplicates>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListPossibleDuplicatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPossibleDuplicates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListPossibleDuplicatesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPossibleDuplicates>>
+  > = ({ signal }) =>
+    listPossibleDuplicates(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPossibleDuplicates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPossibleDuplicatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPossibleDuplicates>>
+>;
+export type ListPossibleDuplicatesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary New gate accounts that may duplicate an existing person (logged while the duplicate check is paused)
+ */
+
+export function useListPossibleDuplicates<
+  TData = Awaited<ReturnType<typeof listPossibleDuplicates>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListPossibleDuplicatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPossibleDuplicates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPossibleDuplicatesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Mark a possible duplicate as reviewed
+ */
+export const getDismissPossibleDuplicateUrl = (id: number) => {
+  return `/api/possible-duplicates/${id}/dismiss`;
+};
+
+export const dismissPossibleDuplicate = async (
+  id: number,
+  options?: RequestInit,
+): Promise<PossibleDuplicate> => {
+  return customFetch<PossibleDuplicate>(getDismissPossibleDuplicateUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getDismissPossibleDuplicateMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof dismissPossibleDuplicate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof dismissPossibleDuplicate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["dismissPossibleDuplicate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof dismissPossibleDuplicate>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return dismissPossibleDuplicate(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DismissPossibleDuplicateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof dismissPossibleDuplicate>>
+>;
+
+export type DismissPossibleDuplicateMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Mark a possible duplicate as reviewed
+ */
+export const useDismissPossibleDuplicate = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof dismissPossibleDuplicate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof dismissPossibleDuplicate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDismissPossibleDuplicateMutationOptions(options));
 };
 
 /**

@@ -17,6 +17,7 @@ import type { IdentityCredentials } from "./sync-credential-identity";
 import { normalizeVehiclePlate } from "./vehicle-plate-normalization";
 import { readUserPlateInventory } from "./unifi-license-plates";
 import { findResidentPlateSyncConflict, IDENTITY_SCAN_PAUSED } from "./sync-engine";
+import { findPossibleDuplicates } from "./possible-duplicates";
 
 /**
  * Dry run of the NVR resident sync. Runs the same account-matching decisions
@@ -38,6 +39,7 @@ export interface DryRunSiteResult {
   unifiUserId: string | null;
   actions: string[];
   problems: string[];
+  warnings: string[];
   notChecked: string[];
 }
 
@@ -50,12 +52,13 @@ export interface DryRunResult {
 }
 
 type ReadOnlyClient = Pick<ReturnType<typeof createSiteClient>,
-  "getUser" | "listUsersStrict" | "fetchPoliciesStrict" | "getUserAccessPoliciesStrict">;
+  "getUser" | "searchUsers" | "listUsersStrict" | "fetchPoliciesStrict" | "getUserAccessPoliciesStrict">;
 
 function readOnlyClient(siteSlug: string, token: string, bridgeHost?: string): ReadOnlyClient {
   const client = createSiteClient(siteSlug, token, bridgeHost);
   return {
     getUser: (id) => client.getUser(id),
+    searchUsers: (keyword) => client.searchUsers(keyword),
     listUsersStrict: (onPage) => client.listUsersStrict(onPage),
     fetchPoliciesStrict: () => client.fetchPoliciesStrict(),
     getUserAccessPoliciesStrict: (id) => client.getUserAccessPoliciesStrict(id),
@@ -82,7 +85,7 @@ async function previewSite(
   const result: DryRunSiteResult = {
     siteId: site.id, siteName: site.name, siteSlug: site.slug,
     verdict: "would_sync", account: null, unifiUserId: null,
-    actions: [], problems: [], notChecked: [],
+    actions: [], problems: [], warnings: [], notChecked: [],
   };
   const block = (reason: string) => {
     result.verdict = "blocked";
@@ -178,6 +181,13 @@ async function previewSite(
   if (unifiUserId === NEW_ACCOUNT) {
     result.account = "new";
     result.actions.unshift("Create a new gate account");
+    if (IDENTITY_SCAN_PAUSED) {
+      const { matches, checkError } = await findPossibleDuplicates(resident, localResidents, (k) => client.searchUsers(k));
+      for (const m of matches) {
+        result.warnings.push(`Possible duplicate: ${m.source === "gate" ? `${site.name} already has an account` : "portal profile"} "${m.name}" (same ${m.matchedOn.join(" and ")})`);
+      }
+      if (checkError) result.notChecked.push(`Possible duplicates on ${site.name} (${friendly(checkError)})`);
+    }
   } else {
     result.account = "existing";
     result.unifiUserId = unifiUserId;
@@ -293,7 +303,7 @@ export async function previewResidentSync(residentId: number, siteIds?: number[]
     } catch (err) {
       siteResults.push({
         siteId: site.id, siteName: site.name, siteSlug: site.slug, verdict: "blocked",
-        account: null, unifiUserId: null, actions: [], problems: [`Could not read the gate: ${friendly(err)}`], notChecked: [],
+        account: null, unifiUserId: null, actions: [], problems: [`Could not read the gate: ${friendly(err)}`], warnings: [], notChecked: [],
       });
     }
   }

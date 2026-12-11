@@ -1370,9 +1370,73 @@ export const DryRunResidentSyncResponse = zod.object({
       unifiUserId: zod.string().nullable(),
       actions: zod.array(zod.string()),
       problems: zod.array(zod.string()),
+      warnings: zod.array(zod.string()),
       notChecked: zod.array(zod.string()),
     }),
   ),
+});
+
+/**
+ * @summary New gate accounts that may duplicate an existing person (logged while the duplicate check is paused)
+ */
+export const ListPossibleDuplicatesQueryParams = zod.object({
+  status: zod.enum(["open", "dismissed", "all"]).optional(),
+});
+
+export const ListPossibleDuplicatesResponseItem = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  residentName: zod.string(),
+  siteId: zod.number(),
+  siteName: zod.string(),
+  unifiUserId: zod.string().nullable(),
+  matches: zod.array(
+    zod.object({
+      source: zod.enum(["gate", "portal"]),
+      name: zod.string(),
+      matchedOn: zod.array(zod.enum(["name", "email", "phone"])),
+      unifiUserId: zod.string().optional(),
+      residentId: zod.number().optional(),
+    }),
+  ),
+  checkError: zod.string().nullable(),
+  status: zod.enum(["open", "dismissed"]),
+  reviewedBy: zod.string().nullable(),
+  reviewedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
+});
+export const ListPossibleDuplicatesResponse = zod.array(
+  ListPossibleDuplicatesResponseItem,
+);
+
+/**
+ * @summary Mark a possible duplicate as reviewed
+ */
+export const DismissPossibleDuplicateParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DismissPossibleDuplicateResponse = zod.object({
+  id: zod.number(),
+  residentId: zod.number(),
+  residentName: zod.string(),
+  siteId: zod.number(),
+  siteName: zod.string(),
+  unifiUserId: zod.string().nullable(),
+  matches: zod.array(
+    zod.object({
+      source: zod.enum(["gate", "portal"]),
+      name: zod.string(),
+      matchedOn: zod.array(zod.enum(["name", "email", "phone"])),
+      unifiUserId: zod.string().optional(),
+      residentId: zod.number().optional(),
+    }),
+  ),
+  checkError: zod.string().nullable(),
+  status: zod.enum(["open", "dismissed"]),
+  reviewedBy: zod.string().nullable(),
+  reviewedAt: zod.coerce.date().nullable(),
+  createdAt: zod.coerce.date(),
 });
 
 /**

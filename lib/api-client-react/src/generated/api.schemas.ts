@@ -1178,6 +1178,7 @@ export interface DryRunSiteResult {
   unifiUserId: string | null;
   actions: string[];
   problems: string[];
+  warnings: string[];
   notChecked: string[];
 }
 
@@ -1196,6 +1197,58 @@ export interface DryRunResult {
   verdict: DryRunResultVerdict;
   message: string;
   siteResults: DryRunSiteResult[];
+}
+
+export type PossibleDuplicateMatchSource =
+  (typeof PossibleDuplicateMatchSource)[keyof typeof PossibleDuplicateMatchSource];
+
+export const PossibleDuplicateMatchSource = {
+  gate: "gate",
+  portal: "portal",
+} as const;
+
+export type PossibleDuplicateMatchMatchedOnItem =
+  (typeof PossibleDuplicateMatchMatchedOnItem)[keyof typeof PossibleDuplicateMatchMatchedOnItem];
+
+export const PossibleDuplicateMatchMatchedOnItem = {
+  name: "name",
+  email: "email",
+  phone: "phone",
+} as const;
+
+export interface PossibleDuplicateMatch {
+  source: PossibleDuplicateMatchSource;
+  name: string;
+  matchedOn: PossibleDuplicateMatchMatchedOnItem[];
+  unifiUserId?: string;
+  residentId?: number;
+}
+
+export type PossibleDuplicateStatus =
+  (typeof PossibleDuplicateStatus)[keyof typeof PossibleDuplicateStatus];
+
+export const PossibleDuplicateStatus = {
+  open: "open",
+  dismissed: "dismissed",
+} as const;
+
+export interface PossibleDuplicate {
+  id: number;
+  residentId: number;
+  residentName: string;
+  siteId: number;
+  siteName: string;
+  /** @nullable */
+  unifiUserId: string | null;
+  matches: PossibleDuplicateMatch[];
+  /** @nullable */
+  checkError: string | null;
+  status: PossibleDuplicateStatus;
+  /** @nullable */
+  reviewedBy: string | null;
+  /** @nullable */
+  reviewedAt: string | null;
+  createdAt: string;
 }
 
 export interface BulkSyncResult {
@@ -2082,6 +2135,19 @@ export type ListResidentsSyncedSiteExclusive =
 
 export const ListResidentsSyncedSiteExclusive = {
   true: "true",
+} as const;
+
+export type ListPossibleDuplicatesParams = {
+  status?: ListPossibleDuplicatesStatus;
+};
+
+export type ListPossibleDuplicatesStatus =
+  (typeof ListPossibleDuplicatesStatus)[keyof typeof ListPossibleDuplicatesStatus];
+
+export const ListPossibleDuplicatesStatus = {
+  open: "open",
+  dismissed: "dismissed",
+  all: "all",
 } as const;
 
 export type ListAccessPoliciesParams = {

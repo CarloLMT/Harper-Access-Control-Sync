@@ -16,6 +16,7 @@ import { logActivity } from "./activity";
 import { logger as rootLogger } from "./logger";
 import { resolveSyncOperationResult } from "./sync-operation-result";
 import { allocateSyncIdentity } from "./sync-allocation";
+import { findPossibleDuplicates, logPossibleDuplicates } from "./possible-duplicates";
 import { syncIdentityContacts } from "./sync-identity";
 import type { IdentityCredentials } from "./sync-credential-identity";
 import { withSyncSiteLock } from "./sync-site-lock";
@@ -518,6 +519,22 @@ async function syncResidentToSiteOnce(
     });
 
     await assertHeld();
+
+    // While the duplicate check is paused, record (never block) new accounts
+    // whose person may already exist on this gate or in the portal.
+    if (IDENTITY_SCAN_PAUSED && state.creationStarted && !existing?.unifiUserId) {
+      try {
+        const { matches, checkError } = await findPossibleDuplicates(
+          resident, localResidents, (keyword) => client.searchUsers(keyword), unifiUserId,
+        );
+        await logPossibleDuplicates({
+          residentId: resident.id, residentName: `${resident.firstName} ${resident.lastName}`,
+          siteId: site.id, siteName: site.name, unifiUserId, matches, checkError,
+        });
+      } catch (err) {
+        log.warn({ site: site.slug, err }, "Possible-duplicate logging failed (sync continues)");
+      }
+    }
 
     const optionalWarnings: string[] = [];
     const requiredFailures: string[] = [];

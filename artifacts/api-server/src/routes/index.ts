@@ -21,6 +21,7 @@ import ticketsRouter from "./tickets";
 import tenantsRouter from "./tenants";
 import portalRouter from "./portal";
 import duplicatesRouter from "./duplicates";
+import possibleDuplicatesRouter from "./possible-duplicates";
 import { duplicateWriteBarrierMiddleware, withDuplicateWriteBarrier } from "../lib/duplicate-write-barrier";
 import { configureBackgroundWriteBarrier } from "../lib/dev-maintenance";
 
@@ -54,6 +55,7 @@ router.use(sitesRouter);
 // ─── Staff-only routes ────────────────────────────────────────────────────────
 router.use(requireStaff, dashboardRouter);
 router.use(requireStaff, duplicatesRouter);
+router.use(requireStaff, possibleDuplicatesRouter);
 router.use(requireStaff, residentsRouter);
 router.use(requireStaff, vehiclesRouter);
 router.use(requireStaff, credentialsRouter);

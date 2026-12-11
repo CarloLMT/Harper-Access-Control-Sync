@@ -20,6 +20,7 @@ import {
   PhoneCall,
   Menu,
   Car,
+  Copy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
@@ -44,6 +45,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/pending-registrations", label: "Tenant & Resident Pending Registrations", icon: ClipboardCheck },
     { href: "/access-policies", label: "Groups & Policies", icon: Shield },
     { href: "/sync", label: "Sync Center", icon: RefreshCw },
+    { href: "/possible-duplicates", label: "Possible Duplicates", icon: Copy },
     { href: "/east-gate-catch-up", label: "East Gate Catch-up", icon: FastForward },
     { href: "/plate-push", label: "Plate Push", icon: Car },
     { href: "/intercom-sync", label: "Intercom Sync", icon: PhoneCall },

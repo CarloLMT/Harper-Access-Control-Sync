@@ -115,6 +115,9 @@ export function SyncDryRunDialog({
                       {site.problems.map((p) => (
                         <p key={p} className="text-red-700">✕ {p}</p>
                       ))}
+                      {site.warnings.map((w) => (
+                        <p key={w} className="text-amber-700">⚠ {w}</p>
+                      ))}
                       {site.actions.map((a) => (
                         <p key={a} className="text-foreground">• {a}</p>
                       ))}

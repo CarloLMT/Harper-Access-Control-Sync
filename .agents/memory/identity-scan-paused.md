@@ -10,3 +10,5 @@ Since 2026-12-12 the sync skips the name/email/phone duplicate check for unlinke
 **How to apply:** It is a single flag in the sync engine. Re-enable only when the user asks. Gates support GET /users/search?keyword= (name/email, about 0.5 s, not plates). That is the fast alternative if the check comes back.
 
 PINs are now unique at save time: the server rejects a PIN another non-archived resident has, and generates unused PINs itself. The old duplicates came from random client-side 6-digit PINs that were never checked against other residents.
+
+While paused, every new gate account gets a non-blocking possible-duplicate log (portal name/email/phone plus gate search by name and email). The user asked for this on 2026-12-12. Gate search results are keyword matches, so each hit must be re-checked for an exact name, email or phone match before it is reported.

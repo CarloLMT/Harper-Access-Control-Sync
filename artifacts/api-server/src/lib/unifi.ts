@@ -497,6 +497,8 @@ export interface UnifiSiteClient {
   listUserGroups(): Promise<UnifiUserGroup[]>;
   getGroupMembers(groupId: string): Promise<UnifiUser[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
+  /** Gate-side name/email search (fast; does not match license plates). */
+  searchUsers(keyword: string): Promise<UnifiUser[]>;
   getUserStrict(unifiUserId: string): Promise<UnifiUser>;
   getUserAccessPolicies(unifiUserId: string): Promise<UnifiPolicy[]>;
   getUserAccessPoliciesStrict(unifiUserId: string): Promise<UnifiPolicy[]>;
@@ -638,6 +640,16 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         throw new Error("IDENTITY_REVIEW_REQUIRED: Console user read was unsuccessful or malformed; account identity cannot be confirmed.");
       }
       return result.data;
+    },
+
+    async searchUsers(keyword: string): Promise<UnifiUser[]> {
+      const result = await req<{ code?: string; data?: unknown }>("GET", `${ACCESS_API}/users/search?keyword=${encodeURIComponent(keyword)}`);
+      if (result?.code !== "SUCCESS") throw new Error(`Gate user search failed (${result?.code ?? "no code"})`);
+      const data = result.data as unknown;
+      if (Array.isArray(data)) return data as UnifiUser[];
+      const list = (data as { users?: unknown; data?: unknown } | null)?.users ?? (data as { data?: unknown } | null)?.data;
+      if (Array.isArray(list)) return list as UnifiUser[];
+      throw new Error("Gate user search returned an unexpected format");
     },
 
     async getUserStrict(unifiUserId: string): Promise<UnifiUser> {
