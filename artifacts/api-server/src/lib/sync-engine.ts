@@ -68,7 +68,7 @@ export interface SyncResidentObserver {
   }) => void | Promise<void>;
 }
 
-async function findResidentPlateSyncConflict(
+export async function findResidentPlateSyncConflict(
   residentId: number,
 ): Promise<VehiclePlateConflictError | null> {
   try {
@@ -159,7 +159,7 @@ type ResidentRow = typeof residentsTable.$inferSelect;
  * New residents are created without the name/email duplicate check; shared
  * PIN/plate/NFC checks and the gate's own duplicate refusals still apply.
  */
-const IDENTITY_SCAN_PAUSED = true;
+export const IDENTITY_SCAN_PAUSED = true;
 
 const POLICY_SYNC_ATTEMPTS = 3;
 const POLICY_RETRY_DELAY_MS = 750;

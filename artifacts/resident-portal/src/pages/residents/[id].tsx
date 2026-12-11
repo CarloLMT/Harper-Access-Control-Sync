@@ -29,7 +29,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer, FileText, Upload, Download } from "lucide-react";
+import { ChevronLeft, Car, Key, Shield, RefreshCw, Trash2, Save, Plus, Server, CheckCircle2, XCircle, Clock, AlertTriangle, Eye, EyeOff, Pencil, Printer, FileText, Upload, Download, FlaskConical } from "lucide-react";
+import { SyncDryRunDialog } from "@/components/sync-dry-run-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
@@ -103,6 +104,7 @@ export default function ResidentDetail() {
   const tenantReg = user?.isAdmin ? tenantRegs?.[0] : undefined;
 
   const [isEditing, setIsEditing] = useState(false);
+  const [dryRunIds, setDryRunIds] = useState<number[] | null>(null);
   const [formData, setFormData] = useState<any>({});
   const [showSyncConfirm, setShowSyncConfirm] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -442,6 +444,11 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRowsHtml
               <RefreshCw className={`w-4 h-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
               Sync to UniFi
             </Button>
+            <Button variant="outline" onClick={() => setDryRunIds([resident.id])} data-testid="btn-sync-dry-run">
+              <FlaskConical className="w-4 h-4 mr-2" />
+              Dry run
+            </Button>
+            <SyncDryRunDialog residentIds={dryRunIds ?? []} open={dryRunIds !== null} onOpenChange={(o) => { if (!o) setDryRunIds(null); }} />
           </div>
         </div>
 

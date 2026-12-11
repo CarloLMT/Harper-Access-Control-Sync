@@ -29,6 +29,7 @@ import {
   UpdateResidentBody,
   DeleteResidentParams,
   SyncResidentParams,
+  DryRunResidentSyncParams,
   BulkDeleteResidentsBody,
   ExportResidentDataBody,
   ArchiveResidentParams,
@@ -36,6 +37,7 @@ import {
 } from "@workspace/api-zod";
 import { csvCell, residentExportFilename, storedSiteAction } from "../lib/resident-export";
 import { syncResidentFull } from "../lib/sync-engine";
+import { previewResidentSync } from "../lib/sync-dry-run";
 import { logActivity } from "../lib/activity";
 import {
   assertResidentIdentityAvailable,
@@ -1173,6 +1175,22 @@ router.get("/residents/:id/site-access", async (req, res): Promise<void> => {
     };
   });
 
+  res.json(result);
+});
+
+// ─── Dry run: simulate a resident sync without writing anything ─────────────
+
+router.post("/residents/:id/sync/dry-run", async (req, res): Promise<void> => {
+  const params = DryRunResidentSyncParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const result = await previewResidentSync(params.data.id);
+  if (!result) {
+    res.status(404).json({ error: "Resident not found" });
+    return;
+  }
   res.json(result);
 });
 

@@ -48,6 +48,7 @@ import type {
   CredentialBreakdownReport,
   DashboardStats,
   DedupPoliciesResult,
+  DryRunResult,
   DuplicateDispositionRequest,
   DuplicateDocument,
   DuplicateExecuteRequest,
@@ -4175,6 +4176,90 @@ export const useSyncResident = <
   TContext
 > => {
   return useMutation(getSyncResidentMutationOptions(options));
+};
+
+/**
+ * @summary Simulate a resident sync to the NVR gates (reads gates, writes nothing)
+ */
+export const getDryRunResidentSyncUrl = (id: number) => {
+  return `/api/residents/${id}/sync/dry-run`;
+};
+
+export const dryRunResidentSync = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DryRunResult> => {
+  return customFetch<DryRunResult>(getDryRunResidentSyncUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getDryRunResidentSyncMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof dryRunResidentSync>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof dryRunResidentSync>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["dryRunResidentSync"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof dryRunResidentSync>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return dryRunResidentSync(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DryRunResidentSyncMutationResult = NonNullable<
+  Awaited<ReturnType<typeof dryRunResidentSync>>
+>;
+
+export type DryRunResidentSyncMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Simulate a resident sync to the NVR gates (reads gates, writes nothing)
+ */
+export const useDryRunResidentSync = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof dryRunResidentSync>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof dryRunResidentSync>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDryRunResidentSyncMutationOptions(options));
 };
 
 /**

@@ -1146,6 +1146,58 @@ export interface SyncResult {
   syncedAt: string;
 }
 
+export type DryRunSiteResultVerdict =
+  (typeof DryRunSiteResultVerdict)[keyof typeof DryRunSiteResultVerdict];
+
+export const DryRunSiteResultVerdict = {
+  would_sync: "would_sync",
+  would_fail: "would_fail",
+  blocked: "blocked",
+} as const;
+
+/**
+ * @nullable
+ */
+export type DryRunSiteResultAccount =
+  | (typeof DryRunSiteResultAccount)[keyof typeof DryRunSiteResultAccount]
+  | null;
+
+export const DryRunSiteResultAccount = {
+  existing: "existing",
+  new: "new",
+} as const;
+
+export interface DryRunSiteResult {
+  siteId: number;
+  siteName: string;
+  siteSlug: string;
+  verdict: DryRunSiteResultVerdict;
+  /** @nullable */
+  account: DryRunSiteResultAccount;
+  /** @nullable */
+  unifiUserId: string | null;
+  actions: string[];
+  problems: string[];
+  notChecked: string[];
+}
+
+export type DryRunResultVerdict =
+  (typeof DryRunResultVerdict)[keyof typeof DryRunResultVerdict];
+
+export const DryRunResultVerdict = {
+  would_sync: "would_sync",
+  would_fail: "would_fail",
+  blocked: "blocked",
+} as const;
+
+export interface DryRunResult {
+  residentId: number;
+  residentName: string;
+  verdict: DryRunResultVerdict;
+  message: string;
+  siteResults: DryRunSiteResult[];
+}
+
 export interface BulkSyncResult {
   total: number;
   succeeded: number;

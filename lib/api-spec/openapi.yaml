@@ -1103,6 +1103,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /residents/{id}/sync/dry-run:
+    post:
+      operationId: dryRunResidentSync
+      tags: [residents, sync]
+      summary: Simulate a resident sync to the NVR gates (reads gates, writes nothing)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Dry-run result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DryRunResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /residents/{id}/archive:
     post:
       operationId: archiveResident
@@ -4497,6 +4522,55 @@ components:
         - residentId
         - message
         - syncedAt
+
+    DryRunSiteResult:
+      type: object
+      properties:
+        siteId:
+          type: integer
+        siteName:
+          type: string
+        siteSlug:
+          type: string
+        verdict:
+          type: string
+          enum: [would_sync, would_fail, blocked]
+        account:
+          type: ["string", "null"]
+          enum: [existing, new, null]
+        unifiUserId:
+          type: ["string", "null"]
+        actions:
+          type: array
+          items:
+            type: string
+        problems:
+          type: array
+          items:
+            type: string
+        notChecked:
+          type: array
+          items:
+            type: string
+      required: [siteId, siteName, siteSlug, verdict, account, unifiUserId, actions, problems, notChecked]
+
+    DryRunResult:
+      type: object
+      properties:
+        residentId:
+          type: integer
+        residentName:
+          type: string
+        verdict:
+          type: string
+          enum: [would_sync, would_fail, blocked]
+        message:
+          type: string
+        siteResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/DryRunSiteResult"
+      required: [residentId, residentName, verdict, message, siteResults]
 
     BulkSyncResult:
       type: object

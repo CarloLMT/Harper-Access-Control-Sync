@@ -28,7 +28,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield, Download } from "lucide-react";
+import { Search, Plus, MoreHorizontal, RefreshCw, Trash2, Edit, Archive, ArchiveRestore, Server, X, ClipboardList, Home, ChevronLeft, ChevronRight, ChevronDown, Users, Shield, Download, FlaskConical } from "lucide-react";
+import { SyncDryRunDialog } from "@/components/sync-dry-run-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -115,6 +116,7 @@ export default function Residents() {
   const [syncAllSites, setSyncAllSites] = useState(true);
   const [selectedSiteSlugs, setSelectedSiteSlugs] = useState<Set<string>>(new Set());
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+  const [dryRunIds, setDryRunIds] = useState<number[] | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [showBulkAssignPolicies, setShowBulkAssignPolicies] = useState(false);
   const [showBulkRemovePolicies, setShowBulkRemovePolicies] = useState(false);
@@ -1057,6 +1059,18 @@ export default function Residents() {
                   Sync
                 </Button>
               )}
+              {!showArchived && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDryRunIds(Array.from(checkedIds))}
+                  data-testid="btn-bulk-sync-dry-run"
+                >
+                  <FlaskConical className="w-4 h-4 mr-2" />
+                  Dry run
+                </Button>
+              )}
+              <SyncDryRunDialog residentIds={dryRunIds ?? []} open={dryRunIds !== null} onOpenChange={(o) => { if (!o) setDryRunIds(null); }} />
               <Button
                 variant="destructive"
                 size="sm"

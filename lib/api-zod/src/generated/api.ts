@@ -1347,6 +1347,35 @@ export const SyncResidentResponse = zod.object({
 });
 
 /**
+ * @summary Simulate a resident sync to the NVR gates (reads gates, writes nothing)
+ */
+export const DryRunResidentSyncParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DryRunResidentSyncResponse = zod.object({
+  residentId: zod.number(),
+  residentName: zod.string(),
+  verdict: zod.enum(["would_sync", "would_fail", "blocked"]),
+  message: zod.string(),
+  siteResults: zod.array(
+    zod.object({
+      siteId: zod.number(),
+      siteName: zod.string(),
+      siteSlug: zod.string(),
+      verdict: zod.enum(["would_sync", "would_fail", "blocked"]),
+      account: zod
+        .union([zod.literal("existing"), zod.literal("new"), zod.literal(null)])
+        .nullable(),
+      unifiUserId: zod.string().nullable(),
+      actions: zod.array(zod.string()),
+      problems: zod.array(zod.string()),
+      notChecked: zod.array(zod.string()),
+    }),
+  ),
+});
+
+/**
  * @summary Archive a resident (soft-delete — suspends UniFi access without deleting the record)
  */
 export const ArchiveResidentParams = zod.object({

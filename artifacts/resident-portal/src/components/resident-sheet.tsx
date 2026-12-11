@@ -33,8 +33,9 @@ import {
   Binoculars, Settings, RefreshCw, Trash2, Plus, Car,
   CreditCard, Smartphone, Hash, Shield, CheckCircle2,
   XCircle, Clock, Server, ExternalLink, ChevronRight, X, Search, Users,
-  Eye, EyeOff, Pencil, Printer, Home,
+  Eye, EyeOff, Pencil, Printer, Home, FlaskConical,
 } from "lucide-react";
+import { SyncDryRunDialog } from "@/components/sync-dry-run-dialog";
 import { Link } from "wouter";
 import { ezTagToWiegand26Hex } from "@/lib/wiegand";
 
@@ -220,6 +221,7 @@ function GroupsPicker({ residentId, open, onClose }: GroupsPickerProps) {
 // ─── Main component ───────────────────────────────────────────────────────────
 export function ResidentSheet({ residentId, onClose }: ResidentSheetProps) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [dryRunIds, setDryRunIds] = useState<number[] | null>(null);
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [addVehicleEzTag, setAddVehicleEzTag] = useState("");
   const [editingVehicle, setEditingVehicle] = useState<any | null>(null);
@@ -734,6 +736,11 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                         >
                           <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
                           {syncMutation.isPending ? "Syncing…" : "Sync to UniFi"}
+                        </Button>
+                      )}
+                      {resident.residentType !== "tenant" && (
+                        <Button variant="outline" size="sm" className="w-full gap-2" onClick={() => setDryRunIds([resident.id])} data-testid="btn-sync-dry-run">
+                          <FlaskConical className="w-4 h-4" /> Dry run (no changes)
                         </Button>
                       )}
                       <Button variant="outline" size="sm" className="w-full gap-2" onClick={handlePrint}>
@@ -1348,6 +1355,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
             )}
           </div>
         </SheetContent>
+      <SyncDryRunDialog residentIds={dryRunIds ?? []} open={dryRunIds !== null} onOpenChange={(o) => { if (!o) setDryRunIds(null); }} />
       </Sheet>
 
       {/* Groups picker dialog — outside Sheet so it renders on top */}
