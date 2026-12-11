@@ -1492,17 +1492,26 @@ router.post("/sync/residents", async (req, res): Promise<void> => {
     }
     req.log.info({ residentCount: allResidentIds.length }, "Sync selected: staff-approved pending registrations");
   } else if (residentIdFilter !== null && residentIdFilter.length > 0) {
-    // Explicit selection still enforces eligibility so stale clients cannot queue
-    // pending registrations or unverified tenants.
+    // Selecting a resident and pressing Sync is staff approval (staff request,
+    // 2026-12-12), so self-registered residents are allowed here. Tenants
+    // still need an approved lease; archived profiles never sync.
+    const selectionEligible = and(
+      isNull(residentsTable.archivedAt),
+      or(
+        isNull(residentsTable.residentType),
+        ne(residentsTable.residentType, "tenant"),
+        isNotNull(residentsTable.leaseExpiresAt),
+      ),
+    );
     allResidentIds = (
       await db
         .select({ id: residentsTable.id })
         .from(residentsTable)
-        .where(and(syncEligible, inArray(residentsTable.id, residentIdFilter)))
+        .where(and(selectionEligible, inArray(residentsTable.id, residentIdFilter)))
     ).map((r) => r.id);
     if (allResidentIds.length !== new Set(residentIdFilter).size) {
       res.status(400).json({
-        error: "Selection includes a new registration or an unverified tenant. Review and approve them before syncing.",
+        error: "Selection includes an archived resident or a tenant without an approved lease. Approve the tenant's lease or remove them from the selection.",
       });
       return;
     }
