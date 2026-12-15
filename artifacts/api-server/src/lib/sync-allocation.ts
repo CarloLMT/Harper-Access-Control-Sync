@@ -23,10 +23,10 @@ export interface AllocationAdapter {
   getUser(id: string): Promise<UnifiUser>;
   /**
    * Temporarily skip name/contact duplicate checks (local profiles and the
-   * full gate read) for unlinked residents. Shared PIN, plate and NFC checks
-   * still run; a gate-reported duplicate still triggers one full read.
+   * full gate read) for unlinked residents. UniFi checks PINs at assignment.
    */
   skipIdentityScan?: boolean;
+  searchUsers?(keyword: string): Promise<UnifiUser[]>;
   /** Complete inventory. `fresh` bypasses any per-run snapshot. */
   listUsersStrict(options?: { fresh?: boolean }): Promise<UnifiUser[]>;
   saveAttempt(attempt: CreationAttempt): Promise<void>;
@@ -115,7 +115,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     const owner = adapter.residents.find((r) => r.id === residentId);
     return owner && secondaryContactIsAnotherPerson(owner) ? householdPartnerKeys(owner) : [];
   };
-  if (adapter.attempts.some((a) => a.residentId !== resident.id && !isReviewedMergeHistory(a) &&
+  if (adapter.attempts.some((a) => (!adapter.skipIdentityScan || a.state !== "confirmed" || a.fingerprint === identity.fingerprint || a.unifiUserId === storedId) && a.residentId !== resident.id && !isReviewedMergeHistory(a) &&
     a.identityKeys.some((key) => identity.identityKeys.includes(key) && !partnerKeysOf(a.residentId).includes(key)))) {
     return review("Another profile has a creation record for overlapping identity details");
   }
@@ -126,9 +126,12 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
       return review("Another local profile shares this name or contact information");
     }
     if (adapter.credentials) {
+      // Portal PIN uniqueness is enforced at save. A historical local PIN
+      // collision does not establish who has that PIN on the target gate.
+      const expected = adapter.skipIdentityScan ? { ...adapter.credentials, pins: [] } : adapter.credentials;
       for (const [id, credentials] of adapter.localCredentials ?? []) {
-        if (id !== resident.id && sharedIdentityCredentials(adapter.credentials, credentials)) {
-          return review("Another local profile shares plate, PIN or NFC ownership");
+        if (id !== resident.id && sharedIdentityCredentials(expected, credentials)) {
+          return review(adapter.skipIdentityScan ? "Another local profile shares plate or NFC ownership" : "Another local profile shares plate, PIN or NFC ownership");
         }
       }
     }
@@ -138,6 +141,35 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
   const resolveUnlinked = (users: UnifiUser[]) => adapter.credentials
     ? resolveCredentialIdentity(resident, adapter.credentials, users, adapter.owners)
     : resolveSyncIdentity(resident, null, users, adapter.owners);
+  const retryCreation = adapter.skipIdentityScan && attempt && attempt.state !== "confirmed" && !storedId;
+  // Search only on recovery. The gate enforces uniqueness of the email sent
+  // on creation. Phone-only identities need a fresh complete read instead.
+  const recover = async () => {
+    const email = identityEmails(resident)[0];
+    if (!adapter.skipIdentityScan || !email || !adapter.searchUsers) {
+      return resolveUnlinked(await readUnlinkedInventory(true));
+    }
+    const name = normalizeResidentName(resident.firstName, resident.lastName);
+    const ids = new Set<string>();
+    for (const keyword of [email, name].filter(Boolean)) {
+      for (const hit of await adapter.searchUsers(keyword)) {
+        if (typeof hit?.id !== "string" || !hit.id.trim()) return review("Invalid gate search result");
+        ids.add(hit.id);
+      }
+    }
+    const candidates: UnifiUser[] = [];
+    for (const id of ids) {
+      const user = await adapter.getUser(id);
+      if (!user || user.id !== id) return review("Invalid gate account read");
+      const sameEmail = [identityEmail(user.user_email), identityEmail(user.email)].includes(email);
+      const sameName = Boolean(name && name === normalizeResidentName(user.first_name, user.last_name));
+      const samePhone = identityPhones(resident).includes(identityPhone(user.phone));
+      if (!sameEmail && !samePhone) continue; // A name alone never authorizes an update.
+      if (!sameEmail || !(sameName || samePhone)) return review("Gate contact details could not be corroborated");
+      candidates.push(user);
+    }
+    return resolveUnlinked(candidates);
+  };
   let inventory: UnifiUser[];
   if (storedId) {
     // Ownership is checked before even updating the remote profile.
@@ -158,16 +190,17 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
   } else {
     inventory = await readUnlinkedInventory();
   }
-  let resolvedId = !storedId
+  let resolvedId = retryCreation ? await recover() : !storedId
     ? resolveUnlinked(inventory)
     : resolveSyncIdentity(resident, storedId, inventory, adapter.owners);
   let finalAttempt = attempt;
   if (!resolvedId) {
-    if (attempt) return review("An earlier creation outcome is unknown and no unique console match was found; no second account was created");
+    if (attempt && !retryCreation) return review("An earlier creation outcome is unknown and no unique console match was found; no second account was created");
     if (!identityEmails(resident).length && !identityPhones(resident).length) {
       throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Add a verified unique email or phone and review the console before creating a new account.");
     }
     const pending: CreationAttempt = { ...identity, residentId: resident.id, state: "pending", unifiUserId: null };
+    finalAttempt = pending;
     await adapter.saveAttempt(pending);
     try {
       resolvedId = await adapter.sync(null);
@@ -182,9 +215,8 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
       // not overwrite a returned remote ID with null on the recovery write.
       await adapter.saveAttempt({ ...(finalAttempt ?? pending), state: "unknown" }).catch(() => undefined);
       if (error instanceof UnifiAccountConflictError) {
-        // One fresh complete lookup after a confirmed duplicate, never a
-        // second POST or weaker ownership rules. The journal survives failure.
-        const recoveredId = resolveUnlinked(await readUnlinkedInventory(true));
+        // Never issue a second create in the same sync.
+        const recoveredId = await recover();
         if (!recoveredId) return review("Console reports an existing account but no unique corroborated identity was found");
         const exact = await adapter.getUser(recoveredId);
         if (!exact || exact.id !== recoveredId || resolveUnlinked([exact]) !== recoveredId) {
@@ -194,6 +226,7 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
         await adapter.sync(recoveredId);
         return recoveredId;
       }
+      if (adapter.skipIdentityScan) throw new Error("Console creation outcome is uncertain. Retry sync to check this gate before trying creation again.");
       throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
     }
   } else {

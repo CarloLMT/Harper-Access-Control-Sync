@@ -158,7 +158,7 @@ type ResidentRow = typeof residentsTable.$inferSelect;
  * Paused at staff request (2026-12-12): reading a full gate (about 3,900
  * users, 10-13 minutes) before every new account made single syncs too slow.
  * New residents are created without the name/email duplicate check; shared
- * PIN/plate/NFC checks and the gate's own duplicate refusals still apply.
+ * plate/NFC checks still apply. UniFi enforces PIN uniqueness on assignment.
  */
 export const IDENTITY_SCAN_PAUSED = true;
 
@@ -454,6 +454,7 @@ async function syncResidentToSiteOnce(
     }
     const unifiUserId = await allocateSyncIdentity(resident, {
       skipIdentityScan: IDENTITY_SCAN_PAUSED,
+      searchUsers: (keyword) => client.searchUsers(keyword),
       credentials: identityCredentials,
       localCredentials,
       storedId: existing?.unifiUserId ?? null,

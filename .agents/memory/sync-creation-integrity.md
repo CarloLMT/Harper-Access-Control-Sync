@@ -3,7 +3,7 @@ name: Sync creation integrity
 description: Account-creation ambiguity and why archived identity reservations must survive until a verified merge.
 ---
 
-An uncertain UniFi creation outcome is not permission to retry creation. Reconcile the original attempt or stop for review; transport retries must not silently repeat a user-creation POST.
+Never silently retry creation at the transport level. On 2026-12-15 staff clarified that an unknown outcome alone must not block a new sync. Reconcile against the target gate on retry, then allow one creation if no match is found. Failed lookups are not evidence of absence.
 
 **Why:** The user explicitly requires existing accounts to be updated instead of duplicated. A timeout can occur after UniFi created the user, and an automatic retry can create a second account.
 

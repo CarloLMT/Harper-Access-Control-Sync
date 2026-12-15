@@ -140,6 +140,7 @@ async function previewSite(
   try {
     unifiUserId = await allocateSyncIdentity(resident, {
       skipIdentityScan: IDENTITY_SCAN_PAUSED,
+      searchUsers: (keyword) => client.searchUsers(keyword),
       credentials: identityCredentials,
       localCredentials,
       storedId: existing?.unifiUserId ?? null,

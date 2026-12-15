@@ -800,7 +800,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
             logger.info({ siteSlug, unifiUserId }, "Existing PIN confirmed on this user");
             return;
           }
-          throw new Error("PIN assignment was rejected; the expected PIN could not be confirmed on this user");
+          throw new Error("UniFi reports this PIN is already in use and could not confirm it belongs to this resident");
         }
         throw new Error(`PIN assignment not confirmed by controller: ${pinCode ?? "missing response code"}`);
       }

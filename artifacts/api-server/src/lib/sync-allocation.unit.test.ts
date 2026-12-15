@@ -354,7 +354,7 @@ test("disappeared link never creates; exclusive owner and local shared household
   await assert.rejects(allocateSyncIdentity(resident, h.adapter), /Another local profile/);
   assert.equal(h.counts().created, 0);
 });
-test("paused identity scan creates without a gate read but keeps shared-PIN checks and conflict recovery", async () => {
+test("paused identity scan creates without a gate read and lets the gate check PINs while preserving conflict recovery", async () => {
   const h = harness();
   let scans = 0;
   h.adapter.skipIdentityScan = true;
@@ -368,8 +368,8 @@ test("paused identity scan creates without a gate read but keeps shared-PIN chec
   pin.adapter.skipIdentityScan = true;
   pin.adapter.credentials = { plates: [], pins: ["123456"], nfc: [] };
   pin.adapter.localCredentials = new Map([[2, { plates: [], pins: ["123456"], nfc: [] }]]);
-  await assert.rejects(allocateSyncIdentity(resident, pin.adapter), /shares plate, PIN or NFC/);
-  assert.equal(pin.counts().created, 0);
+  await allocateSyncIdentity(resident, pin.adapter);
+  assert.equal(pin.counts().created, 1);
 
   const conflict = harness();
   let fresh = 0;
@@ -559,4 +559,54 @@ test("unreadable credentials need no per-user detail reads before creating", asy
   await allocateSyncIdentity(resident, h.adapter);
   assert.equal(reads, 0);
   assert.equal(h.counts().created, 1);
+});
+
+function uncertainGate() {
+  const h = harness();
+  h.adapter.skipIdentityScan = true;
+  h.adapter.attempts = [{ ...creationIdentity(resident), residentId: resident.id, state: 'unknown', unifiUserId: null }];
+  h.adapter.listUsersStrict = async () => { throw new Error('unexpected full scan'); };
+  return h;
+}
+
+test('unknown without a match checks the gate then creates once, even across retries', async () => {
+  const h = uncertainGate();
+  const searches: string[] = [];
+  h.adapter.searchUsers = async keyword => { searches.push(keyword); return []; };
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(searches, [resident.email, 'alice smith']);
+  assert.equal(h.adapter.attempts[0]?.state, 'confirmed');
+  await allocateSyncIdentity(resident, h.adapter);
+  assert.deepEqual(h.counts(), { created: 1, updated: 1 });
+});
+
+test('unknown with corroborated account reads by ID, links and updates without creating', async () => {
+  const h = uncertainGate();
+  h.adapter.searchUsers = async () => [remote];
+  h.setInventory([remote]);
+  assert.equal(await allocateSyncIdentity(resident, h.adapter), remote.id);
+  assert.deepEqual(h.counts(), { created: 0, updated: 1 });
+  assert.equal(h.adapter.attempts[0]?.state, 'confirmed');
+});
+
+test('unavailable search and conflicting ownership do not authorize account writes', async () => {
+  const h = uncertainGate();
+  h.adapter.searchUsers = async () => { throw new Error('offline'); };
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /offline/);
+  h.adapter.searchUsers = async () => [remote];
+  h.setInventory([remote]);
+  h.adapter.owners.set(remote.id, [2]);
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /IDENTITY_REVIEW_REQUIRED/);
+  assert.deepEqual(h.counts(), { created: 0, updated: 0 });
+});
+
+test('UniFi email refusal uses targeted lookup without a second POST', async () => {
+  const h = uncertainGate();
+  h.adapter.attempts = [];
+  let posts = 0;
+  h.adapter.sync = async id => { if (id) return id; posts++; throw new UnifiAccountConflictError(); };
+  h.adapter.searchUsers = async () => [remote];
+  h.setInventory([remote]);
+  assert.equal(await allocateSyncIdentity(resident, h.adapter), remote.id);
+  assert.equal(posts, 1);
 });
