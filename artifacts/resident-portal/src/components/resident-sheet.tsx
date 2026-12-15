@@ -1,3 +1,4 @@
+import { GateLinkButton } from "@/components/gate-link-review";
 import { useState } from "react";
 import {
   useGetResident, getGetResidentQueryKey,
@@ -791,6 +792,7 @@ ${section(`Access Policies (${(assignedPolicies ?? []).length})`, policyRows)}
                               {s === "error" && entry.syncError && (
                                 <p className="text-xs text-red-600 dark:text-red-400 mt-1">{entry.syncError}</p>
                               )}
+                              {entry.syncStatus === "error" && <GateLinkButton id={id} siteId={entry.siteId} siteName={entry.site.name} message={entry.syncError} />}
                             </div>
                           </div>
                         );

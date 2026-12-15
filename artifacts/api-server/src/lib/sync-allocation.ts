@@ -1,3 +1,4 @@
+import { findGateContacts, contactEvidence } from "./gate-link-review";
 import { createHash } from "node:crypto";
 import type { UnifiUser } from "./unifi";
 import { normalizeResidentName } from "./resident-identity";
@@ -149,24 +150,14 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     if (!adapter.skipIdentityScan || !email || !adapter.searchUsers) {
       return resolveUnlinked(await readUnlinkedInventory(true));
     }
-    const name = normalizeResidentName(resident.firstName, resident.lastName);
-    const ids = new Set<string>();
-    for (const keyword of [email, name].filter(Boolean)) {
-      for (const hit of await adapter.searchUsers(keyword)) {
-        if (typeof hit?.id !== "string" || !hit.id.trim()) return review("Invalid gate search result");
-        ids.add(hit.id);
+    const candidates = await findGateContacts(resident, {
+      searchUsers: adapter.searchUsers, getUser: (id) => adapter.getUser(id),
+    });
+    for (const user of candidates) {
+      const { sameEmail, samePhone, sameName } = contactEvidence(resident, user);
+      if (!sameEmail || !(sameName || samePhone)) {
+        throw new Error("IDENTITY_REVIEW_REQUIRED: A UniFi contact matches, but other details differ or are missing. Choose Review account to compare and link this resident.");
       }
-    }
-    const candidates: UnifiUser[] = [];
-    for (const id of ids) {
-      const user = await adapter.getUser(id);
-      if (!user || user.id !== id) return review("Invalid gate account read");
-      const sameEmail = [identityEmail(user.user_email), identityEmail(user.email)].includes(email);
-      const sameName = Boolean(name && name === normalizeResidentName(user.first_name, user.last_name));
-      const samePhone = identityPhones(resident).includes(identityPhone(user.phone));
-      if (!sameEmail && !samePhone) continue; // A name alone never authorizes an update.
-      if (!sameEmail || !(sameName || samePhone)) return review("Gate contact details could not be corroborated");
-      candidates.push(user);
     }
     return resolveUnlinked(candidates);
   };

@@ -1103,6 +1103,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /residents/{id}/sites/{siteId}/account-link:
+    get:
+      operationId: reviewGateLink
+      tags: [sync]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer, minimum: 1}}
+        - {in: path, name: siteId, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: Gate account link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GateLinkReview" }
+        "409":
+          description: Link cannot be confirmed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    post:
+      operationId: confirmGateLink
+      tags: [sync]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer, minimum: 1}}
+        - {in: path, name: siteId, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GateLinkSelection" }
+      responses:
+        "200":
+          description: Gate account link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GateLinkReceipt" }
+        "409":
+          description: Link cannot be confirmed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
   /residents/{id}/sync/dry-run:
     post:
       operationId: dryRunResidentSync
@@ -4550,6 +4591,40 @@ components:
             type: integer
       required: [error]
 
+    GateLinkSelection:
+      type: object
+      required: [accountId, snapshot]
+      properties:
+        accountId: {type: string, minLength: 1}
+        snapshot: {type: string, minLength: 64, maxLength: 64}
+    GateLinkReceipt:
+      type: object
+      required: [siteSlug]
+      properties:
+        siteSlug: {type: string}
+    GateLinkCandidate:
+      type: object
+      required: [name, email, phone, accountId, snapshot, blocked]
+      properties:
+        name: {type: string}
+        email: {type: string}
+        phone: {type: string}
+        accountId: {type: string}
+        snapshot: {type: string}
+        blocked: {type: boolean}
+    GateLinkReview:
+      type: object
+      required: [name, email, phone, siteName, siteSlug, candidates, linked]
+      properties:
+        name: {type: string}
+        email: {type: string}
+        phone: {type: string}
+        siteName: {type: string}
+        siteSlug: {type: string}
+        linked: {type: boolean}
+        candidates:
+          type: array
+          items: { $ref: "#/components/schemas/GateLinkCandidate" }
     SyncResult:
       type: object
       properties:

@@ -1,3 +1,4 @@
+import { findGateContacts, gateCandidate, selectedGateAccount } from "./gate-link-review";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { allocateSyncIdentity, creationIdentity, hasUnresolvedImportReservation, type AllocationAdapter, type CreationAttempt } from "./sync-allocation";
@@ -609,4 +610,46 @@ test('UniFi email refusal uses targeted lookup without a second POST', async () 
   h.setInventory([remote]);
   assert.equal(await allocateSyncIdentity(resident, h.adapter), remote.id);
   assert.equal(posts, 1);
+});
+
+
+test('staff can compare an email-only match, approve once and retry by saved ID', async () => {
+  const h = uncertainGate();
+  const alias = { ...remote, first_name: 'Different', phone: '' };
+  h.setInventory([alias]);
+  const searchUsers = async () => [alias];
+  h.adapter.searchUsers = searchUsers;
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /Choose Review account/);
+  assert.deepEqual(h.counts(), {created:0, updated:0});
+  const hits = await findGateContacts(resident, {searchUsers, getUser:h.adapter.getUser});
+  assert.equal(hits.length,1);
+  const candidate = gateCandidate(resident, 1, hits[0]!, false);
+  assert.equal(candidate.name,'Different Smith');
+  assert.equal(candidate.email,resident.email);
+  const verified = selectedGateAccount([candidate], candidate);
+  assert.ok(verified);
+  await h.adapter.finalize(verified.accountId, {...h.adapter.attempts[0]!,state:'confirmed',unifiUserId:verified.accountId});
+  h.adapter.searchUsers = async()=>{throw new Error('must reuse the link');};
+  await allocateSyncIdentity(resident,h.adapter);
+  await allocateSyncIdentity(resident,h.adapter);
+  assert.deepEqual(h.counts(),{created:0,updated:2});
+});
+
+test('review rejects reserved, changed, cross-gate, cross-resident and unlisted accounts', () => {
+  const original = gateCandidate(resident, 1, remote, false);
+  for (const current of [
+    gateCandidate(resident, 1, remote, true),
+    gateCandidate(resident, 1, {...remote,phone:''}, false),
+    gateCandidate(resident, 2, remote, false),
+    gateCandidate({...resident,id:2}, 1, remote, false),
+    gateCandidate(resident, 1, {...remote,id:'other'}, false),
+  ]) assert.equal(selectedGateAccount([current], original), undefined);
+  assert.equal(selectedGateAccount([], original),undefined);
+});
+
+test('name alone never offers a link and failed exact reads never prove absence',async()=>{
+  const other = {...remote, user_email:'', phone:''};
+  const searchUsers = async()=>[other];
+  assert.deepEqual(await findGateContacts(resident,{searchUsers,getUser:async()=>other}),[]);
+  await assert.rejects(findGateContacts(resident,{searchUsers,getUser:async()=>({...other,id:'wrong'})}),/Invalid gate account/);
 });

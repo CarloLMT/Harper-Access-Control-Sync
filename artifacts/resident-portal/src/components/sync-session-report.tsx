@@ -1,3 +1,4 @@
+import { GateLinkButton } from "@/components/gate-link-review";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -760,6 +761,9 @@ export function SyncSessionReport({ jobId, running, siteSlug, onRetryStarted }: 
                             ) : (
                               <span className="text-sm text-muted-foreground">{resident.status === "pending" ? "Waiting to be processed" : "No issue reported"}</span>
                             )}
+                            {resident.siteResults.filter(site => !site.success).map(site => (
+                              <GateLinkButton key={site.siteId} id={resident.residentId} siteId={site.siteId} siteName={site.siteName} message={site.message} />
+                            ))}
                             {resident.siteResults.length > 0 && (
                               <details className="mt-1 text-xs">
                                 <summary className="cursor-pointer text-muted-foreground" data-testid={`button-console-results-${resident.residentId}`}>

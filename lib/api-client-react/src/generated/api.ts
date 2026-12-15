@@ -62,6 +62,9 @@ import type {
   ExportAuditLogParams,
   ExportIntercomReadOnlyReportParams,
   GateActivityReport,
+  GateLinkReceipt,
+  GateLinkReview,
+  GateLinkSelection,
   GetAnomalyReportParams,
   GetAuditLogParams,
   GetConsoleVerificationResultsParams,
@@ -4178,6 +4181,172 @@ export const useSyncResident = <
   TContext
 > => {
   return useMutation(getSyncResidentMutationOptions(options));
+};
+
+export const getReviewGateLinkUrl = (id: number, siteId: number) => {
+  return `/api/residents/${id}/sites/${siteId}/account-link`;
+};
+
+export const reviewGateLink = async (
+  id: number,
+  siteId: number,
+  options?: RequestInit,
+): Promise<GateLinkReview> => {
+  return customFetch<GateLinkReview>(getReviewGateLinkUrl(id, siteId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getReviewGateLinkQueryKey = (id: number, siteId: number) => {
+  return [`/api/residents/${id}/sites/${siteId}/account-link`] as const;
+};
+
+export const getReviewGateLinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof reviewGateLink>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  siteId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof reviewGateLink>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReviewGateLinkQueryKey(id, siteId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof reviewGateLink>>> = ({
+    signal,
+  }) => reviewGateLink(id, siteId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(id && siteId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof reviewGateLink>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ReviewGateLinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reviewGateLink>>
+>;
+export type ReviewGateLinkQueryError = ErrorType<ErrorResponse>;
+
+export function useReviewGateLink<
+  TData = Awaited<ReturnType<typeof reviewGateLink>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  siteId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof reviewGateLink>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getReviewGateLinkQueryOptions(id, siteId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getConfirmGateLinkUrl = (id: number, siteId: number) => {
+  return `/api/residents/${id}/sites/${siteId}/account-link`;
+};
+
+export const confirmGateLink = async (
+  id: number,
+  siteId: number,
+  gateLinkSelection: GateLinkSelection,
+  options?: RequestInit,
+): Promise<GateLinkReceipt> => {
+  return customFetch<GateLinkReceipt>(getConfirmGateLinkUrl(id, siteId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(gateLinkSelection),
+  });
+};
+
+export const getConfirmGateLinkMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmGateLink>>,
+    TError,
+    { id: number; siteId: number; data: BodyType<GateLinkSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmGateLink>>,
+  TError,
+  { id: number; siteId: number; data: BodyType<GateLinkSelection> },
+  TContext
+> => {
+  const mutationKey = ["confirmGateLink"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmGateLink>>,
+    { id: number; siteId: number; data: BodyType<GateLinkSelection> }
+  > = (props) => {
+    const { id, siteId, data } = props ?? {};
+
+    return confirmGateLink(id, siteId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmGateLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmGateLink>>
+>;
+export type ConfirmGateLinkMutationBody = BodyType<GateLinkSelection>;
+export type ConfirmGateLinkMutationError = ErrorType<ErrorResponse>;
+
+export const useConfirmGateLink = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmGateLink>>,
+    TError,
+    { id: number; siteId: number; data: BodyType<GateLinkSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmGateLink>>,
+  TError,
+  { id: number; siteId: number; data: BodyType<GateLinkSelection> },
+  TContext
+> => {
+  return useMutation(getConfirmGateLinkMutationOptions(options));
 };
 
 /**

@@ -1137,6 +1137,39 @@ export interface RetryFailedSyncSessionError {
   residentIds?: number[];
 }
 
+export interface GateLinkSelection {
+  /** @minLength 1 */
+  accountId: string;
+  /**
+   * @minLength 64
+   * @maxLength 64
+   */
+  snapshot: string;
+}
+
+export interface GateLinkReceipt {
+  siteSlug: string;
+}
+
+export interface GateLinkCandidate {
+  name: string;
+  email: string;
+  phone: string;
+  accountId: string;
+  snapshot: string;
+  blocked: boolean;
+}
+
+export interface GateLinkReview {
+  name: string;
+  email: string;
+  phone: string;
+  siteName: string;
+  siteSlug: string;
+  linked: boolean;
+  candidates: GateLinkCandidate[];
+}
+
 export interface SyncResult {
   success: boolean;
   residentId: number;

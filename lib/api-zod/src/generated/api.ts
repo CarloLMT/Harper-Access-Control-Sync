@@ -1346,6 +1346,50 @@ export const SyncResidentResponse = zod.object({
   syncedAt: zod.coerce.date(),
 });
 
+export const ReviewGateLinkParams = zod.object({
+  id: zod.coerce.number().min(1),
+  siteId: zod.coerce.number().min(1),
+});
+
+export const ReviewGateLinkResponse = zod.object({
+  name: zod.string(),
+  email: zod.string(),
+  phone: zod.string(),
+  siteName: zod.string(),
+  siteSlug: zod.string(),
+  linked: zod.boolean(),
+  candidates: zod.array(
+    zod.object({
+      name: zod.string(),
+      email: zod.string(),
+      phone: zod.string(),
+      accountId: zod.string(),
+      snapshot: zod.string(),
+      blocked: zod.boolean(),
+    }),
+  ),
+});
+
+export const ConfirmGateLinkParams = zod.object({
+  id: zod.coerce.number().min(1),
+  siteId: zod.coerce.number().min(1),
+});
+
+export const confirmGateLinkBodySnapshotMin = 64;
+export const confirmGateLinkBodySnapshotMax = 64;
+
+export const ConfirmGateLinkBody = zod.object({
+  accountId: zod.string().min(1),
+  snapshot: zod
+    .string()
+    .min(confirmGateLinkBodySnapshotMin)
+    .max(confirmGateLinkBodySnapshotMax),
+});
+
+export const ConfirmGateLinkResponse = zod.object({
+  siteSlug: zod.string(),
+});
+
 /**
  * @summary Simulate a resident sync to the NVR gates (reads gates, writes nothing)
  */

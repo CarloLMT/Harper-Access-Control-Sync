@@ -1,3 +1,4 @@
+import { GateLinkButton } from "@/components/gate-link-review";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { isImportedFromUniFi, loadResidentList, residentListScope, siteStatusLabel, type ResidentView } from "@/lib/resident-list-request";
@@ -1301,6 +1302,9 @@ export default function Residents() {
                                 </Badge>
                                 );
                               })}
+                              {resident.siteAccounts.filter(account => account.syncStatus === "error" && !account.unifiUserId && account.syncError?.includes("IDENTITY_REVIEW_REQUIRED")).map(account => (
+                                <GateLinkButton key={`review-${account.siteId}`} id={resident.id} siteId={account.siteId} siteName={account.siteName} message={account.syncError} />
+                              ))}
                             </div>
                           ) : resident.syncedSiteNames && resident.syncedSiteNames.length > 0 ? (
                             <div className="flex flex-col gap-0.5">
