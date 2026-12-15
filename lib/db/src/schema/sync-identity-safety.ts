@@ -17,6 +17,7 @@ export const syncCreationAttemptsTable = pgTable("sync_creation_attempts", {
   residentId: integer("resident_id").notNull(),
   fingerprint: text("fingerprint").notNull(),
   identityKeys: text("identity_keys").array().notNull(),
+  omittedEmailHash: text("omitted_email_hash"),
   state: text("state", { enum: ["pending", "unknown", "confirmed"] }).notNull(),
   unifiUserId: text("unifi_user_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

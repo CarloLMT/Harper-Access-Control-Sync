@@ -11,6 +11,7 @@ export interface CreationAttempt {
   residentId: number;
   fingerprint: string;
   identityKeys: string[];
+  omittedEmailHash?: string | null;
   state: "pending" | "unknown" | "confirmed";
   unifiUserId: string | null;
 }
@@ -33,7 +34,7 @@ export interface AllocationAdapter {
   saveAttempt(attempt: CreationAttempt): Promise<void>;
   /** Atomic claim + mapping + confirmed journal, under the caller's site lock. */
   finalize(id: string, attempt?: CreationAttempt): Promise<void>;
-  sync(id: string | null): Promise<string>;
+  sync(id: string | null, omitEmail?: boolean): Promise<string>;
 }
 
 const identityHash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -143,23 +144,39 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     ? resolveCredentialIdentity(resident, adapter.credentials, users, adapter.owners)
     : resolveSyncIdentity(resident, null, users, adapter.owners);
   const retryCreation = adapter.skipIdentityScan && attempt && attempt.state !== "confirmed" && !storedId;
-  // Search only on recovery. The gate enforces uniqueness of the email sent
-  // on creation. Phone-only identities need a fresh complete read instead.
+  const email = identityEmails(resident)[0];
+  const emailHash = email ? identityHash(email) : null;
+  const omitSavedEmail = !!emailHash && attempt?.omittedEmailHash === emailHash;
+  let sharedEmail = false;
   const recover = async () => {
-    const email = identityEmails(resident)[0];
     if (!adapter.skipIdentityScan || !email || !adapter.searchUsers) {
       return resolveUnlinked(await readUnlinkedInventory(true));
     }
     const candidates = await findGateContacts(resident, {
       searchUsers: adapter.searchUsers, getUser: (id) => adapter.getUser(id),
-    });
+    }, true);
+    const matching: UnifiUser[] = [];
     for (const user of candidates) {
       const { sameEmail, samePhone, sameName } = contactEvidence(resident, user);
-      if (!sameEmail || !(sameName || samePhone)) {
-        throw new Error("IDENTITY_REVIEW_REQUIRED: A UniFi contact matches, but other details differ or are missing. Choose Review account to compare and link this resident.");
+      if (!sameName) {
+        // Shared family contacts are not permission to update someone else's
+        // account. Never treat absent names as evidence of different people.
+        const remoteName = normalizeResidentName(user.first_name, user.last_name);
+        if (!remoteName || !normalizeResidentName(resident.firstName, resident.lastName)) {
+          return review("Gate contact details are missing a name");
+        }
+        if (sameEmail) sharedEmail = true;
+        continue;
       }
+      if (!sameEmail && !samePhone) return review("Gate contact details could not be verified by name alone");
+      matching.push(user);
     }
-    return resolveUnlinked(candidates);
+    if (omitSavedEmail && !matching.length) {
+      // The fallback has no unique email to protect against replay after a
+      // lost acknowledgement. A partial keyword result cannot prove absence.
+      return review("An earlier creation outcome is uncertain for a shared email");
+    }
+    return resolveUnlinked(matching);
   };
   let inventory: UnifiUser[];
   if (storedId) {
@@ -190,39 +207,51 @@ export async function allocateSyncIdentity(resident: Resident, adapter: Allocati
     if (!identityEmails(resident).length && !identityPhones(resident).length) {
       throw new Error("NEW_ACCOUNT_REVIEW_REQUIRED: Add a verified unique email or phone and review the console before creating a new account.");
     }
-    const pending: CreationAttempt = { ...identity, residentId: resident.id, state: "pending", unifiUserId: null };
-    finalAttempt = pending;
-    await adapter.saveAttempt(pending);
+    const create = async (omitEmail: boolean) => {
+      const pending: CreationAttempt = {
+        ...identity, residentId: resident.id, state: "pending", unifiUserId: null,
+        omittedEmailHash: omitEmail ? emailHash : null,
+      };
+      await adapter.saveAttempt(pending);
+      let returned: CreationAttempt = pending;
+      try {
+        const id = await adapter.sync(null, omitEmail);
+        if (!id?.trim()) throw new Error("Console creation returned no valid identity");
+        returned = { ...pending, unifiUserId: id };
+        await adapter.saveAttempt(returned);
+        finalAttempt = returned;
+        return id;
+      } catch (error) {
+        await adapter.saveAttempt({ ...returned, state: "unknown" }).catch(() => undefined);
+        if (error instanceof UnifiAccountConflictError && !returned.unifiUserId) throw error;
+        if (adapter.skipIdentityScan) throw new Error("Console creation outcome is uncertain. Retry sync to check this gate before trying creation again.");
+        throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
+      }
+    };
     try {
-      resolvedId = await adapter.sync(null);
-      if (!resolvedId?.trim()) throw new Error("Console creation returned no valid identity");
-      // Retain the returned ID durably while still pending. Confirmation,
-      // exclusive claim, and local mapping then commit in one transaction.
-      finalAttempt = { ...pending, unifiUserId: resolvedId };
-      await adapter.saveAttempt(finalAttempt);
+      resolvedId = await create(false);
     } catch (error) {
-      // Never delete a pending intent, even when recording 'unknown' fails.
-      // A failed acknowledgement of saveAttempt may still have committed. Do
-      // not overwrite a returned remote ID with null on the recovery write.
-      await adapter.saveAttempt({ ...(finalAttempt ?? pending), state: "unknown" }).catch(() => undefined);
-      if (error instanceof UnifiAccountConflictError) {
-        // Never issue a second create in the same sync.
-        const recoveredId = await recover();
-        if (!recoveredId) return review("Console reports an existing account but no unique corroborated identity was found");
+      if (!(error instanceof UnifiAccountConflictError)) throw error;
+      // Only CODE_ADMIN_EMAIL_EXIST proves the first POST was rejected.
+      // Recheck the live account before changing the payload, never on timeout.
+      sharedEmail = false;
+      const recoveredId = await recover();
+      if (recoveredId) {
         const exact = await adapter.getUser(recoveredId);
-        if (!exact || exact.id !== recoveredId || resolveUnlinked([exact]) !== recoveredId) {
+        if (!exact || exact.id !== recoveredId || resolveUnlinked([exact]) !== recoveredId ||
+          (adapter.skipIdentityScan && adapter.searchUsers && email && !contactEvidence(resident, exact).sameName)) {
           return review("Existing account identity could not be confirmed by exact read-back");
         }
-        await adapter.finalize(recoveredId, { ...pending, state: "confirmed", unifiUserId: recoveredId });
+        await adapter.finalize(recoveredId, { ...identity, residentId: resident.id, state: "confirmed", unifiUserId: recoveredId });
         await adapter.sync(recoveredId);
         return recoveredId;
       }
-      if (adapter.skipIdentityScan) throw new Error("Console creation outcome is uncertain. Retry sync to check this gate before trying creation again.");
-      throw new Error("IDENTITY_REVIEW_REQUIRED: Console creation outcome is uncertain. Retry can reconcile a uniquely matching account, but will not create another; staff must review unresolved attempts.");
+      if (!sharedEmail) return review("Console reports an existing account but no unique corroborated identity was found");
+      resolvedId = await create(true);
     }
   } else {
     await adapter.finalize(resolvedId, attempt ? { ...attempt, state: "confirmed", unifiUserId: resolvedId } : undefined);
-    await adapter.sync(resolvedId); // update only; missing-user errors cannot create
+    await adapter.sync(resolvedId, omitSavedEmail); // update only; missing-user errors cannot create
     return resolvedId;
   }
   await adapter.finalize(resolvedId, finalAttempt ? { ...finalAttempt, state: "confirmed", unifiUserId: resolvedId } : undefined);

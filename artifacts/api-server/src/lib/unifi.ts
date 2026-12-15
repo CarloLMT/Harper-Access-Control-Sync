@@ -527,6 +527,7 @@ export interface UnifiSiteClient {
   sendEndpointInvite(unifiUserId: string, email: string): Promise<void>;
   syncResident(resident: {
     unifiUserId?: string | null;
+    omitEmail?: boolean;
     firstName: string;
     lastName: string;
     email: string;
@@ -872,6 +873,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
 
     async syncResident(resident: {
       unifiUserId?: string | null;
+      omitEmail?: boolean;
       firstName: string;
       lastName: string;
       email: string;
@@ -889,8 +891,10 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         user_type: "EMPLOYEE",
         // Always clear the SSO `email` field to prevent Ubiquiti invite emails.
         // Use `user_email` for the contact address — stored on profile, no invite sent.
-        email: "",
-        ...(isRealEmail(resident.email) ? { user_email: resident.email } : { user_email: "" }),
+        ...(!resident.omitEmail ? {
+          email: "",
+          user_email: isRealEmail(resident.email) ? resident.email : "",
+        } : {}),
         ...(resident.phone ? { phone: resident.phone } : {}),
       };
 

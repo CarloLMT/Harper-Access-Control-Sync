@@ -26,3 +26,6 @@ Credential evidence must be used before creating an unlinked resident account, b
 **Why:** The user manually entered accounts in UniFi and explicitly requested plate, PIN, email and name matching to link those existing accounts instead of duplicating them. Shared household credentials can point to different people.
 
 **How to apply:** Require corroboration and stop on conflicting account candidates. Never interpret masked or hashed PINs as plaintext or treat unavailable credential inventories as proof of absence. Keep credential values out of diagnostic errors and logs.
+**Shared contacts (2026-12-16):** The user said “if i press sync, i expect it to sync” and rejected extra same/different-person buttons. Resolve a clearly different person's shared email within the original Sync; retain portal contact data and never overwrite the other account.
+
+**Why:** Staff have already approved the resident. A gate-specific email conflict is not a duplicate PIN or proof that an account belongs to the resident. Only an explicit email rejection permits a changed creation payload, not a transport timeout.

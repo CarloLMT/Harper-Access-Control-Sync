@@ -169,9 +169,9 @@ async function previewSite(
           throw new Error("IDENTITY_REVIEW_REQUIRED: Console account is linked to another portal profile.");
         }
       },
-      sync: async (id) => {
+      sync: async (id, omitEmail) => {
         if (id === null) return NEW_ACCOUNT;
-        result.actions.push("Update name, email and phone on the gate account");
+        result.actions.push(omitEmail ? "Update name and phone; keep the shared email in the portal" : "Update name, email and phone on the gate account");
         return id;
       },
     });

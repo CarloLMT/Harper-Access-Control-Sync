@@ -613,18 +613,18 @@ test('UniFi email refusal uses targeted lookup without a second POST', async () 
 });
 
 
-test('staff can compare an email-only match, approve once and retry by saved ID', async () => {
+test('a missing gate name still permits explicit review without automatic takeover', async () => {
   const h = uncertainGate();
-  const alias = { ...remote, first_name: 'Different', phone: '' };
+  const alias = { ...remote, first_name: '', last_name: '', phone: '' };
   h.setInventory([alias]);
   const searchUsers = async () => [alias];
   h.adapter.searchUsers = searchUsers;
-  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /Choose Review account/);
+  await assert.rejects(allocateSyncIdentity(resident, h.adapter), /missing a name/);
   assert.deepEqual(h.counts(), {created:0, updated:0});
   const hits = await findGateContacts(resident, {searchUsers, getUser:h.adapter.getUser});
   assert.equal(hits.length,1);
   const candidate = gateCandidate(resident, 1, hits[0]!, false);
-  assert.equal(candidate.name,'Different Smith');
+  assert.equal(candidate.name,'');
   assert.equal(candidate.email,resident.email);
   const verified = selectedGateAccount([candidate], candidate);
   assert.ok(verified);
@@ -652,4 +652,61 @@ test('name alone never offers a link and failed exact reads never prove absence'
   const searchUsers = async()=>[other];
   assert.deepEqual(await findGateContacts(resident,{searchUsers,getUser:async()=>other}),[]);
   await assert.rejects(findGateContacts(resident,{searchUsers,getUser:async()=>({...other,id:'wrong'})}),/Invalid gate account/);
+});
+
+for (const previous of [false, true]) {
+  test(`one Sync handles a shared email on ${previous ? 'an unresolved retry' : 'a new account'} and remembers the gate link`, async () => {
+    const h = uncertainGate();
+    if (!previous) h.adapter.attempts = [];
+    const other = { ...remote, id: 'other', first_name: 'Different', phone: '' };
+    const created = { ...remote, id: 'new', user_email: '' };
+    h.setInventory([other, created]);
+    h.adapter.searchUsers = async () => [other];
+    h.adapter.owners.set('other', [99]);
+    const writes: Array<[string | null, boolean]> = [];
+    h.adapter.sync = async (id, omit = false) => {
+      writes.push([id, omit]);
+      if (!id && !omit) throw new UnifiAccountConflictError();
+      if (!id) assert.ok(h.adapter.attempts[0]?.omittedEmailHash);
+      return id ?? created.id;
+    };
+    assert.equal(await allocateSyncIdentity(resident, h.adapter), created.id);
+    assert.equal(h.adapter.attempts[0]?.state, 'confirmed');
+    assert.equal(await allocateSyncIdentity(resident, h.adapter), created.id);
+    assert.deepEqual(writes, [[null, false], [null, true], ['new', true]]);
+    assert.deepEqual(h.adapter.owners.get('other'), [99]);
+    await allocateSyncIdentity({ ...resident, email:'corrected@resident.test' }, h.adapter);
+    assert.deepEqual(writes.at(-1), ['new', false]);
+  });
+}
+
+test('ambiguous shared-email create timeout never repeats the fallback blindly', async () => {
+  const h = uncertainGate();
+  const other = { ...remote, first_name:'Other', phone:'' };
+  h.setInventory([other]);
+  h.adapter.searchUsers = async () => [other];
+  let writes = 0;
+  h.adapter.sync = async (_, omit) => {
+    writes++;
+    if (!omit) throw new UnifiAccountConflictError();
+    throw new Error('timeout');
+  };
+  await assert.rejects(allocateSyncIdentity(resident,h.adapter), /uncertain/);
+  await assert.rejects(allocateSyncIdentity(resident,h.adapter), /uncertain/);
+  assert.equal(writes,2);
+});
+
+test('omission leaves both email fields out of UniFi creation and update payloads', async () => {
+  const client = createSiteClient('synthetic', 'synthetic');
+  const payloads: object[] = [];
+  client.createUser = async payload => { payloads.push(payload); return remote; };
+  client.updateUser = async (_, payload) => { payloads.push(payload); return remote; };
+  for (const unifiUserId of [null, remote.id]) {
+    await client.syncResident({ ...resident, role: 'resident', omitEmail:true, unifiUserId });
+  }
+  assert.equal(payloads.length,2);
+  for (const payload of payloads) {
+    assert.equal('email' in payload,false);
+    assert.equal('user_email' in payload,false);
+  }
 });

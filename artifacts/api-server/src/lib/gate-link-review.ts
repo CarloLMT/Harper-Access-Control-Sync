@@ -31,7 +31,7 @@ export function contactEvidence(person: Person, user: UnifiUser) {
 
 // Never accept an arbitrary console ID from a browser. Look up the resident's
 // contacts again and read the exact account, even on the confirmation path.
-export async function findGateContacts(person: Person, reader: Reader) {
+export async function findGateContacts(person: Person, reader: Reader, includeNameOnly = false) {
   const { email, phone } = syncIdentityContacts(person);
   const ids = new Set<string>();
   for (const key of [
@@ -49,7 +49,7 @@ export async function findGateContacts(person: Person, reader: Reader) {
     const user = await reader.getUser(id);
     if (!user || user.id !== id) throw new Error("Invalid gate account read");
     const evidence = contactEvidence(person, user);
-    if (evidence.sameEmail || evidence.samePhone) matches.push(user);
+    if (evidence.sameEmail || evidence.samePhone || (includeNameOnly && evidence.sameName)) matches.push(user);
   }
   return matches;
 }

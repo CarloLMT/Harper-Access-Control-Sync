@@ -452,6 +452,7 @@ async function syncResidentToSiteOnce(
         if (credential.type === "nfc" && credential.nfcToken) add(credential.residentId).nfc.push(credential.nfcToken);
       }
     }
+    let omittedEmail = false;
     const unifiUserId = await allocateSyncIdentity(resident, {
       skipIdentityScan: IDENTITY_SCAN_PAUSED,
       searchUsers: (keyword) => client.searchUsers(keyword),
@@ -510,13 +511,17 @@ async function syncResidentToSiteOnce(
           await assertHeld();
         });
       },
-      sync: (id) => client.syncResident({
-        unifiUserId: id,
-        firstName: resident.firstName,
-        lastName: resident.lastName,
-        ...syncIdentityContacts(resident),
-        role: resident.role,
-      }),
+      sync: (id, omitEmail = false) => {
+        omittedEmail = omitEmail;
+        return client.syncResident({
+          unifiUserId: id,
+          firstName: resident.firstName,
+          lastName: resident.lastName,
+          ...syncIdentityContacts(resident),
+          omitEmail,
+          role: resident.role,
+        });
+      },
     });
 
     await assertHeld();
@@ -537,7 +542,7 @@ async function syncResidentToSiteOnce(
       }
     }
 
-    const optionalWarnings: string[] = [];
+    const optionalWarnings: string[] = omittedEmail ? ["Shared email kept in the portal and omitted on this gate"] : [];
     const requiredFailures: string[] = [];
 
     // Assign resident to the appropriate group on this site (name-based lookup).
