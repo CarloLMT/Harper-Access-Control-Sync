@@ -12,3 +12,5 @@ Pending Registrations is only for actual pending registration submissions, displ
 **Selecting = approving (2026-12-12):** The user said "if im already syncing it, means i already approved it." Choosing residents and pressing Sync must never be refused because they self-registered. Only archived profiles and tenants without an approved lease are refused. The "sync all pending" bulk mode still skips registrations nobody has selected.
 
 **Resident list excludes the queues (2026-12-12):** The user said "the resident list shouldn't contain the people that are in the pending registration and tenant registration." The Residents page leaves out pending registrations and tenants without an approved lease; they appear there only after a successful sync or lease approval.
+
+**Sync review (2026-12-15):** Staff reiterated “i already reviewed, therefore, i sync” for console retries too. Do not ask them to repeat a generic review. If an existing gate account is ambiguous, distinguish verifying that specific link from approving the resident.
