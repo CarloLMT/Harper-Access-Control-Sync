@@ -78,6 +78,9 @@ Pull from UniFi Access API once connected:
 - `UNIFI_SITE_LIST_CACHE_TTL_MS` — reuse of the access-policy/group lists during sync (default 60000)
 - UniFi HTTPS connections are kept alive (max 4 sockets per host) instead of reconnecting on every call
 - `SYNC_INTER_RESIDENT_DELAY_MS` / `SYNC_INTER_CHUNK_DELAY_MS` — bulk-run pauses between residents and after every 10 (defaults 0 / 1000; old values 250 / 2000)
+- `UNIFI_INTER_CALL_DELAY_MS_<SLUG>` — per-gate call spacing, e.g. `UNIFI_INTER_CALL_DELAY_MS_EAST_GATE_NVR=500` for a slow gate
+- Reads (GET) that get a 502/503/504 from the bridge are retried once after `UNIFI_GATEWAY_RETRY_DELAY_MS` (default 4000); writes are never retried
+- Bridge (`start.js`): waits `--timeout` / `BRIDGE_TIMEOUT_MS` ms for the controller (default 25000, was a fixed 10000; must stay under the portal's 30s limit) and keeps the controller connection alive. The on-site PCs must be restarted with the new start.js for this to apply
 - `SYNC_SESSION_PERSIST_INTERVAL_MS` — how often a running bulk sync saves its session report (default 5000; 0 = after every resident, the old behaviour)
 - Residents/vehicles/credentials full-table reads in the sync engine are cached and re-read only when a server-side md5 fingerprint of the table changes (`lib/local-table-cache.ts`)
 

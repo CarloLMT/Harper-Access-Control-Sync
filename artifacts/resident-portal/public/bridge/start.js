@@ -63,7 +63,21 @@ const ngrokIndex = argv.indexOf("--ngrok");
 const NGROK_DOMAIN = ngrokIndex !== -1 ? argv[ngrokIndex + 1] : (process.env.NGROK_DOMAIN || null);
 const USE_NGROK = !!NGROK_DOMAIN;
 const PORT = 8099;
-const agent = new https.Agent({ rejectUnauthorized: false });
+// keepAlive reuses the TLS session to the controller instead of a new
+// handshake per request (expensive on a busy NVR that is also recording video).
+// maxSockets 2 keeps the bridge from ever opening a burst of connections.
+const agent = new https.Agent({ rejectUnauthorized: false, keepAlive: true, maxSockets: 2, maxFreeSockets: 2 });
+
+// How long to wait for the controller before answering 504. Was a fixed 10s,
+// which cut off slow-but-working requests on large NVRs (East Gate). Keep it
+// below the portal's own 30s request limit. Override: --timeout 20000 or
+// BRIDGE_TIMEOUT_MS=20000.
+const CONTROLLER_TIMEOUT_MS = (() => {
+  const i = process.argv.indexOf("--timeout");
+  const raw = i !== -1 ? process.argv[i + 1] : process.env.BRIDGE_TIMEOUT_MS;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 1000 && value <= 29000 ? value : 25000;
+})();
 
 // ─── Proxy server ─────────────────────────────────────────────────────────────
 
@@ -122,7 +136,7 @@ const server = http.createServer((req, res) => {
         method: req.method,
         headers: fwd,
         agent,
-        timeout: 10000,
+        timeout: CONTROLLER_TIMEOUT_MS,
       },
       (proxyRes) => {
         const chunks = [];
@@ -151,7 +165,7 @@ const server = http.createServer((req, res) => {
     );
 
     proxyReq.on("timeout", () => {
-      process.stderr.write(`  [${siteId}] ✗ Controller timeout after 10s\n`);
+      process.stderr.write(`  [${siteId}] ✗ Controller timeout after ${CONTROLLER_TIMEOUT_MS / 1000}s\n`);
       proxyReq.destroy();
       if (!res.headersSent) {
         res.writeHead(504);

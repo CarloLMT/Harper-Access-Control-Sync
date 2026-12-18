@@ -172,3 +172,12 @@ test("syncAndVerifyAccessPolicies requests the cached policy inventory", async (
   );
   assert.deepEqual(seen, [{ cached: true }]);
 });
+
+test("only reads are retried on bridge gateway errors", async () => {
+  const { isRetryableGatewayRead } = await import("./unifi");
+  const e = (status: number) => new Error(`UniFi [east-gate-nvr] GET /api/v1/developer/users/u1 → ${status}: {"error":"Controller timed out"}`);
+  assert.equal(isRetryableGatewayRead("GET", e(504)), true);
+  assert.equal(isRetryableGatewayRead("GET", e(502)), true);
+  assert.equal(isRetryableGatewayRead("GET", e(404)), false);
+  for (const method of ["PUT", "POST", "DELETE"]) assert.equal(isRetryableGatewayRead(method, e(504)), false);
+});

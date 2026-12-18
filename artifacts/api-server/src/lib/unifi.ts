@@ -607,12 +607,35 @@ function isTransientError(err: unknown): boolean {
   return TRANSIENT_ERROR_PATTERNS.some((p) => msg.toLowerCase().includes(p.toLowerCase()));
 }
 
+/**
+ * A bridge answers 502/503/504 when the controller is slow or busy. For a GET
+ * that is always safe to repeat, so give reads one more chance after a pause.
+ * Writes are never retried here: a timed-out write may have been applied, and
+ * only a read-back can tell.
+ */
+export function isRetryableGatewayRead(method: string, err: unknown): boolean {
+  if (method !== "GET") return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /→ (502|503|504):/.test(msg);
+}
+const GATEWAY_READ_RETRY_DELAY_MS = envInt("UNIFI_GATEWAY_RETRY_DELAY_MS", 4_000);
+
+/**
+ * Per-gate override of the call spacing, e.g. UNIFI_INTER_CALL_DELAY_MS_EAST_GATE_NVR=500
+ * for the slug east-gate-nvr. Falls back to UNIFI_INTER_CALL_DELAY_MS.
+ */
+function interCallDelayFor(siteSlug: string): number {
+  return envInt(`UNIFI_INTER_CALL_DELAY_MS_${siteSlug.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`, INTER_CALL_DELAY_MS);
+}
+
 const RETRY_ATTEMPTS = 2;       // up to 2 retries (3 total attempts)
 const RETRY_DELAY_BASE_MS = 3_000; // 3s then 6s back-off
 
 export function createSiteClient(siteSlug: string, token: string, bridgeHost?: string, beforeRequest?: () => Promise<void>): UnifiSiteClient {
+  const callDelayMs = interCallDelayFor(siteSlug);
   const req = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     let lastErr: unknown;
+    let gatewayRetried = false;
     for (let attempt = 0; attempt <= RETRY_ATTEMPTS; attempt++) {
       if (attempt > 0) {
         const delay = RETRY_DELAY_BASE_MS * attempt;
@@ -625,9 +648,17 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       try {
         await beforeRequest?.();
         const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
-        if (INTER_CALL_DELAY_MS > 0) await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
+        if (callDelayMs > 0) await new Promise((r) => setTimeout(r, callDelayMs));
         return result;
       } catch (err) {
+        if (!gatewayRetried && isRetryableGatewayRead(method, err)) {
+          gatewayRetried = true;
+          logger.warn({ siteSlug, method, path, err: err instanceof Error ? err.message : String(err) },
+            "site-client: controller busy (gateway error on read) — retrying once");
+          await new Promise((r) => setTimeout(r, GATEWAY_READ_RETRY_DELAY_MS));
+          attempt--; // does not consume a network-error retry
+          continue;
+        }
         // User creation has no controller idempotency contract. Even a 502 or
         // timeout may follow a committed POST; only the durable allocator may
         // reconcile it, never this transport retry loop.
