@@ -77,6 +77,7 @@ Pull from UniFi Access API once connected:
 - `UNIFI_ASSIGN_GROUPS` — set `true` to re-enable group assignment (off by default: no effect on this NVR firmware)
 - `UNIFI_SITE_LIST_CACHE_TTL_MS` — reuse of the access-policy/group lists during sync (default 60000)
 - UniFi HTTPS connections are kept alive (max 4 sockets per host) instead of reconnecting on every call
+- `SYNC_INTER_RESIDENT_DELAY_MS` / `SYNC_INTER_CHUNK_DELAY_MS` — bulk-run pauses between residents and after every 10 (defaults 0 / 1000; old values 250 / 2000)
 - `SYNC_SESSION_PERSIST_INTERVAL_MS` — how often a running bulk sync saves its session report (default 5000; 0 = after every resident, the old behaviour)
 - Residents/vehicles/credentials full-table reads in the sync engine are cached and re-read only when a server-side md5 fingerprint of the table changes (`lib/local-table-cache.ts`)
 

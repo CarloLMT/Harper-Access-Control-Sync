@@ -287,8 +287,17 @@ async function runBulkSyncBackground(
   // the controller to become unresponsive). After every CHUNK_SIZE residents we pause
   // briefly to give the console a moment to breathe.
   const CHUNK_SIZE = 10;
-  const INTER_RESIDENT_DELAY_MS = 250;  // small pacing delay between residents
-  const INTER_CHUNK_DELAY_MS    = 2_000; // brief cooldown after every 10
+  // Each gate already handles one resident at a time (site lock) and paces its
+  // own calls (UNIFI_INTER_CALL_DELAY_MS), so these extra pauses mostly added
+  // idle time: about 28 minutes on a 4,000-resident run at the old 250 ms /
+  // 2 s values. Both are tunable; set them back to 250 / 2000 if a console
+  // starts returning 504s.
+  const envDelay = (name: string, fallback: number) => {
+    const value = Number(process.env[name]);
+    return process.env[name]?.trim() && Number.isInteger(value) && value >= 0 ? value : fallback;
+  };
+  const INTER_RESIDENT_DELAY_MS = envDelay("SYNC_INTER_RESIDENT_DELAY_MS", 0);
+  const INTER_CHUNK_DELAY_MS    = envDelay("SYNC_INTER_CHUNK_DELAY_MS", 1_000); // cooldown after every 10
 
   const jobAtStart = activeJob?.id === jobId ? activeJob : null;
   const progress = jobAtStart ? createSyncProgressTracker(jobAtStart.sites) : null;
@@ -399,7 +408,8 @@ async function runBulkSyncBackground(
       const isLastResident = i === residents.length - 1;
       if (!isLastResident && !job.stopRequested) {
         const finishedChunk = (i + 1) % CHUNK_SIZE === 0;
-        await new Promise((r) => setTimeout(r, finishedChunk ? INTER_CHUNK_DELAY_MS : INTER_RESIDENT_DELAY_MS));
+        const pause = finishedChunk ? INTER_CHUNK_DELAY_MS : INTER_RESIDENT_DELAY_MS;
+        if (pause > 0) await new Promise((r) => setTimeout(r, pause));
       }
     }
 
