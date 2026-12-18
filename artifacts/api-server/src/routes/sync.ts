@@ -294,6 +294,21 @@ async function runBulkSyncBackground(
   const progress = jobAtStart ? createSyncProgressTracker(jobAtStart.sites) : null;
   // Each gate is read completely once for this run, not once per resident.
   const runInventory = new SyncRunInventory();
+  // The session report holds every resident in the run and is rewritten as one
+  // JSON value, so saving it after every resident made a 4,000-resident run
+  // write gigabytes in total. Save at most every SESSION_PERSIST_INTERVAL_MS
+  // during the loop; the final, stopped and failed states are always saved.
+  // Live progress comes from the in-memory job, not this row.
+  const persistIntervalMs = (() => {
+    const value = Number(process.env.SYNC_SESSION_PERSIST_INTERVAL_MS);
+    return Number.isInteger(value) && value >= 0 ? value : 5_000;
+  })();
+  let lastPersistAt = 0;
+  const persistProgress = async (job: BulkSyncJob) => {
+    if (Date.now() - lastPersistAt < persistIntervalMs) return;
+    await persistSyncSession(job, report);
+    lastPersistAt = Date.now();
+  };
 
   try {
     for (let i = 0; i < residents.length; i++) {
@@ -333,7 +348,7 @@ async function runBulkSyncBackground(
           for (const site of residentTargetSites) progress?.skip(resident.id, site.siteId, reason);
           recordCatchUpRecheckSkip(job, reason);
           recordSyncSessionNotAttempted(report, resident.id, reason);
-          await persistSyncSession(job, report);
+          await persistProgress(job);
           continue;
         }
       }
@@ -379,7 +394,7 @@ async function runBulkSyncBackground(
         succeeded ? null : thrownMessage ?? result?.message ?? "Sync failed",
         targetedOutcomes,
       );
-      await persistSyncSession(job, report);
+      await persistProgress(job);
 
       const isLastResident = i === residents.length - 1;
       if (!isLastResident && !job.stopRequested) {

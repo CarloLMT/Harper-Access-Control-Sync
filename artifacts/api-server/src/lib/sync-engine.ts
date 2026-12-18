@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import {
   db,
   residentsTable,
@@ -29,6 +29,7 @@ import {
 } from "./vehicle-plate-normalization";
 import type { Logger } from "pino";
 import type { SyncRunInventory } from "./sync-run-inventory";
+import { LocalTableCache } from "./local-table-cache";
 
 export interface SiteSyncOutcome {
   siteId: number;
@@ -104,6 +105,28 @@ export async function findResidentPlateSyncConflict(
     throw error;
   }
 }
+
+// ─── Whole-table reads shared across residents and gates ─────────────────────
+// See local-table-cache.ts: each read first compares a server-side md5 of the
+// whole table, so results are exactly as fresh as a direct SELECT.
+
+function tableFingerprint(table: "residents" | "vehicles" | "credentials") {
+  const query = {
+    residents: sql`SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, ',' ORDER BY t.id)), '') AS fp FROM residents t`,
+    vehicles: sql`SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, ',' ORDER BY t.id)), '') AS fp FROM vehicles t`,
+    credentials: sql`SELECT count(*)::text || ':' || coalesce(md5(string_agg(t::text, ',' ORDER BY t.id)), '') AS fp FROM credentials t`,
+  }[table];
+  return async () => {
+    const result = await db.execute(query);
+    const fp = (result.rows[0] as { fp?: unknown } | undefined)?.fp;
+    if (typeof fp !== "string") throw new Error(`Could not fingerprint ${table} table`);
+    return fp;
+  };
+}
+
+const allResidentsCache = new LocalTableCache(tableFingerprint("residents"), () => db.select().from(residentsTable));
+const allVehiclesCache = new LocalTableCache(tableFingerprint("vehicles"), () => db.select().from(vehiclesTable));
+const allCredentialsCache = new LocalTableCache(tableFingerprint("credentials"), () => db.select().from(credentialsTable));
 
 // ─── Upsert a per-site account row ───────────────────────────────────────────
 
@@ -454,7 +477,8 @@ async function syncResidentToSiteOnce(
     const siteAccounts = await db.select().from(residentUnifiAccountsTable)
       .where(eq(residentUnifiAccountsTable.siteId, site.id));
     const owners = new Map<string, number[]>();
-    const localResidents = await db.select().from(residentsTable);
+    // Shared, read-only: never mutate these cached arrays.
+    const localResidents = await allResidentsCache.get();
     for (const account of siteAccounts) if (account.unifiUserId) {
       owners.set(account.unifiUserId, [...(owners.get(account.unifiUserId) ?? []), account.residentId]);
     }
@@ -477,8 +501,8 @@ async function syncResidentToSiteOnce(
         return localCredentials.get(id)!;
       };
       // Includes archived profiles: their claims are not free credentials.
-      for (const vehicle of await db.select().from(vehiclesTable)) add(vehicle.residentId).plates.push(vehicle.licensePlate);
-      for (const credential of await db.select().from(credentialsTable)) {
+      for (const vehicle of await allVehiclesCache.get()) add(vehicle.residentId).plates.push(vehicle.licensePlate);
+      for (const credential of await allCredentialsCache.get()) {
         if (credential.type === "pin" && credential.pinValue) add(credential.residentId).pins.push(credential.pinValue);
         if (credential.type === "nfc" && credential.nfcToken) add(credential.residentId).nfc.push(credential.nfcToken);
       }
