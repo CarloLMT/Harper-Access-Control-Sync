@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { confirmsAcceptedHashedPin, syncAndVerifyAccessPolicies } from "./sync-engine";
+import { confirmsAcceptedHashedPin, mapWithConcurrency, syncAndVerifyAccessPolicies } from "./sync-engine";
 
 test("ambiguous assigned names and no site matches block before any policy write", async () => {
   for (const inventory of [
@@ -129,4 +129,46 @@ test("hashed PIN read-back is accepted only after this sync's own successful wri
   assert.equal(confirmsAcceptedHashedPin({ id: "u1", pin_code: null }, "u1", "4826", new Set(["4826"]), one), false, "no PIN set");
   assert.equal(confirmsAcceptedHashedPin({ id: "u1", pin_code: { token: "9999" } }, "u1", "4826", new Set(["4826"]), one), false, "different plain PIN");
   assert.equal(confirmsAcceptedHashedPin(user, "u1", "4826", new Set(["4826", "1111"]), [...one, ...one]), false, "two PINs may replace each other");
+});
+
+test("mapWithConcurrency keeps input order and never exceeds the limit", async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const delays = [30, 5, 20, 1, 15, 10];
+  const results = await mapWithConcurrency(delays, 3, async (delay, index) => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    inFlight--;
+    return index;
+  });
+  assert.deepEqual(results, [0, 1, 2, 3, 4, 5]);
+  assert.equal(peak, 3);
+});
+
+test("mapWithConcurrency with limit 1 is strictly sequential and handles empty input", async () => {
+  let inFlight = 0;
+  let peak = 0;
+  await mapWithConcurrency([1, 2, 3], 1, async () => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    inFlight--;
+  });
+  assert.equal(peak, 1);
+  assert.deepEqual(await mapWithConcurrency([], 4, async () => 1), []);
+});
+
+test("syncAndVerifyAccessPolicies requests the cached policy inventory", async () => {
+  const seen: unknown[] = [];
+  const client = {
+    fetchPoliciesStrict: async (options?: unknown) => { seen.push(options); return [{ id: "gate", name: "Gate" }]; },
+    assignPoliciesToUser: async () => {},
+    getUserAccessPoliciesStrict: async () => [{ id: "gate", name: "Gate" }],
+  };
+  await syncAndVerifyAccessPolicies(
+    client as never, "user", { name: "Synthetic", slug: "synthetic" } as never,
+    [{ policy: { name: "Gate", unifiPolicyId: null } }], { info: () => {} } as never,
+  );
+  assert.deepEqual(seen, [{ cached: true }]);
 });

@@ -162,6 +162,37 @@ type ResidentRow = typeof residentsTable.$inferSelect;
  */
 export const IDENTITY_SCAN_PAUSED = true;
 
+const ASSIGN_GROUPS = process.env.UNIFI_ASSIGN_GROUPS === "true";
+
+/**
+ * How many gates one resident syncs to at the same time. Each gate is a
+ * separate NVR with its own lock, so they do not compete with each other;
+ * the cap only bounds database connections (one lock session per gate).
+ * 1 restores the old one-gate-at-a-time behaviour.
+ */
+function siteConcurrency(): number {
+  const value = Number(process.env.SYNC_SITE_CONCURRENCY);
+  return Number.isInteger(value) && value >= 1 ? value : 4;
+}
+
+/** Run `task` over `items` with at most `limit` in flight; results keep input order. */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await task(items[index]!, index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, worker));
+  return results;
+}
+
 const POLICY_SYNC_ATTEMPTS = 3;
 const POLICY_RETRY_DELAY_MS = 750;
 
@@ -213,7 +244,7 @@ export async function syncAndVerifyAccessPolicies(
 
   const sitePolicies = await retryPolicyHttpOperation(
     "fetch site access policies",
-    () => client.fetchPoliciesStrict(),
+    () => client.fetchPoliciesStrict({ cached: true }),
     site.slug,
     log,
   );
@@ -546,9 +577,13 @@ async function syncResidentToSiteOnce(
     const requiredFailures: string[] = [];
 
     // Assign resident to the appropriate group on this site (name-based lookup).
-    if (targetGroupName) {
+    // Off by default: on this NVR firmware every group-assignment call returns
+    // SUCCESS but has no effect (see assignUserToGroup), so it only cost two
+    // extra requests per resident per gate. Set UNIFI_ASSIGN_GROUPS=true to
+    // re-enable it, e.g. after a firmware upgrade.
+    if (targetGroupName && ASSIGN_GROUPS) {
       try {
-        const siteGroups = await client.listUserGroups();
+        const siteGroups = await client.listUserGroups({ cached: true });
         const targetGroup = siteGroups.find(
           (g) => g.name.trim().toLowerCase() === targetGroupName.toLowerCase(),
         );
@@ -829,11 +864,11 @@ export async function syncResidentFull(
     return { success: false, residentId, unifiUserId: null, message: msg, syncedAt, siteResults: [] };
   }
 
-  // ── Sequential site sync — one site at a time to avoid flooding the UniFi
-  // console with parallel API calls across multiple bridges simultaneously.
-  const siteResults: SiteSyncOutcome[] = [];
+  // ── Per-gate sync. Gates are independent NVRs, each guarded by its own site
+  // lock, so a resident is synced to several gates at once (bounded by
+  // SYNC_SITE_CONCURRENCY). Calls to any single gate are still sequential.
   const residentName = `${resident.firstName} ${resident.lastName}`;
-  for (const site of targetSites) {
+  const siteResults: SiteSyncOutcome[] = await mapWithConcurrency(targetSites, siteConcurrency(), async (site) => {
     // Progress reporting is observational only.  In particular, a broken
     // observer must never turn a successful console operation into a failed
     // resident sync.
@@ -881,7 +916,6 @@ export async function syncResidentFull(
       );
       outcome = { siteId: site.id, siteName: site.name, siteSlug: site.slug, success: false, unifiUserId: null, message: errMsg };
     }
-    siteResults.push(outcome);
 
     if (observer?.onSiteComplete) {
       try {
@@ -890,7 +924,8 @@ export async function syncResidentFull(
         log.warn({ err: observerError, site: site.slug }, "Site sync progress observer failed on completion");
       }
     }
-  }
+    return outcome;
+  });
 
   const successes = siteResults.filter((r) => r.success);
   const primaryUnifiUserId = successes[0]?.unifiUserId ?? null;

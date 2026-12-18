@@ -24,7 +24,50 @@ function getPort(): number {
 // The UniFi controller presents a self-signed certificate that Node.js would
 // reject by default. This agent scopes the bypass to UniFi API calls only —
 // it does NOT set NODE_TLS_REJECT_UNAUTHORIZED globally.
-const tlsAgent = new https.Agent({ rejectUnauthorized: false });
+//
+// keepAlive reuses the TLS connection between calls. Without it every API call
+// paid a full TCP + TLS handshake through the bridge tunnel (a sync makes
+// 10-14 calls per resident per gate). maxSockets stays small so a single NVR
+// is never hit with more than a few simultaneous requests.
+const tlsAgent = new https.Agent({
+  rejectUnauthorized: false,
+  keepAlive: true,
+  keepAliveMsecs: 10_000,
+  maxSockets: 4,
+  maxFreeSockets: 4,
+});
+
+/** Read a non-negative integer tuning knob from the environment. */
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : fallback;
+}
+
+// ─── Short-lived per-site read caches ────────────────────────────────────────
+// The access-policy list and user-group list are identical for every resident
+// of a run, but were re-fetched for every resident. Caching them for a short
+// window removes two calls per resident per gate. Per-user assignment is still
+// verified by a fresh read, so a stale list can only cause a visible failure.
+
+const SITE_LIST_CACHE_TTL_MS = envInt("UNIFI_SITE_LIST_CACHE_TTL_MS", 60_000);
+const siteListCache = new Map<string, { value: unknown; fetchedAt: number }>();
+
+async function cachedSiteList<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = siteListCache.get(key);
+  if (hit && Date.now() - hit.fetchedAt < SITE_LIST_CACHE_TTL_MS) return hit.value as T;
+  const value = await load();
+  siteListCache.set(key, { value, fetchedAt: Date.now() });
+  return value;
+}
+
+/** Drop cached policy/group lists for a site (call after creating a policy). */
+export function invalidateSiteListCache(siteSlug: string): void {
+  for (const key of siteListCache.keys()) {
+    if (key.startsWith(`${siteSlug}:`)) siteListCache.delete(key);
+  }
+}
 
 // ─── Per-site user list cache ─────────────────────────────────────────────────
 // When CODE_ADMIN_EMAIL_EXIST is returned during a bulk sync, every conflicting
@@ -494,7 +537,8 @@ export interface UnifiSiteClient {
   listUsers(): Promise<UnifiUser[]>;
   /** Strict full inventory for read-only verification. Never returns a partial list. */
   listUsersStrict(onPage?: (inventoryCount: number, page: number) => void | Promise<void>): Promise<UnifiUser[]>;
-  listUserGroups(): Promise<UnifiUserGroup[]>;
+  /** `cached` reuses a list read within the last minute (sync runs only). */
+  listUserGroups(options?: { cached?: boolean }): Promise<UnifiUserGroup[]>;
   getGroupMembers(groupId: string): Promise<UnifiUser[]>;
   getUser(unifiUserId: string): Promise<UnifiUser>;
   /** Gate-side name/email search (fast; does not match license plates). */
@@ -506,7 +550,8 @@ export interface UnifiSiteClient {
   updateUser(unifiUserId: string, payload: Partial<UnifiUserPayload>): Promise<UnifiUser>;
   deleteUser(unifiUserId: string): Promise<void>;
   fetchPolicies(): Promise<UnifiPolicy[]>;
-  fetchPoliciesStrict(): Promise<UnifiPolicy[]>;
+  /** Fresh read by default; `cached` reuses a validated list read within the last minute (sync runs only). */
+  fetchPoliciesStrict(options?: { cached?: boolean }): Promise<UnifiPolicy[]>;
   createPolicy(name: string, description?: string): Promise<UnifiPolicy>;
   fetchAccessEvents(sinceMs: number | undefined, pageNum: number, pageSize: number): Promise<UnifiAccessEvent[]>;
   assignPoliciesToUser(unifiUserId: string, policyIds: string[]): Promise<void>;
@@ -541,7 +586,9 @@ export interface UnifiSiteClient {
 // Without this, a single resident sync fires 7-10 requests back-to-back
 // and overwhelms the UniFi console even when residents themselves are
 // processed one at a time.
-const INTER_CALL_DELAY_MS = 500;
+// Tunable without a redeploy: set UNIFI_INTER_CALL_DELAY_MS in Replit Secrets
+// (0 disables it; 500 restores the previous behaviour).
+const INTER_CALL_DELAY_MS = envInt("UNIFI_INTER_CALL_DELAY_MS", 150);
 
 // Transient network error patterns that are safe to retry.
 // HTTP-level errors (4xx/5xx) are intentional responses and must NOT be retried.
@@ -578,7 +625,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       try {
         await beforeRequest?.();
         const result = await siteRequest<T>(siteSlug, token, method, path, body, bridgeHost);
-        await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
+        if (INTER_CALL_DELAY_MS > 0) await new Promise((r) => setTimeout(r, INTER_CALL_DELAY_MS));
         return result;
       } catch (err) {
         // User creation has no controller idempotency contract. Even a 502 or
@@ -615,11 +662,14 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       );
     },
 
-    async listUserGroups(): Promise<UnifiUserGroup[]> {
+    async listUserGroups(options?: { cached?: boolean }): Promise<UnifiUserGroup[]> {
       try {
         // Note: UniFi Developer API uses underscores: user_groups (not user-groups)
-        const result = await req<{ data: UnifiUserGroup[] }>("GET", `${ACCESS_API}/user_groups?page_size=200`);
-        return result.data ?? [];
+        const load = async () => {
+          const result = await req<{ data: UnifiUserGroup[] }>("GET", `${ACCESS_API}/user_groups?page_size=200`);
+          return result.data ?? [];
+        };
+        return options?.cached ? await cachedSiteList(`${siteSlug}:user_groups`, load) : await load();
       } catch {
         return [];
       }
@@ -712,9 +762,13 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
       return result.data ?? [];
     },
 
-    async fetchPoliciesStrict(): Promise<UnifiPolicy[]> {
-      const result = await req<unknown>("GET", `${ACCESS_API}/access_policies`);
-      return strictPolicies(result, "access-policy inventory");
+    async fetchPoliciesStrict(options?: { cached?: boolean }): Promise<UnifiPolicy[]> {
+      // Validation runs inside the loader, so a malformed response is never cached.
+      const load = async () => {
+        const result = await req<unknown>("GET", `${ACCESS_API}/access_policies`);
+        return strictPolicies(result, "access-policy inventory");
+      };
+      return options?.cached ? cachedSiteList(`${siteSlug}:access_policies`, load) : load();
     },
 
     async createPolicy(name: string, description?: string): Promise<UnifiPolicy> {
@@ -722,6 +776,7 @@ export function createSiteClient(siteSlug: string, token: string, bridgeHost?: s
         name,
         ...(description ? { description } : {}),
       });
+      invalidateSiteListCache(siteSlug);
       return result.data;
     },
 

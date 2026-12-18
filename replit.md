@@ -70,6 +70,14 @@ Pull from UniFi Access API once connected:
 - **Exportable reports** — PDF/CSV for HOA board meetings
 - **Stakeholder dashboard** — read-only view for HOA board members
 
+## Sync speed tuning (env vars, all optional)
+
+- `UNIFI_INTER_CALL_DELAY_MS` — pause after each UniFi call (default 150; the old fixed value was 500; 0 disables)
+- `SYNC_SITE_CONCURRENCY` — gates one resident syncs to at once (default 4; 1 = one gate at a time)
+- `UNIFI_ASSIGN_GROUPS` — set `true` to re-enable group assignment (off by default: no effect on this NVR firmware)
+- `UNIFI_SITE_LIST_CACHE_TTL_MS` — reuse of the access-policy/group lists during sync (default 60000)
+- UniFi HTTPS connections are kept alive (max 4 sockets per host) instead of reconnecting on every call
+
 ## Gotchas
 
 - Always run `pnpm --filter @workspace/api-spec run codegen` after editing `openapi.yaml` before editing route handlers
